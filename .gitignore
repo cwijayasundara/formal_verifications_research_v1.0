@@ -10,3 +10,5 @@ reference/**/*.log
 __pycache__/
 *.pyc
 reference/scripts/__pycache__/
+
+reference/verification/tla/AuthToken.dot

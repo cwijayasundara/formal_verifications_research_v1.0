@@ -90,7 +90,46 @@ VERUS_MUTANTS = [
     },
 ]
 
-TLA_MUTANTS = []
+TLA_MUTANTS = [
+    {
+        "id": "T1-refresh-resurrects-revoked",
+        "file": "AuthToken.tla",
+        "find": (
+            "Refresh ==\n"
+            '    /\\ state = "active"\n'
+            "    /\\ now < expiry\n"
+            "    /\\ \\E ttl \\in 1..2 :\n"
+            "        /\\ now + ttl <= 4\n"
+            "        /\\ expiry' = now + ttl\n"
+            "    /\\ UNCHANGED <<state, now, role, terminal_seen>>"
+        ),
+        "replace": (
+            "Refresh ==\n"
+            '    /\\ state \\in {"active", "revoked"}\n'
+            "    /\\ now < expiry\n"
+            "    /\\ \\E ttl \\in 1..2 :\n"
+            "        /\\ now + ttl <= 4\n"
+            "        /\\ expiry' = now + ttl\n"
+            '    /\\ state\' = "active"\n'
+            "    /\\ UNCHANGED <<now, role, terminal_seen>>"
+        ),
+        "description": "allow Refresh from a revoked token (resurrection)",
+    },
+    {
+        "id": "T2-expire-sets-active",
+        "file": "AuthToken.tla",
+        "find": 'Expire ==\n    /\\ state \\in {"issued", "active"}\n    /\\ now >= expiry\n    /\\ state\' = "expired"',
+        "replace": 'Expire ==\n    /\\ state \\in {"issued", "active"}\n    /\\ now >= expiry\n    /\\ state\' = "active"',
+        "description": "Expire leaves the token active while marking terminal_seen",
+    },
+    {
+        "id": "T3-refresh-changes-role",
+        "file": "AuthToken.tla",
+        "find": "    /\\ UNCHANGED <<state, now, role, terminal_seen>>",
+        "replace": '    /\\ role\' = "admin"\n    /\\ UNCHANGED <<state, now, terminal_seen>>',
+        "description": "Refresh escalates role to admin",
+    },
+]
 
 
 def apply_mutation(text: str, find: str, replace: str) -> str:
