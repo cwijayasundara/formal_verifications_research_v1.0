@@ -1,0 +1,76 @@
+{
+  "items": [
+    {
+      "id": "PRI-1",
+      "trigger": ["reference/src/pricing.rs", "**/pricing*.rs"],
+      "check": "Is the $50 cutoff applied to the discounted total, inclusive (>=), with floor rounding?",
+      "origin": "DC-PRICING-1/2/3"
+    },
+    {
+      "id": "PRI-2",
+      "trigger": ["reference/src/pricing.rs", "**/pricing*.rs"],
+      "check": "Do coupon extremes (0%, 100%) and MAX_SUBTOTAL_CENTS avoid overflow and preserve invariants?",
+      "origin": "DC-PRICING-2/4"
+    },
+    {
+      "id": "PRI-3",
+      "trigger": ["reference/src/pricing_legacy.rs", "**/legacy*.rs"],
+      "check": "Is every legacy/new mismatch within the approved-diff allowlist predicate?",
+      "origin": "DC-PRICING-3"
+    },
+    {
+      "id": "AUTH-1",
+      "trigger": ["reference/src/auth.rs", "**/auth*.rs"],
+      "check": "Are revoked and expired states terminal, and can refresh/activate resurrect them?",
+      "origin": "DC-AUTH-2/3"
+    },
+    {
+      "id": "AUTH-2",
+      "trigger": ["reference/src/auth.rs", "**/auth*.rs"],
+      "check": "Is usability biconditional (active AND now < expires_at) and are role/id immutable?",
+      "origin": "DC-AUTH-2/4"
+    },
+    {
+      "id": "AUTH-3",
+      "trigger": ["reference/src/auth.rs", "reference/verification/tla/**"],
+      "check": "Does the TLA+ model still match the Rust transition relation (trace replay)?",
+      "origin": "DC-AUTH-3"
+    },
+    {
+      "id": "TRUST-1",
+      "trigger": ["reference/src/boundary.rs", "**/boundary*.rs"],
+      "check": "Does every // TRUSTED: wrapper still have a passing empirical test and zero proof escapes?",
+      "origin": "Implementation plan Phase 2 trust gate"
+    },
+    {
+      "id": "TRUST-2",
+      "trigger": ["reference/scripts/trust-gate.mjs", "reference/verification/verified-sources.json"],
+      "check": "Does the trust gate pass and does the verified-source hash match the verified bytes?",
+      "origin": "Implementation plan Phase 2 trust gate"
+    },
+    {
+      "id": "GATE-1",
+      "trigger": ["reference/scripts/check-verify-stamp.sh", ".github/workflows/**"],
+      "check": "Do stamp-gate tests cover off/observe/enforce and the escape hatch?",
+      "origin": "Implementation plan Phase 0 commit stamps"
+    },
+    {
+      "id": "TEST-1",
+      "trigger": ["reference/tests/**", "**/*_test.*"],
+      "check": "Are new tests deterministic (seeded) and free of skip/sleep/blind retry?",
+      "origin": "Implementation plan Phase 0 flaky-test policy"
+    },
+    {
+      "id": "MUT-1",
+      "trigger": ["reference/src/**", "reference/verification/**"],
+      "check": "When behavior changes, are code and spec mutation scores still recorded with survivors visible?",
+      "origin": "Implementation plan Phase 1/2 mutation gates"
+    },
+    {
+      "id": "DOC-1",
+      "trigger": ["docs/**", "**/*.md"],
+      "check": "Do all links resolve and do all numbers match RESULTS.md or sourced docs?",
+      "origin": "Implementation plan audit/metrics"
+    }
+  ]
+}
