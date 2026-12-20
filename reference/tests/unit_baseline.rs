@@ -1,6 +1,6 @@
 use prooflab::pricing::{
-    apply_coupon, order_total, shipping_fee, FREE_SHIPPING_THRESHOLD_CENTS,
-    MAX_SUBTOTAL_CENTS, SHIPPING_FEE_CENTS,
+    apply_coupon, order_total, shipping_fee, FREE_SHIPPING_THRESHOLD_CENTS, MAX_SUBTOTAL_CENTS,
+    SHIPPING_FEE_CENTS,
 };
 
 #[test]
@@ -20,7 +20,10 @@ fn shipping_free_at_exactly_5000() {
 
 #[test]
 fn shipping_costs_500_below_5000() {
-    assert_eq!(shipping_fee(FREE_SHIPPING_THRESHOLD_CENTS - 1), SHIPPING_FEE_CENTS);
+    assert_eq!(
+        shipping_fee(FREE_SHIPPING_THRESHOLD_CENTS - 1),
+        SHIPPING_FEE_CENTS
+    );
 }
 
 #[test]

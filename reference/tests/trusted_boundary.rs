@@ -2,7 +2,10 @@ use prooflab::boundary::{decode_rule, encode_rule, parse_coupon_percent, PriceRu
 
 #[test]
 fn decode_rule_parses_valid_and_rejects_malformed() {
-    let rule = PriceRule { threshold_cents: 5000, fee_cents: 500 };
+    let rule = PriceRule {
+        threshold_cents: 5000,
+        fee_cents: 500,
+    };
     assert_eq!(decode_rule(&encode_rule(rule)), Some(rule));
     assert_eq!(decode_rule("5000:500"), Some(rule));
     assert_eq!(decode_rule("5000:500:1"), None);

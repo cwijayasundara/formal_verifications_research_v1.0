@@ -68,7 +68,10 @@ fn differential_legacy_vs_new_respects_allowlist() {
         "differential: seed={seed:#x} samples={samples} matches={matches} allowlisted={allowlisted} mismatches={mismatches}"
     );
     assert_eq!(mismatches, 0);
-    assert!(allowlisted > 0, "expected at least one intended allowlisted difference");
+    assert!(
+        allowlisted > 0,
+        "expected at least one intended allowlisted difference"
+    );
     assert!(samples >= 5_000);
     let _ = apply_coupon(0, 0);
 }

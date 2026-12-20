@@ -6,3 +6,7 @@ reference/verification/tla/states/
 reference/evaluation/scratch/
 reference/**/*.log
 .superpowers/
+
+__pycache__/
+*.pyc
+reference/scripts/__pycache__/

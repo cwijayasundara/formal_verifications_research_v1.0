@@ -1,9 +1,11 @@
-use proptest::prelude::*;
-use prooflab::boundary::{decode_rule, encode_rule, normalize_coupon_code, parse_coupon_percent, PriceRule};
+use prooflab::boundary::{
+    decode_rule, encode_rule, normalize_coupon_code, parse_coupon_percent, PriceRule,
+};
 use prooflab::pricing::{
     apply_coupon, order_total, shipping_fee, FREE_SHIPPING_THRESHOLD_CENTS, MAX_SUBTOTAL_CENTS,
     SHIPPING_FEE_CENTS,
 };
+use proptest::prelude::*;
 
 proptest! {
     #![proptest_config(ProptestConfig {

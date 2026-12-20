@@ -8,7 +8,10 @@ fn active_token(now: u64, ttl: u64) -> Token {
 
 #[test]
 fn issue_rejects_zero_ttl_and_overflow() {
-    assert_eq!(Token::issue(1, Role::User, 0, 0), Err(AuthError::InvalidTtl));
+    assert_eq!(
+        Token::issue(1, Role::User, 0, 0),
+        Err(AuthError::InvalidTtl)
+    );
     assert_eq!(
         Token::issue(1, Role::User, u64::MAX, 1),
         Err(AuthError::Overflow)
