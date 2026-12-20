@@ -42,7 +42,147 @@
       },
       {
         "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
         "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
         "now": 0,
         "role": "user",
         "terminal_seen": false
@@ -110,6 +250,37 @@
       },
       {
         "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
         "expiry": 2,
         "now": 0,
         "role": "user",
@@ -118,6 +289,200 @@
       {
         "state": "active",
         "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
         "now": 0,
         "role": "user",
         "terminal_seen": false
@@ -173,6 +538,186 @@
         "now": 0,
         "role": "user",
         "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Revoke"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "revoked",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": true
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Revoke"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "revoked",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": true
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Revoke"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "revoked",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": true
       }
     ]
   },
@@ -245,7 +790,52 @@
       },
       {
         "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Refresh",
+      "Tick"
+    ],
+    "states": [
+      {
+        "state": "issued",
         "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
         "now": 0,
         "role": "user",
         "terminal_seen": false
@@ -263,178 +853,6 @@
         "now": 1,
         "role": "user",
         "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Revoke"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "revoked",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": true
       }
     ]
   },
@@ -487,6 +905,88 @@
     "actions": [
       "Activate",
       "Refresh",
+      "Refresh",
+      "Tick"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Revoke"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "revoked",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": true
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
       "Revoke"
     ],
     "states": [
@@ -515,6 +1015,51 @@
         "state": "revoked",
         "expiry": 2,
         "now": 0,
+        "role": "user",
+        "terminal_seen": true
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Revoke",
+      "Tick"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "revoked",
+        "expiry": 1,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": true
+      },
+      {
+        "state": "revoked",
+        "expiry": 1,
+        "now": 1,
         "role": "user",
         "terminal_seen": true
       }
@@ -588,14 +1133,14 @@
       },
       {
         "state": "active",
-        "expiry": 2,
+        "expiry": 1,
         "now": 0,
         "role": "user",
         "terminal_seen": false
       },
       {
         "state": "active",
-        "expiry": 2,
+        "expiry": 1,
         "now": 1,
         "role": "user",
         "terminal_seen": false
@@ -606,142 +1151,6 @@
     "actions": [
       "Activate",
       "Refresh",
-      "Tick",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Tick",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Tick",
-      "Revoke"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "revoked",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": true
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Tick",
       "Tick"
     ],
     "states": [
@@ -769,595 +1178,6 @@
       {
         "state": "active",
         "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 2,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Revoke"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "revoked",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": true
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Tick"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Revoke"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "revoked",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": true
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Refresh",
-      "Tick"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Revoke"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "revoked",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": true
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Revoke",
-      "Tick"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "revoked",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": true
-      },
-      {
-        "state": "revoked",
-        "expiry": 1,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": true
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Refresh",
-      "Tick"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 1,
         "now": 1,
         "role": "user",
         "terminal_seen": false
@@ -1414,6 +1234,96 @@
       "Activate",
       "Refresh",
       "Tick",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Tick",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Tick",
       "Revoke"
     ],
     "states": [
@@ -1459,6 +1369,51 @@
       "Activate",
       "Refresh",
       "Tick",
+      "Revoke"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "revoked",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": true
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Tick",
       "Tick"
     ],
     "states": [
@@ -1493,6 +1448,51 @@
       {
         "state": "active",
         "expiry": 1,
+        "now": 2,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Refresh",
+      "Tick",
+      "Tick"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
         "now": 2,
         "role": "user",
         "terminal_seen": false
@@ -1680,6 +1680,43 @@
     "actions": [
       "Activate",
       "Tick",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Tick",
       "Refresh",
       "Refresh"
     ],
@@ -1771,6 +1808,96 @@
       "Activate",
       "Tick",
       "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Tick",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Tick",
+      "Refresh",
       "Revoke"
     ],
     "states": [
@@ -1805,6 +1932,51 @@
       {
         "state": "revoked",
         "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": true
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Activate",
+      "Tick",
+      "Refresh",
+      "Revoke"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "revoked",
+        "expiry": 3,
         "now": 1,
         "role": "user",
         "terminal_seen": true
@@ -1853,178 +2025,6 @@
         "now": 2,
         "role": "user",
         "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Tick",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Tick",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Tick",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Activate",
-      "Tick",
-      "Refresh",
-      "Revoke"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "revoked",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": true
       }
     ]
   },
@@ -2550,6 +2550,43 @@
     "actions": [
       "Tick",
       "Activate",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Tick",
+      "Activate",
       "Refresh",
       "Refresh"
     ],
@@ -2641,6 +2678,96 @@
       "Tick",
       "Activate",
       "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Tick",
+      "Activate",
+      "Refresh",
+      "Refresh"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Tick",
+      "Activate",
+      "Refresh",
       "Revoke"
     ],
     "states": [
@@ -2675,6 +2802,51 @@
       {
         "state": "revoked",
         "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": true
+      }
+    ]
+  },
+  {
+    "actions": [
+      "Tick",
+      "Activate",
+      "Refresh",
+      "Revoke"
+    ],
+    "states": [
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 0,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "issued",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 2,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "active",
+        "expiry": 3,
+        "now": 1,
+        "role": "user",
+        "terminal_seen": false
+      },
+      {
+        "state": "revoked",
+        "expiry": 3,
         "now": 1,
         "role": "user",
         "terminal_seen": true
@@ -2723,178 +2895,6 @@
         "now": 2,
         "role": "user",
         "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Tick",
-      "Activate",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Tick",
-      "Activate",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Tick",
-      "Activate",
-      "Refresh",
-      "Refresh"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      }
-    ]
-  },
-  {
-    "actions": [
-      "Tick",
-      "Activate",
-      "Refresh",
-      "Revoke"
-    ],
-    "states": [
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 0,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "issued",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 2,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "active",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": false
-      },
-      {
-        "state": "revoked",
-        "expiry": 3,
-        "now": 1,
-        "role": "user",
-        "terminal_seen": true
       }
     ]
   },

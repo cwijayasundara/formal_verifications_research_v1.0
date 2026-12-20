@@ -110,6 +110,17 @@ def enumerate_traces(
             dfs(dst, actions + [action], states + [nodes[dst]])
 
     dfs(start, [], [nodes[start]])
+
+    def trace_key(trace: dict):
+        return (
+            tuple(trace["actions"]),
+            tuple(
+                (s["state"], s["expiry"], s["now"], s["role"], s["terminal_seen"])
+                for s in trace["states"]
+            ),
+        )
+
+    traces.sort(key=trace_key)
     return traces
 
 
