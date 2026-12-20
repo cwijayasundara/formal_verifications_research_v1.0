@@ -5,6 +5,8 @@
 **Companion Artifacts:**
 - Research Synthesis: [`docs/verifying-agent-code-at-scale.md`](./verifying-agent-code-at-scale.md)
 - Interactive Visual Guide: [`docs/interactive-guide.html`](./interactive-guide.html)
+- Formal Verification White Paper: [`docs/formal-verification-whitepaper.md`](./formal-verification-whitepaper.md)
+- Reference Implementation (ProofLab, Phases 0–2): [`reference/README.md`](../reference/README.md) · [Measured Results](../reference/RESULTS.md)
 
 ---
 

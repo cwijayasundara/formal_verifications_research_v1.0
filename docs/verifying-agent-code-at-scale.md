@@ -6,6 +6,8 @@
 **Companion Artifacts:**
 - Implementation Roadmap: [`docs/implementation-plan.md`](./implementation-plan.md)
 - Interactive Visual Guide: [`docs/interactive-guide.html`](./interactive-guide.html)
+- Formal Verification White Paper: [`docs/formal-verification-whitepaper.md`](./formal-verification-whitepaper.md)
+- Reference Implementation (ProofLab): [`reference/README.md`](../reference/README.md) · [Measured Results](../reference/RESULTS.md)
 
 ---
 

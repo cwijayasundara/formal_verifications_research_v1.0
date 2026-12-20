@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="title desc">
+  <title id="title">Measured ProofLab results</title>
+  <desc id="desc">Seeded defect detection improved from 8 of 12 empirically to 12 of 12 with formal layers; spec mutation 9 of 9 killed; TLC and trace replay clean; mutation 18 of 18 viable killed.</desc>
+  <rect width="960" height="600" fill="#ffffff"/>
+  <text x="40" y="42" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#0f172a">Figure 5. What the build measured</text>
+  <text x="40" y="68" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#475569">ProofLab results from 2026-12-20 runs; every number is reproducible from reference/RESULTS.md.</text>
+
+  <g font-family="system-ui, sans-serif">
+    <!-- seeded defects bars -->
+    <text x="56" y="112" font-size="14" font-weight="700" fill="#0f172a">Seeded-defect detection (12 seeded defects)</text>
+    <text x="56" y="146" font-size="12" fill="#334155">v1 empirical</text>
+    <rect x="170" y="130" width="520" height="24" rx="5" fill="#e2e8f0"/>
+    <rect x="170" y="130" width="346" height="24" rx="5" fill="#60a5fa"/>
+    <text x="704" y="147" font-size="12" font-weight="700" fill="#1d4ed8">8 / 12</text>
+
+    <text x="56" y="184" font-size="12" fill="#334155">v2 v1 + formal</text>
+    <rect x="170" y="168" width="520" height="24" rx="5" fill="#e2e8f0"/>
+    <rect x="170" y="168" width="520" height="24" rx="5" fill="#16a34a"/>
+    <text x="704" y="185" font-size="12" font-weight="700" fill="#15803d">12 / 12</text>
+
+    <text x="56" y="218" font-size="11" fill="#64748b">v1 missed P1 (cutoff exclusive), P4 (cap boundary), A1 (revoke issued), A6 (role escalation) — formal caught all four. Clean baseline: all stages pass.</text>
+
+    <!-- stat cards -->
+    <rect x="56" y="246" width="205" height="118" rx="12" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="76" y="272" font-size="12" font-weight="700" fill="#166534">VERUS PROOFS</text>
+    <text x="76" y="304" font-size="26" font-weight="700" fill="#166534">14 verified</text>
+    <text x="76" y="326" font-size="12" fill="#334155">0 errors (prooflab) · 2408 vstd</text>
+    <text x="76" y="346" font-size="12" fill="#334155">7 SPOTs · 0 proof escapes</text>
+
+    <rect x="276" y="246" width="205" height="118" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="296" y="272" font-size="12" font-weight="700" fill="#1e40af">SPEC MUTATION</text>
+    <text x="296" y="304" font-size="26" font-weight="700" fill="#1e40af">9 / 9 killed</text>
+    <text x="296" y="326" font-size="12" fill="#334155">6 Verus contract flips (proof)</text>
+    <text x="296" y="346" font-size="12" fill="#334155">3 TLA+ model mutants (TLC)</text>
+
+    <rect x="496" y="246" width="205" height="118" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="516" y="272" font-size="12" font-weight="700" fill="#1e40af">TLA+ / TRACE REPLAY</text>
+    <text x="516" y="304" font-size="26" font-weight="700" fill="#1e40af">0 violations</text>
+    <text x="516" y="326" font-size="12" fill="#334155">49 distinct states · depth 9</text>
+    <text x="516" y="346" font-size="12" fill="#334155">95 traces / 332 steps / 0 diverge</text>
+
+    <rect x="716" y="246" width="188" height="118" rx="12" fill="#fefce8" stroke="#facc15"/>
+    <text x="736" y="272" font-size="12" font-weight="700" fill="#854d0e">CODE MUTATION</text>
+    <text x="736" y="304" font-size="26" font-weight="700" fill="#854d0e">18 / 18</text>
+    <text x="736" y="326" font-size="12" fill="#334155">viable mutants killed (0 missed)</text>
+    <text x="736" y="346" font-size="12" fill="#334155">1 unviable · pricing: 0 by macro</text>
+
+    <!-- second row cards -->
+    <rect x="56" y="390" width="270" height="112" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="76" y="416" font-size="12" font-weight="700" fill="#0f172a">ORACLES</text>
+    <text x="76" y="442" font-size="12" fill="#334155">Property tests: 6 × 256 = 1,536 generated cases</text>
+    <text x="76" y="462" font-size="12" fill="#334155">Differential: 5,000 samples · 4,943 matches</text>
+    <text x="76" y="482" font-size="12" fill="#334155">57 allowlisted (intended change) · 0 mismatches</text>
+
+    <rect x="346" y="390" width="270" height="112" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="366" y="416" font-size="12" font-weight="700" fill="#0f172a">TRUST GATE + RECEIPT</text>
+    <text x="366" y="442" font-size="12" fill="#334155">1 verified source · 2 trusted boundaries</text>
+    <text x="366" y="462" font-size="12" fill="#334155">0 escapes · 5/5 gate tests pass</text>
+    <text x="366" y="482" font-size="12" fill="#334155">Receipt: 7 valid requirements · 4 negative fixtures rejected</text>
+
+    <rect x="636" y="390" width="268" height="112" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="656" y="416" font-size="12" font-weight="700" fill="#0f172a">HYGIENE + PRUNING</text>
+    <text x="656" y="442" font-size="12" fill="#334155">Stamp gate: 7/7 (off/observe/enforce + edge cases)</text>
+    <text x="656" y="462" font-size="12" fill="#334155">Checklist: 12 items · 9 triggered on demo paths</text>
+    <text x="656" y="482" font-size="12" fill="#334155">Tests pruned: 28 → 24 (4 superseded examples removed)</text>
+  </g>
+
+  <rect x="56" y="524" width="848" height="44" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="480" y="551" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#166534">Formal verification closed four boundary/scope gaps empirical tests missed — while empirical tests still covered behavior outside the formal model.</text>
+</svg>

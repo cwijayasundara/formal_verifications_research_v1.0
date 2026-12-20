@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" role="img" aria-labelledby="title desc">
+  <title id="title">Four agent verification failure modes and where formal verification intervenes</title>
+  <desc id="desc">Plans are not binding, tests check what was built, line-by-line review does not scale, and vibe verification proves the wrong spec.</desc>
+  <rect width="960" height="520" fill="#ffffff"/>
+  <text x="40" y="42" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#0f172a">Figure 2. Four failure modes, one root problem</text>
+  <text x="40" y="68" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#475569">Why "CI is green" stopped being enough when agents write both the implementation and its tests.</text>
+
+  <!-- four cards -->
+  <g font-family="system-ui, sans-serif">
+    <rect x="40" y="96" width="205" height="250" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="58" y="124" font-size="13" font-weight="700" fill="#1d4ed8">1 · Plans aren't binding</text>
+    <text x="58" y="150" font-size="12" fill="#334155">A design doc or plan says what to build, yet the shipped code diverges on subtle edge cases.</text>
+    <text x="58" y="200" font-size="12" fill="#475569">Natural-language plans impose no hard constraint on generated code.</text>
+    <rect x="58" y="292" width="169" height="38" rx="7" fill="#dbeafe" stroke="#93c5fd"/>
+    <text x="142" y="316" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">Fix: decision cards + intent artifact</text>
+
+    <rect x="265" y="96" width="205" height="250" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="283" y="124" font-size="13" font-weight="700" fill="#1d4ed8">2 · Tests check what was built</text>
+    <text x="283" y="150" font-size="12" fill="#334155">Agent writes implementation and tests together; coverage looks healthy but mirrors its own assumptions.</text>
+    <text x="283" y="200" font-size="12" fill="#475569">The $49.99 / $50.00 / $50.01 boundary and the ignored $10 coupon pass CI.</text>
+    <rect x="283" y="292" width="169" height="38" rx="7" fill="#dbeafe" stroke="#93c5fd"/>
+    <text x="367" y="316" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">Fix: property + differential tests</text>
+
+    <rect x="490" y="96" width="205" height="250" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="508" y="124" font-size="13" font-weight="700" fill="#1d4ed8">3 · Review doesn't scale</text>
+    <text x="508" y="150" font-size="12" fill="#334155">Agents land changes faster than humans can read every line.</text>
+    <text x="508" y="200" font-size="12" fill="#475569">Reviewers skim or rubber-stamp; review time becomes the throughput ceiling.</text>
+    <rect x="508" y="292" width="169" height="38" rx="7" fill="#dbeafe" stroke="#93c5fd"/>
+    <text x="592" y="316" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">Fix: evidence receipts + rules from base</text>
+
+    <rect x="715" y="96" width="205" height="250" rx="12" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="733" y="124" font-size="13" font-weight="700" fill="#c2410c">4 · Vibe verification</text>
+    <text x="733" y="150" font-size="12" fill="#334155">An agent "proves" its code with vacuous or one-sided contracts: <tspan font-style="italic">ensures true</tspan>, or "invalid tokens are rejected" satisfied by rejecting everyone.</text>
+    <text x="733" y="226" font-size="12" fill="#475569">A green proof on the wrong spec is worse than no proof: it looks like mathematics.</text>
+    <rect x="733" y="292" width="169" height="38" rx="7" fill="#ffedd5" stroke="#fdba74"/>
+    <text x="817" y="310" text-anchor="middle" font-size="11" font-weight="600" fill="#c2410c">Fix: SPOTs + two-sided specs</text>
+    <text x="817" y="323" text-anchor="middle" font-size="11" font-weight="600" fill="#c2410c">+ spec mutation</text>
+  </g>
+
+  <!-- lower intervention bar -->
+  <line x1="480" y1="366" x2="480" y2="394" stroke="#94a3b8" stroke-width="2"/>
+  <polygon points="480,402 474,390 486,390" fill="#94a3b8"/>
+  <rect x="40" y="406" width="880" height="72" rx="12" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="480" y="432" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#166534">Formal verification helps only when it targets the intent gap</text>
+  <text x="480" y="456" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#166534">Intent artifact → two-sided contracts → SPOTs → proof / model check → spec mutation → explicit TCB → receipt</text>
+  <text x="480" y="496" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">Formal methods do not replace empirical tests; they eliminate whole classes of missed inputs inside the model and force the spec into the open.</text>
+</svg>

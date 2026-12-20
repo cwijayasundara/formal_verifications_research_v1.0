@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" role="img" aria-labelledby="title desc">
+  <title id="title">Five-plane architecture for trustworthy verification in the agent era</title>
+  <desc id="desc">Intent plane, empirical plane, formal plane, trust boundary plane, and evidence/governance plane each have one job and a clear trust boundary.</desc>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <text x="40" y="42" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#0f172a">Figure 6. Five planes, each with one job</text>
+  <text x="40" y="68" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#475569">A practical separation of powers: authoring never judges itself, and every claim names its evidence or its assumption.</text>
+
+  <g font-family="system-ui, sans-serif">
+    <!-- left labels -->
+    <rect x="40" y="100" width="600" height="68" rx="12" fill="#fefce8" stroke="#facc15"/>
+    <text x="62" y="128" font-size="14" font-weight="700" fill="#854d0e">1 · Intent plane</text>
+    <text x="62" y="150" font-size="12" fill="#334155">Plain-language intent • decision cards • spec landscape • human approval before any proof</text>
+    <text x="656" y="138" font-size="11" fill="#854d0e">Human owns meaning</text>
+
+    <rect x="40" y="178" width="600" height="68" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="62" y="206" font-size="14" font-weight="700" fill="#1e40af">2 · Empirical plane</text>
+    <text x="62" y="228" font-size="12" fill="#334155">verify skills • E2E • property tests • differential tests • mutation • fuzzing / DST</text>
+    <text x="656" y="216" font-size="11" fill="#1e40af">Grounded in reality</text>
+
+    <rect x="40" y="256" width="600" height="68" rx="12" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="62" y="284" font-size="14" font-weight="700" fill="#166534">3 · Formal plane</text>
+    <text x="62" y="306" font-size="12" fill="#334155">In-place proofs (Verus / Pulse / LemmaScript / Dafny) • TLA+ / Quint models • SPOTs • spec mutation</text>
+    <text x="656" y="294" font-size="11" fill="#166534">All inputs inside the model</text>
+
+    <rect x="40" y="334" width="600" height="68" rx="12" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="62" y="362" font-size="14" font-weight="700" fill="#9a3412">4 · Trust-boundary plane</text>
+    <text x="62" y="384" font-size="12" fill="#334155">// TRUSTED: justifications + empirical wrapper tests • zero escapes • verified-source hash manifest • trust gate in CI</text>
+    <text x="656" y="372" font-size="11" fill="#9a3412">Name what you trust</text>
+
+    <rect x="40" y="412" width="600" height="68" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="62" y="440" font-size="14" font-weight="700" fill="#0f172a">5 · Evidence &amp; governance plane</text>
+    <text x="62" y="462" font-size="12" fill="#334155">PR receipts (Proven / Tested / Trusted / N/A) • observe → enforce commit gates • bounded retries • pruning • base-branch rules</text>
+    <text x="656" y="450" font-size="11" fill="#334155">Humans review evidence</text>
+
+    <!-- side boundary arrows -->
+    <line x1="768" y1="112" x2="768" y2="472" stroke="#94a3b8" stroke-width="2"/>
+    <circle cx="768" cy="112" r="5" fill="#94a3b8"/>
+    <circle cx="768" cy="472" r="5" fill="#94a3b8"/>
+    <text x="782" y="282" font-size="11" fill="#64748b" transform="rotate(90 782 282)">base-branch rules stay outside the diff's writable scope</text>
+  </g>
+
+  <rect x="40" y="502" width="880" height="42" rx="10" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="480" y="528" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">Adoption order: Phases 0–1 empirical loop → Phase 2 selective formal verification on Tier 2/3 modules → Phase 3 R&amp;D watchlist.</text>
+</svg>

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" role="img" aria-labelledby="title desc">
+  <title id="title">Intent-first proof workflow and trusted computing base gate</title>
+  <desc id="desc">Decision cards feed an intent artifact, then SPOTs and spec mutation, proof or model checking, explicit trusted boundaries, and a PR receipt.</desc>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <text x="40" y="42" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#0f172a">Figure 3. Intent-first proving and the trust gate</text>
+  <text x="40" y="68" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#475569">The PDD-style loop: validate intent in plain language, make the spec two-sided, then prove — and keep the trusted base explicit.</text>
+
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowRed" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+
+  <g font-family="system-ui, sans-serif">
+    <!-- row 1 -->
+    <rect x="40" y="100" width="190" height="116" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="135" y="126" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">1 · Intent elicitation</text>
+    <text x="135" y="148" text-anchor="middle" font-size="11" fill="#334155">Agent reads code + tests</text>
+    <text x="135" y="164" text-anchor="middle" font-size="11" fill="#334155">Surfaces decision cards</text>
+    <text x="135" y="180" text-anchor="middle" font-size="11" fill="#334155">Boundary? Rounding? Ordering?</text>
+    <text x="135" y="196" text-anchor="middle" font-size="11" fill="#334155">One-sided vs biconditional?</text>
+
+    <rect x="260" y="100" width="200" height="116" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="360" y="126" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">2 · Intent artifact</text>
+    <text x="360" y="148" text-anchor="middle" font-size="11" fill="#334155">Plain-language intent</text>
+    <text x="360" y="164" text-anchor="middle" font-size="11" fill="#334155">Spec landscape: prove / trust / n/a</text>
+    <text x="360" y="180" text-anchor="middle" font-size="11" fill="#334155">Flow diagram + decision log</text>
+    <text x="360" y="196" text-anchor="middle" font-size="11" fill="#334155">Human sign-off required</text>
+
+    <rect x="490" y="100" width="200" height="116" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="590" y="126" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">3 · SPOTs + spec mutation</text>
+    <text x="590" y="148" text-anchor="middle" font-size="11" fill="#334155">Concrete scenarios proved</text>
+    <text x="590" y="164" text-anchor="middle" font-size="11" fill="#334155">directly from the spec</text>
+    <text x="590" y="180" text-anchor="middle" font-size="11" fill="#334155">Flip spec clauses; every mutant</text>
+    <text x="590" y="196" text-anchor="middle" font-size="11" fill="#334155">must be killed</text>
+
+    <rect x="720" y="100" width="200" height="116" rx="12" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="820" y="126" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">4 · Prove / model check</text>
+    <text x="820" y="148" text-anchor="middle" font-size="11" fill="#334155">In-place contracts: Verus, Pulse,</text>
+    <text x="820" y="164" text-anchor="middle" font-size="11" fill="#334155">LemmaScript, Dafny</text>
+    <text x="820" y="180" text-anchor="middle" font-size="11" fill="#334155">Protocols: TLA+, Quint, Apalache</text>
+    <text x="820" y="196" text-anchor="middle" font-size="11" fill="#334155">Independent reviewers/adversaries</text>
+
+    <line x1="230" y1="158" x2="256" y2="158" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="460" y1="158" x2="486" y2="158" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="690" y1="158" x2="716" y2="158" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- row 2 -->
+    <rect x="720" y="274" width="200" height="116" rx="12" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="820" y="300" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">5 · Explicit TCB</text>
+    <text x="820" y="322" text-anchor="middle" font-size="11" fill="#334155">Every external assumption</text>
+    <text x="820" y="338" text-anchor="middle" font-size="11" fill="#334155">// TRUSTED: why + test</text>
+    <text x="820" y="354" text-anchor="middle" font-size="11" fill="#334155">Zero proof escapes</text>
+    <text x="820" y="370" text-anchor="middle" font-size="11" fill="#334155">trust-gate checks in CI</text>
+
+    <rect x="450" y="274" width="230" height="116" rx="12" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="565" y="300" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">6 · Evidence + pruning</text>
+    <text x="565" y="322" text-anchor="middle" font-size="11" fill="#334155">PR-as-receipt: Proven / Tested /</text>
+    <text x="565" y="338" text-anchor="middle" font-size="11" fill="#334155">Trusted / Not applicable</text>
+    <text x="565" y="354" text-anchor="middle" font-size="11" fill="#334155">Prune unit tests strictly</text>
+    <text x="565" y="370" text-anchor="middle" font-size="11" fill="#334155">superseded by proofs</text>
+
+    <rect x="40" y="274" width="360" height="116" rx="12" fill="#fefce8" stroke="#facc15"/>
+    <text x="220" y="300" text-anchor="middle" font-size="13" font-weight="700" fill="#854d0e">Human gates (the only job left)</text>
+    <text x="220" y="324" text-anchor="middle" font-size="11" fill="#334155">Approve intent + decision cards before proof</text>
+    <text x="220" y="342" text-anchor="middle" font-size="11" fill="#334155">Approve any spec change; never silently weaken</text>
+    <text x="220" y="360" text-anchor="middle" font-size="11" fill="#334155">ensures / add assume / admit / external_body</text>
+    <text x="220" y="378" text-anchor="middle" font-size="11" fill="#334155">Sign off new // TRUSTED: boundaries</text>
+
+    <line x1="820" y1="216" x2="820" y2="270" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="720" y1="332" x2="684" y2="332" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="404" y1="332" x2="446" y2="332" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- spec bug loop -->
+    <path d="M 470 216 L 470 240 L 135 240 L 135 220" fill="none" stroke="#b91c1c" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrowRed)"/>
+    <text x="304" y="234" text-anchor="middle" font-size="11" fill="#b91c1c">spec bug or adversary counterexample → stop and ask the human</text>
+  </g>
+
+  <rect x="40" y="430" width="880" height="92" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="56" y="458" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">What kills vibe verification</text>
+  <text x="56" y="480" font-family="system-ui, sans-serif" font-size="12" fill="#334155">• SPOTs prove concrete cases from the spec alone, exposing one-sided contracts.</text>
+  <text x="56" y="498" font-family="system-ui, sans-serif" font-size="12" fill="#334155">• Clause-flip mutation tests whether a surviving proof is genuinely constraining the behavior.</text>
+  <text x="56" y="516" font-family="system-ui, sans-serif" font-size="12" fill="#334155">• A claimed "equivalent mutant" needs an independent reviewer from a different model family — not the spec's author.</text>
+</svg>

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-labelledby="title desc">
+  <title id="title">Verification spectrum: assurance strength versus cost</title>
+  <desc id="desc">Empirical techniques sample behavior cheaply; formal techniques reason over all inputs at higher cost and with a trusted boundary.</desc>
+  <rect width="960" height="540" fill="#ffffff"/>
+  <text x="40" y="42" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#0f172a">Figure 1. The verification spectrum</text>
+  <text x="40" y="68" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#475569">Empirical verification samples reality; formal verification quantifies over a model. Both rely on a specification and a trusted base.</text>
+
+  <!-- bands -->
+  <rect x="70" y="100" width="400" height="380" rx="10" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="490" y="100" width="410" height="380" rx="10" fill="#f0fdf4" stroke="#bbf7d0"/>
+  <text x="270" y="126" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">EMPIRICAL — observes executions</text>
+  <text x="695" y="126" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#15803d">FORMAL — reasons over models / contracts</text>
+
+  <!-- axes -->
+  <line x1="80" y1="450" x2="900" y2="450" stroke="#94a3b8" stroke-width="2"/>
+  <text x="900" y="476" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" fill="#64748b">Assurance strength across inputs →</text>
+  <line x1="80" y1="450" x2="80" y2="150" stroke="#94a3b8" stroke-width="2"/>
+  <text x="92" y="160" font-family="system-ui, sans-serif" font-size="12" fill="#64748b">Cost / proof effort ↑</text>
+
+  <!-- empirical nodes -->
+  <g font-family="system-ui, sans-serif" font-size="12" fill="#0f172a">
+    <rect x="100" y="392" width="130" height="40" rx="8" fill="#ffffff" stroke="#60a5fa"/>
+    <text x="165" y="410" text-anchor="middle" font-weight="600">Static analysis</text>
+    <text x="165" y="424" text-anchor="middle" fill="#64748b">linters / Semgrep</text>
+
+    <rect x="245" y="376" width="130" height="40" rx="8" fill="#ffffff" stroke="#60a5fa"/>
+    <text x="310" y="394" text-anchor="middle" font-weight="600">Unit tests</text>
+    <text x="310" y="408" text-anchor="middle" fill="#64748b">finite examples</text>
+
+    <rect x="100" y="322" width="150" height="40" rx="8" fill="#ffffff" stroke="#60a5fa"/>
+    <text x="175" y="340" text-anchor="middle" font-weight="600">E2E / verify skills</text>
+    <text x="175" y="354" text-anchor="middle" fill="#64748b">real user flows</text>
+
+    <rect x="265" y="312" width="165" height="40" rx="8" fill="#ffffff" stroke="#60a5fa"/>
+    <text x="347" y="330" text-anchor="middle" font-weight="600">Property-based tests</text>
+    <text x="347" y="344" text-anchor="middle" fill="#64748b">1,536 generated cases</text>
+
+    <rect x="290" y="248" width="170" height="40" rx="8" fill="#ffffff" stroke="#60a5fa"/>
+    <text x="375" y="266" text-anchor="middle" font-weight="600">Differential / DRT</text>
+    <text x="375" y="280" text-anchor="middle" fill="#64748b">legacy as oracle</text>
+
+    <rect x="115" y="236" width="155" height="40" rx="8" fill="#ffffff" stroke="#60a5fa"/>
+    <text x="192" y="254" text-anchor="middle" font-weight="600">Fuzzing / DST</text>
+    <text x="192" y="268" text-anchor="middle" fill="#64748b">seeded fault schedules</text>
+
+    <rect x="110" y="168" width="150" height="40" rx="8" fill="#ffffff" stroke="#60a5fa"/>
+    <text x="185" y="186" text-anchor="middle" font-weight="600">Mutation testing</text>
+    <text x="185" y="200" text-anchor="middle" fill="#64748b">grades the tests</text>
+  </g>
+
+  <!-- formal nodes -->
+  <g font-family="system-ui, sans-serif" font-size="12" fill="#0f172a">
+    <rect x="520" y="376" width="165" height="40" rx="8" fill="#ffffff" stroke="#34d399"/>
+    <text x="602" y="394" text-anchor="middle" font-weight="600">TLA+ / Quint / TLC</text>
+    <text x="602" y="408" text-anchor="middle" fill="#64748b">design model check</text>
+
+    <rect x="700" y="376" width="170" height="40" rx="8" fill="#ffffff" stroke="#34d399"/>
+    <text x="785" y="394" text-anchor="middle" font-weight="600">Kani (bounded)</text>
+    <text x="785" y="408" text-anchor="middle" fill="#64748b">UB / panics up to bound</text>
+
+    <rect x="530" y="302" width="185" height="40" rx="8" fill="#ffffff" stroke="#34d399"/>
+    <text x="622" y="320" text-anchor="middle" font-weight="600">Verus / Pulse / Dafny</text>
+    <text x="622" y="334" text-anchor="middle" fill="#64748b">in-place contracts, all inputs</text>
+
+    <rect x="735" y="256" width="145" height="40" rx="8" fill="#ffffff" stroke="#34d399"/>
+    <text x="807" y="274" text-anchor="middle" font-weight="600">LemmaScript</text>
+    <text x="807" y="288" text-anchor="middle" fill="#64748b">TS contracts → Lean</text>
+
+    <rect x="535" y="216" width="170" height="40" rx="8" fill="#ffffff" stroke="#34d399"/>
+    <text x="620" y="234" text-anchor="middle" font-weight="600">Lean 4 / F* specs</text>
+    <text x="620" y="248" text-anchor="middle" fill="#64748b">two-sided specifications</text>
+
+    <rect x="700" y="162" width="180" height="46" rx="8" fill="#ffffff" stroke="#34d399" stroke-width="1.5"/>
+    <text x="790" y="181" text-anchor="middle" font-weight="600">End-to-end toolchain</text>
+    <text x="790" y="197" text-anchor="middle" fill="#64748b">CompCert · seL4 · Rattle/AnTT</text>
+
+    <rect x="530" y="146" width="150" height="44" rx="8" fill="#fefce8" stroke="#facc15"/>
+    <text x="605" y="164" text-anchor="middle" font-weight="600">Cedar pattern</text>
+    <text x="605" y="180" text-anchor="middle" fill="#64748b">Lean spec + DRT</text>
+  </g>
+
+  <!-- caveat -->
+  <rect x="70" y="494" width="830" height="34" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="485" y="516" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#9a3412">Proof strength is bounded by spec quality, trusted wrappers, model-to-code conformance, and runtime reality — not by the green checkmark.</text>
+</svg>

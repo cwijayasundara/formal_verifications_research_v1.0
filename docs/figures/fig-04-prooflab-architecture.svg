@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" role="img" aria-labelledby="title desc">
+  <title id="title">ProofLab reference architecture and trust boundary</title>
+  <desc id="desc">Verified pricing core, TLA+ model-checked auth state machine, explicit trusted boundary wrappers, and surrounding CI gates.</desc>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <text x="40" y="42" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#0f172a">Figure 4. ProofLab: a small harness with an explicit trust boundary</text>
+  <text x="40" y="68" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#475569">Phase 0–2 artifacts implemented on two demo modules; the white paper reports what actually ran.</text>
+
+  <g font-family="system-ui, sans-serif">
+    <!-- outer harness -->
+    <rect x="30" y="90" width="900" height="430" rx="16" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="8 5"/>
+    <text x="52" y="118" font-size="13" font-weight="700" fill="#334155">REPO + CI GATES (base-branch rules, observe → enforce)</text>
+
+    <!-- verified pricing -->
+    <rect x="60" y="138" width="370" height="180" rx="12" fill="#f0fdf4" stroke="#22c55e"/>
+    <text x="86" y="166" font-size="14" font-weight="700" fill="#166534">Verified pricing core — src/pricing.rs</text>
+    <text x="86" y="190" font-size="12" fill="#334155">apply_coupon · shipping_fee · order_total</text>
+    <text x="86" y="212" font-size="12" fill="#334155">In-place Verus requires/ensures on the same source</text>
+    <text x="86" y="230" font-size="12" fill="#334155">compiled by cargo test and verified by cargo verus verify</text>
+    <rect x="86" y="246" width="150" height="44" rx="8" fill="#ffffff" stroke="#86efac"/>
+    <text x="161" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#166534">7 SPOTs</text>
+    <text x="161" y="279" text-anchor="middle" font-size="10" fill="#64748b">4999/5000 · 0%/100% · floor</text>
+    <rect x="252" y="246" width="150" height="44" rx="8" fill="#ffffff" stroke="#86efac"/>
+    <text x="327" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#166534">Property + diff tests</text>
+    <text x="327" y="279" text-anchor="middle" font-size="10" fill="#64748b">1,536 cases · 5,000 samples</text>
+    <text x="86" y="307" font-size="11" fill="#16a34a">14 verified, 0 errors (prooflab); 0 proof escapes</text>
+
+    <!-- auth -->
+    <rect x="470" y="138" width="430" height="180" rx="12" fill="#eff6ff" stroke="#3b82f6"/>
+    <text x="496" y="166" font-size="14" font-weight="700" fill="#1e3a8a">Model-checked auth state machine — src/auth.rs + AuthToken.tla</text>
+    <text x="496" y="190" font-size="12" fill="#334155">issue → activate → refresh → revoke / expire</text>
+    <text x="496" y="212" font-size="12" fill="#334155">TLA+ named actions; history variable terminal_seen</text>
+    <text x="496" y="230" font-size="12" fill="#334155">Invariants: TerminalNeverUsable · IssuedNeverUsable</text>
+    <text x="496" y="246" font-size="12" fill="#334155">NoResurrection · RoleNeverChanges · TypeOK</text>
+    <rect x="496" y="260" width="165" height="40" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="578" y="278" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">TLC: 49 states · 0 violations</text>
+    <text x="578" y="292" text-anchor="middle" font-size="10" fill="#64748b">breadth-first, depth 9</text>
+    <rect x="678" y="260" width="196" height="40" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="776" y="278" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">Trace replay: 95 traces</text>
+    <text x="776" y="292" text-anchor="middle" font-size="10" fill="#64748b">332 steps · 0 divergences</text>
+    <text x="496" y="315" font-size="11" fill="#1d4ed8">TLC state graph → traces → Rust implementation</text>
+
+    <!-- trust boundary -->
+    <rect x="60" y="344" width="500" height="150" rx="12" fill="#fff7ed" stroke="#f97316" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="86" y="370" font-size="13" font-weight="700" fill="#9a3412">TRUSTED BOUNDARY (empirical tests, not proved)</text>
+    <text x="86" y="394" font-size="12" fill="#334155">// TRUSTED: decode_rule — persisted rule text parsing</text>
+    <text x="86" y="414" font-size="12" fill="#334155">// TRUSTED: parse_coupon_percent — untrusted percentage input</text>
+    <text x="86" y="434" font-size="12" fill="#334155">caller-supplied clock `now` — persistence/time is outside the state machine</text>
+    <rect x="86" y="450" width="208" height="30" rx="7" fill="#ffffff" stroke="#fdba74"/>
+    <text x="190" y="470" text-anchor="middle" font-size="11" font-weight="600" fill="#9a3412">trust-gate: 2 boundaries · 0 escapes</text>
+    <rect x="310" y="450" width="224" height="30" rx="7" fill="#ffffff" stroke="#fdba74"/>
+    <text x="422" y="470" text-anchor="middle" font-size="11" font-weight="600" fill="#9a3412">each mapped to tests/trusted_boundary.rs</text>
+
+    <!-- gates -->
+    <rect x="590" y="344" width="310" height="150" rx="12" fill="#fefce8" stroke="#eab308"/>
+    <text x="616" y="370" font-size="13" font-weight="700" fill="#854d0e">GATES &amp; EVIDENCE</text>
+    <text x="616" y="394" font-size="12" fill="#334155">verify.sh · REVIEW.md · verify skill (3-round escalation)</text>
+    <text x="616" y="414" font-size="12" fill="#334155">commit stamp gate: off / observe / enforce + escape hatch</text>
+    <text x="616" y="434" font-size="12" fill="#334155">spec mutation: 9/9 killed · code mutation: 18/18 viable caught</text>
+    <text x="616" y="454" font-size="12" fill="#334155">seeded defects: v1 8/12 → v2 12/12 · PR receipt</text>
+    <text x="616" y="476" font-size="11" fill="#a16207">verified-source SHA-256 manifest guards post-verify edits</text>
+  </g>
+</svg>
