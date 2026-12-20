@@ -1,0 +1,72 @@
+name: Verification Pipeline
+
+on:
+  pull_request:
+
+jobs:
+  empirical:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch base-branch rules (read-only)
+        run: |
+          git show "origin/${{ github.base_ref }}:REVIEW.md" > /tmp/REVIEW.base.md \
+            || cp REVIEW.md /tmp/REVIEW.base.md
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+      - name: Fast empirical checks (fmt, clippy, tests)
+        run: bash reference/scripts/verify.sh
+      - name: Stamp gate (observe mode first)
+        env:
+          MODE: observe
+        run: |
+          printf '%s\n' "${{ github.event.pull_request.body }}" \
+            | bash reference/scripts/check-verify-stamp.sh
+      - name: Checklist and receipt unit tests
+        run: |
+          node --test reference/scripts/diff-checklist.test.mjs \
+            reference/scripts/check-receipt.test.mjs
+
+  formal-and-trust:
+    runs-on: ubuntu-latest
+    env:
+      PATH: "${{ github.workspace }}/.tools/verus-x86-linux:${{ env.PATH }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+      - name: Fetch pinned tools (Linux)
+        run: |
+          mkdir -p .tools
+          curl -fsSL -o /tmp/verus.zip \
+            "https://github.com/verus-lang/verus/releases/download/release/0.2026.12.13.c2ee748/verus-0.2026.12.13.c2ee748-x86-linux.zip"
+          unzip -q /tmp/verus.zip -d .tools
+          curl -fsSL -o .tools/tla2tools.jar \
+            "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
+      - name: Stamp gate tests
+        run: bash reference/scripts/check-verify-stamp.test.sh
+      - name: Verus proofs
+        run: |
+          cd reference
+          cargo verus verify
+      - name: TLC model check and traces
+        run: |
+          bash reference/scripts/run-tlc.sh
+          python3 reference/scripts/tla-traces.py --max-depth 4
+      - name: Trace replay and auth tests
+        run: cargo test --manifest-path reference/Cargo.toml
+      - name: Spec mutation check
+        run: python3 reference/scripts/mutate-spec.py --backend all
+      - name: Trust gate and receipt validation
+        run: |
+          node --test reference/scripts/trust-gate.test.mjs
+          node reference/scripts/trust-gate.mjs
+          node reference/scripts/check-receipt.mjs reference/PR_RECEIPT.md

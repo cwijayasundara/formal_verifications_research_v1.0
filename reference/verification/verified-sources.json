@@ -1,0 +1,9 @@
+{
+  "verus": [
+    {
+      "path": "src/pricing.rs",
+      "sha256": "69b5087503247ca09d69f68efe6440361ffb29f2a325cc63c72c6463c50fa2eb",
+      "verified_by": "cargo verus verify"
+    }
+  ]
+}
