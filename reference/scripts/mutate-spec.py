@@ -170,15 +170,21 @@ def copy_crate(dest: pathlib.Path) -> None:
             continue
         target = dest / entry.name
         if entry.is_dir():
-            shutil.copytree(entry, target, ignore=ignore)
+            shutil.copytree(entry, target, ignore=ignore, copy_function=shutil.copyfile)
         else:
-            shutil.copy2(entry, target)
+            shutil.copyfile(entry, target)
     (dest / "evaluation").mkdir(exist_ok=True)
 
 
 def verus_env() -> dict[str, str]:
     env = os.environ.copy()
-    env["PATH"] = f"{TOOLS / 'verus-arm64-macos'}{os.pathsep}" + env.get("PATH", "")
+    for name in ("verus-x86-linux", "verus-arm64-macos"):
+        candidate = TOOLS / name
+        if (candidate / "verus").exists():
+            env["PATH"] = f"{candidate}{os.pathsep}" + env.get("PATH", "")
+            break
+    else:
+        env["PATH"] = f"{TOOLS / 'verus-arm64-macos'}{os.pathsep}" + env.get("PATH", "")
     env["CARGO_TARGET_DIR"] = str(SHARED_TARGET)
     return env
 
@@ -236,7 +242,7 @@ def run_tla_mutant(mutant: dict) -> tuple[str, str]:
     if scratch.exists():
         shutil.rmtree(scratch)
     tla_dir = scratch / "verification" / "tla"
-    shutil.copytree(REFERENCE / "verification" / "tla", tla_dir)
+    shutil.copytree(REFERENCE / "verification" / "tla", tla_dir, copy_function=shutil.copyfile)
     spec_path = tla_dir / mutant["file"]
     try:
         original = spec_path.read_text()

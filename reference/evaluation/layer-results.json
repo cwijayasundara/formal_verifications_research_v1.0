@@ -1,0 +1,124 @@
+{
+  "summary": {
+    "total": 12,
+    "v1": 8,
+    "formal": 8,
+    "v2": 12,
+    "v2_missed": 0
+  },
+  "defects": [
+    {
+      "id": "P1-cutoff-exclusive",
+      "module": "pricing",
+      "v1_detected": false,
+      "formal_detected": true,
+      "v2_detected": true,
+      "description": "free-shipping cutoff made exclusive at $50",
+      "origin": "DC-PRICING-1 boundary decision card; public boundary-condition pattern"
+    },
+    {
+      "id": "P2-coupon-factor-101",
+      "module": "pricing",
+      "v1_detected": true,
+      "formal_detected": true,
+      "v2_detected": true,
+      "description": "coupon factor uses 101 - percent instead of 100 - percent",
+      "origin": "DC-PRICING-2 rounding/percentage decision card"
+    },
+    {
+      "id": "P3-round-half-up",
+      "module": "pricing",
+      "v1_detected": true,
+      "formal_detected": true,
+      "v2_detected": true,
+      "description": "coupon rounds up instead of floor",
+      "origin": "DC-PRICING-2 rounding decision card"
+    },
+    {
+      "id": "P4-cap-boundary-skips-discount",
+      "module": "pricing",
+      "v1_detected": false,
+      "formal_detected": true,
+      "v2_detected": true,
+      "description": "top-of-range boundary skips the coupon discount",
+      "origin": "DC-PRICING-4 input-domain decision card"
+    },
+    {
+      "id": "P5-order-total-ignores-fee",
+      "module": "pricing",
+      "v1_detected": true,
+      "formal_detected": true,
+      "v2_detected": true,
+      "description": "order_total omits the shipping fee",
+      "origin": "DC-PRICING-1/3 shipping composition decision cards"
+    },
+    {
+      "id": "P6-coupon-100-not-free",
+      "module": "pricing",
+      "v1_detected": true,
+      "formal_detected": true,
+      "v2_detected": true,
+      "description": "100% coupon still charges 1% instead of zero",
+      "origin": "DC-PRICING-2 coupon extremes decision card"
+    },
+    {
+      "id": "A1-revoke-issued-rejected",
+      "module": "auth",
+      "v1_detected": false,
+      "formal_detected": true,
+      "v2_detected": true,
+      "description": "revoke rejects a token that is still issued",
+      "origin": "DC-AUTH-1/3 issuance and terminal-state decision cards"
+    },
+    {
+      "id": "A2-revoked-token-usable",
+      "module": "auth",
+      "v1_detected": true,
+      "formal_detected": false,
+      "v2_detected": true,
+      "description": "revoked token reports usable before its old expiry",
+      "origin": "DC-AUTH-2/3 biconditional terminal-state decision cards"
+    },
+    {
+      "id": "A3-expired-token-usable",
+      "module": "auth",
+      "v1_detected": true,
+      "formal_detected": false,
+      "v2_detected": true,
+      "description": "expired token reports usable before its expiry",
+      "origin": "DC-AUTH-2/3 biconditional terminal-state decision cards"
+    },
+    {
+      "id": "A4-usable-at-expiry-boundary",
+      "module": "auth",
+      "v1_detected": true,
+      "formal_detected": false,
+      "v2_detected": true,
+      "description": "token is usable at exactly expires_at",
+      "origin": "DC-AUTH-2 usability boundary decision card"
+    },
+    {
+      "id": "A5-refresh-from-issued-activates",
+      "module": "auth",
+      "v1_detected": true,
+      "formal_detected": false,
+      "v2_detected": true,
+      "description": "refresh activates an issued token instead of rejecting",
+      "origin": "DC-AUTH-3 refresh state-guard decision card"
+    },
+    {
+      "id": "A6-refresh-escalates-role",
+      "module": "auth",
+      "v1_detected": false,
+      "formal_detected": true,
+      "v2_detected": true,
+      "description": "refresh silently escalates a user token to admin",
+      "origin": "DC-AUTH-4 role-immutability decision card"
+    }
+  ],
+  "clean_baseline": {
+    "v1_pass": true,
+    "verus_pass": true,
+    "trace_replay_pass": true
+  }
+}

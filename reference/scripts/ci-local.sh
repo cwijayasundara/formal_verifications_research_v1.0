@@ -22,6 +22,8 @@ step node reference/scripts/trust-gate.mjs
 step node reference/scripts/check-receipt.mjs reference/PR_RECEIPT.md
 step bash reference/scripts/run-tlc.sh
 step python3 reference/scripts/mutate-spec.py --backend all
+step python3 reference/scripts/eval-layers.py --stage all
+step bash reference/scripts/mutate-code.sh
 (
   cd reference
   PATH="../.tools/verus-arm64-macos:$PATH" cargo verus verify

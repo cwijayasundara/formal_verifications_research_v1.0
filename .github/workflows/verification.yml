@@ -65,6 +65,12 @@ jobs:
         run: cargo test --manifest-path reference/Cargo.toml
       - name: Spec mutation check
         run: python3 reference/scripts/mutate-spec.py --backend all
+      - name: Seeded layered evaluation
+        run: python3 reference/scripts/eval-layers.py --stage all
+      - name: Install cargo-mutants
+        run: cargo install cargo-mutants --locked
+      - name: Code mutation check
+        run: bash reference/scripts/mutate-code.sh
       - name: Trust gate and receipt validation
         run: |
           node --test reference/scripts/trust-gate.test.mjs

@@ -12,3 +12,5 @@ __pycache__/
 reference/scripts/__pycache__/
 
 reference/verification/tla/AuthToken.dot
+
+reference/evaluation/mutants.out/

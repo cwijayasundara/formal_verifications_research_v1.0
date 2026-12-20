@@ -1,30 +1,8 @@
-use prooflab::pricing::{
-    apply_coupon, order_total, shipping_fee, FREE_SHIPPING_THRESHOLD_CENTS, MAX_SUBTOTAL_CENTS,
-    SHIPPING_FEE_CENTS,
-};
+use prooflab::pricing::{order_total, MAX_SUBTOTAL_CENTS};
 
-#[test]
-fn coupon_ten_percent_of_1000_is_900() {
-    assert_eq!(apply_coupon(1000, 10), 900);
-}
-
-#[test]
-fn coupon_rounds_down() {
-    assert_eq!(apply_coupon(101, 10), 90);
-}
-
-#[test]
-fn shipping_free_at_exactly_5000() {
-    assert_eq!(shipping_fee(FREE_SHIPPING_THRESHOLD_CENTS), 0);
-}
-
-#[test]
-fn shipping_costs_500_below_5000() {
-    assert_eq!(
-        shipping_fee(FREE_SHIPPING_THRESHOLD_CENTS - 1),
-        SHIPPING_FEE_CENTS
-    );
-}
+// Note: coupon rounding, 10% calculation, and 4999/5000 shipping boundary
+// example tests were pruned after Verus contracts + SPOTs superseded them for
+// all valid inputs. End-to-end order composition and the input cap stay here.
 
 #[test]
 fn order_total_applies_coupon_before_shipping() {

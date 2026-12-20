@@ -7,7 +7,13 @@ reference=$(cd "$here/.." && pwd)
 root=$(cd "$reference/.." && pwd)
 
 cd "$reference"
-PATH="$root/.tools/verus-arm64-macos:$PATH" cargo verus verify
+for candidate in "$root/.tools/verus-x86-linux" "$root/.tools/verus-arm64-macos"; do
+  if [ -x "$candidate/verus" ]; then
+    PATH="$candidate:$PATH"
+    break
+  fi
+done
+cargo verus verify
 
 python3 - "$reference" <<'PY'
 import hashlib

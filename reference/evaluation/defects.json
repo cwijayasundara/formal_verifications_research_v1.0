@@ -1,0 +1,112 @@
+{
+  "defects": [
+    {
+      "id": "P1-cutoff-exclusive",
+      "module": "pricing",
+      "file": "src/pricing.rs",
+      "find": "    if total_after_discount_cents >= FREE_SHIPPING_THRESHOLD_CENTS {\n        0\n    } else {",
+      "replace": "    if total_after_discount_cents > FREE_SHIPPING_THRESHOLD_CENTS {\n        0\n    } else {",
+      "description": "free-shipping cutoff made exclusive at $50",
+      "origin": "DC-PRICING-1 boundary decision card; public boundary-condition pattern"
+    },
+    {
+      "id": "P2-coupon-factor-101",
+      "module": "pricing",
+      "file": "src/pricing.rs",
+      "find": "    (subtotal_cents * (100 - percent)) / 100\n}",
+      "replace": "    (subtotal_cents * (101 - percent)) / 100\n}",
+      "description": "coupon factor uses 101 - percent instead of 100 - percent",
+      "origin": "DC-PRICING-2 rounding/percentage decision card"
+    },
+    {
+      "id": "P3-round-half-up",
+      "module": "pricing",
+      "file": "src/pricing.rs",
+      "find": "    (subtotal_cents * (100 - percent)) / 100\n}",
+      "replace": "    ((subtotal_cents * (100 - percent)) + 99) / 100\n}",
+      "description": "coupon rounds up instead of floor",
+      "origin": "DC-PRICING-2 rounding decision card"
+    },
+    {
+      "id": "P4-cap-boundary-skips-discount",
+      "module": "pricing",
+      "file": "src/pricing.rs",
+      "find": "    (subtotal_cents * (100 - percent)) / 100\n}",
+      "replace": "    if subtotal_cents == MAX_SUBTOTAL_CENTS - 1 {\n        return subtotal_cents;\n    }\n    (subtotal_cents * (100 - percent)) / 100\n}",
+      "description": "top-of-range boundary skips the coupon discount",
+      "origin": "DC-PRICING-4 input-domain decision card"
+    },
+    {
+      "id": "P5-order-total-ignores-fee",
+      "module": "pricing",
+      "file": "src/pricing.rs",
+      "find": "    discounted + fee\n}",
+      "replace": "    discounted\n}",
+      "description": "order_total omits the shipping fee",
+      "origin": "DC-PRICING-1/3 shipping composition decision cards"
+    },
+    {
+      "id": "P6-coupon-100-not-free",
+      "module": "pricing",
+      "file": "src/pricing.rs",
+      "find": "    (subtotal_cents * (100 - percent)) / 100\n}",
+      "replace": "    (subtotal_cents * (100 - percent).max(1)) / 100\n}",
+      "description": "100% coupon still charges 1% instead of zero",
+      "origin": "DC-PRICING-2 coupon extremes decision card"
+    },
+    {
+      "id": "A1-revoke-issued-rejected",
+      "module": "auth",
+      "file": "src/auth.rs",
+      "find": "            TokenState::Active | TokenState::Issued => {\n                self.state = TokenState::Revoked;\n                Ok(())\n            }\n            TokenState::Revoked => Err(AuthError::Revoked),",
+      "replace": "            TokenState::Active => {\n                self.state = TokenState::Revoked;\n                Ok(())\n            }\n            TokenState::Issued => Err(AuthError::NotActive),\n            TokenState::Revoked => Err(AuthError::Revoked),",
+      "description": "revoke rejects a token that is still issued",
+      "origin": "DC-AUTH-1/3 issuance and terminal-state decision cards"
+    },
+    {
+      "id": "A2-revoked-token-usable",
+      "module": "auth",
+      "file": "src/auth.rs",
+      "find": "        self.state == TokenState::Active && now < self.expires_at",
+      "replace": "        (self.state == TokenState::Active || self.state == TokenState::Revoked) && now < self.expires_at",
+      "description": "revoked token reports usable before its old expiry",
+      "origin": "DC-AUTH-2/3 biconditional terminal-state decision cards"
+    },
+    {
+      "id": "A3-expired-token-usable",
+      "module": "auth",
+      "file": "src/auth.rs",
+      "find": "        self.state == TokenState::Active && now < self.expires_at",
+      "replace": "        (self.state == TokenState::Active || self.state == TokenState::Expired) && now < self.expires_at",
+      "description": "expired token reports usable before its expiry",
+      "origin": "DC-AUTH-2/3 biconditional terminal-state decision cards"
+    },
+    {
+      "id": "A4-usable-at-expiry-boundary",
+      "module": "auth",
+      "file": "src/auth.rs",
+      "find": "        self.state == TokenState::Active && now < self.expires_at",
+      "replace": "        self.state == TokenState::Active && now <= self.expires_at",
+      "description": "token is usable at exactly expires_at",
+      "origin": "DC-AUTH-2 usability boundary decision card"
+    },
+    {
+      "id": "A5-refresh-from-issued-activates",
+      "module": "auth",
+      "file": "src/auth.rs",
+      "find": "            TokenState::Issued => Err(AuthError::NotActive),",
+      "replace": "            TokenState::Issued => {\n                self.state = TokenState::Active;\n                Ok(())\n            }",
+      "description": "refresh activates an issued token instead of rejecting",
+      "origin": "DC-AUTH-3 refresh state-guard decision card"
+    },
+    {
+      "id": "A6-refresh-escalates-role",
+      "module": "auth",
+      "file": "src/auth.rs",
+      "find": "                let expires_at = now.checked_add(ttl).ok_or(AuthError::Overflow)?;\n                self.expires_at = expires_at;\n                Ok(())",
+      "replace": "                let expires_at = now.checked_add(ttl).ok_or(AuthError::Overflow)?;\n                self.expires_at = expires_at;\n                self.role = Role::Admin;\n                Ok(())",
+      "description": "refresh silently escalates a user token to admin",
+      "origin": "DC-AUTH-4 role-immutability decision card"
+    }
+  ]
+}
