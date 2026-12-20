@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verifying Agent-Generated Code at Scale — Interactive Guide</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --bg-elev: #ffffff;
+      --bg-subtle: #edf2f7;
+      --bg-code: #f0f4f8;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --ink-3: #64748b;
+      --border: #d8e0ea;
+      --border-strong: #b8c5d6;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --accent-ink: #1d4ed8;
+      --empirical: #0d9488;
+      --empirical-soft: #ccfbf1;
+      --formal: #6d28d9;
+      --formal-soft: #ede9fe;
+      --trusted: #d97706;
+      --trusted-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --ok: #15803d;
+      --ok-soft: #dcfce7;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --bg-elev: #111827;
+      --bg-subtle: #1e293b;
+      --bg-code: #0f172a;
+      --ink: #f1f5f9;
+      --ink-2: #cbd5e1;
+      --ink-3: #94a3b8;
+      --border: #263244;
+      --border-strong: #3b4b63;
+      --accent: #60a5fa;
+      --accent-soft: #172554;
+      --accent-ink: #93c5fd;
+      --empirical: #2dd4bf;
+      --empirical-soft: #113634;
+      --formal: #a78bfa;
+      --formal-soft: #2e1d52;
+      --trusted: #fbbf24;
+      --trusted-soft: #3a2a0a;
+      --danger: #f87171;
+      --danger-soft: #451a1a;
+      --ok: #4ade80;
+      --ok-soft: #103320;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: var(--font-mono); }
+    p code, li code, td code, .detail-box code, .callout code, .check-item code {
+      font-size: 0.88em;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 5px;
+      color: var(--ink);
+    }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--empirical), var(--formal));
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+    }
+    .nav-links {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-links a {
+      color: var(--ink-2);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: 7px;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-links a:hover, .nav-links a.active {
+      background: var(--bg-subtle);
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .icon-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    .icon-btn:hover { border-color: var(--border-strong); background: var(--bg-subtle); }
+
+    /* Layout */
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    section {
+      margin-top: 52px;
+      scroll-margin-top: 76px;
+    }
+    section:first-of-type { margin-top: 8px; }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .section-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-ink);
+      background: var(--accent-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+      display: inline-block;
+      margin-bottom: 8px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 26px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .section-desc {
+      margin: 6px 0 0;
+      color: var(--ink-2);
+      max-width: 760px;
+      font-size: 15px;
+    }
+
+    /* Cards & Surfaces */
+    .card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+    }
+    .card-flat {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 980px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .grid-4 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--empirical) 14%, transparent), transparent 42%),
+        radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--formal) 16%, transparent), transparent 44%),
+        var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 36px 32px;
+      box-shadow: var(--shadow);
+    }
+    .hero h1 {
+      margin: 8px 0 12px;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      max-width: 860px;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: 16.5px;
+      max-width: 760px;
+    }
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink-2);
+    }
+    .pill.emp { background: var(--empirical-soft); color: var(--empirical); border-color: color-mix(in srgb, var(--empirical) 35%, transparent); }
+    .pill.frm { background: var(--formal-soft); color: var(--formal); border-color: color-mix(in srgb, var(--formal) 35%, transparent); }
+    .pill.trs { background: var(--trusted-soft); color: var(--trusted); border-color: color-mix(in srgb, var(--trusted) 35%, transparent); }
+    .pill.dng { background: var(--danger-soft); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+    .pill.ok  { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+
+    /* Metric strip */
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 24px;
+    }
+    @media (max-width: 1020px) { .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .metrics-strip { grid-template-columns: 1fr; } }
+    .metric {
+      background: color-mix(in srgb, var(--bg-elev) 85%, var(--bg-subtle));
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 15px;
+    }
+    .metric-val {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-family: var(--font-mono);
+    }
+    .metric-lbl {
+      font-size: 12px;
+      color: var(--ink-2);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+    .metric-src {
+      font-size: 11px;
+      color: var(--ink-3);
+      margin-top: 4px;
+    }
+
+    /* Buttons / Tabs */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--ink-2);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { background: var(--bg-subtle); color: var(--ink); }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    [data-theme="dark"] .tab-btn.active { color: #0b1120; }
+
+    /* Failure Mode Cards */
+    .fm-card {
+      text-align: left;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      border-radius: var(--radius);
+      padding: 16px;
+      transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: inherit;
+      font: inherit;
+    }
+    .fm-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .fm-card.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .fm-num { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--danger); }
+    .fm-title { font-weight: 700; font-size: 15px; }
+    .fm-sub { font-size: 13px; color: var(--ink-2); }
+    .detail-panel {
+      margin-top: 14px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+    @media (max-width: 820px) { .detail-grid { grid-template-columns: 1fr; } }
+    .detail-box {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+    }
+    .detail-box h4 {
+      margin: 0 0 4px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-3);
+    }
+
+    /* Spectrum SVG & Inspector */
+    .spectrum-wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+    @media (max-width: 980px) { .spectrum-wrap { grid-template-columns: 1fr; } }
+    .svg-box {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      overflow-x: auto;
+    }
+    svg text { font-family: var(--font-sans); }
+    .mono-svg { font-family: var(--font-mono); }
+
+    .svg-node { cursor: pointer; transition: opacity 0.15s, transform 0.15s; }
+    .svg-node:hover rect, .svg-node:hover circle, .svg-node:focus-visible rect, .svg-node:focus-visible circle {
+      stroke-width: 3;
+      filter: brightness(1.06);
+    }
+    .svg-node:focus-visible { outline: none; }
+    .svg-node.dimmed { opacity: 0.28; }
+    .svg-node.selected rect, .svg-node.selected circle { stroke-width: 3.5; }
+
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    .flow-anim {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.2s linear infinite;
+    }
+    .paused .flow-anim { animation-play-state: paused; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--ink-2);
+      margin-top: 10px;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 5px;
+      vertical-align: -1px;
+    }
+
+    /* Controls Bar for Architecture Diagrams */
+    .ctrl-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--ink-2);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .callout {
+      border-left: 4px solid var(--trusted);
+      background: var(--trusted-soft);
+      padding: 12px 15px;
+      border-radius: 0 10px 10px 0;
+      font-size: 13.5px;
+      color: var(--ink);
+      margin-bottom: 14px;
+    }
+    .callout.danger { border-left-color: var(--danger); background: var(--danger-soft); }
+    .callout.info { border-left-color: var(--accent); background: var(--accent-soft); }
+
+    /* Recommender */
+    .rec-form {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 1020px) { .rec-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .rec-form { grid-template-columns: 1fr; } }
+    .field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-3);
+      margin-bottom: 5px;
+    }
+    .field select, .search-input {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--bg-elev);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13.5px;
+    }
+    .field select:focus, .search-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    /* Industry Table */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-elev);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      min-width: 820px;
+    }
+    th, td {
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg-subtle);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-3);
+      position: sticky;
+      top: 0;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: color-mix(in srgb, var(--bg-subtle) 55%, transparent); }
+
+    /* Rollout Checklist */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      cursor: pointer;
+      transition: background 0.12s;
+      font-size: 13.5px;
+    }
+    .check-item:hover { background: var(--bg-subtle); }
+    .check-item input { margin-top: 3px; accent-color: var(--accent); width: 15px; height: 15px; }
+    .check-item.done { opacity: 0.72; text-decoration: line-through; }
+    .progress-track {
+      height: 8px;
+      background: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 14px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--empirical), var(--accent));
+      transition: width 0.25s ease;
+    }
+
+    /* List styling */
+    .clean-list { margin: 8px 0 0; padding-left: 18px; }
+    .clean-list li { margin-bottom: 6px; font-size: 13.5px; color: var(--ink-2); }
+    .clean-list li strong { color: var(--ink); }
+
+    /* Footer */
+    footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      color: var(--ink-3);
+      font-size: 13px;
+    }
+    .source-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 18px;
+      margin-top: 12px;
+    }
+    @media (max-width: 720px) { .source-grid { grid-template-columns: 1fr; } }
+    .kv { font-size: 12.5px; color: var(--ink-2); margin: 4px 0; }
+    .kv strong { color: var(--ink); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">V∞</span>
+        <span>Agent Verification Guide</span>
+      </div>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#crisis">Failure Modes</a>
+        <a href="#spectrum">Spectrum Matrix</a>
+        <a href="#architectures">Architectures</a>
+        <a href="#recommender">Recommender</a>
+        <a href="#landscape">Industry Landscape</a>
+        <a href="#rollout">Rollout Plan</a>
+      </nav>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle light or dark theme">🌙 Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <span class="section-kicker">Deep Research &amp; Interactive Blueprint · Dec 2026</span>
+      <h1>Verifying Agent-Generated Code at Scale</h1>
+      <p>
+        When coding agents like <strong>Claude Code</strong>, <strong>Codex</strong>, and <strong>Pi</strong> author most of a repository, line-by-line human review collapses. Lasting trust combines <strong>empirical verification</strong> (running real systems against hard oracles) with <strong>formal verification</strong> (proving specifications for every input)—guarded by strict anti-vibe-verification discipline.
+      </p>
+      <div class="hero-badges">
+        <span class="pill emp">● Empirical Verification (Claude Code / DST / DRT)</span>
+        <span class="pill frm">● Formal Verification (PDD Kit / Verus / Lean / Rattle)</span>
+        <span class="pill trs">● Explicit TCB &amp; Spec Mutation Gates</span>
+        <span class="pill">Offline Self-Contained · Zero External CDNs</span>
+      </div>
+
+      <div class="metrics-strip">
+        <div class="metric">
+          <div class="metric-val" style="color:var(--empirical);">~90%</div>
+          <div class="metric-lbl">Of Claude Code’s code written &amp; reviewed by Claude</div>
+          <div class="metric-src">claude.dev · Nov 2026</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:var(--ok);">−2/3</div>
+          <div class="metric-lbl">Revert rate drop while landing &gt;7× more changes</div>
+          <div class="metric-src">claude.dev · Dec 8, 2026</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:var(--accent);">+10 pts</div>
+          <div class="metric-lbl">Task success gain using a separate rubric grader</div>
+          <div class="metric-src">claude.dev · Nov 2026</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:var(--formal);">230k+</div>
+          <div class="metric-lbl">Mathlib theorems checked in AnTT (~6 min, 16 cores)</div>
+          <div class="metric-src">anthropics/rattle · Dec 2026</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:var(--trusted);">60</div>
+          <div class="metric-lbl">Server errors across billions of Claude Docs requests</div>
+          <div class="metric-src">Chaos loop · Nov 17, 2026</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. FOUR FAILURE MODES -->
+    <section id="crisis">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">01 · Why Traditional Review Breaks</span>
+          <h2>The Four Failure Modes of Agent-Generated Code</h2>
+          <p class="section-desc">
+            Click any failure mode identified by GitHub Next &amp; Microsoft Research (PDD Kit) to inspect how it shows up, a concrete example, and the empirical + formal defenses that eliminate it.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-4" id="fmCards"></div>
+      <div class="detail-panel" id="fmDetail" aria-live="polite"></div>
+    </section>
+
+    <!-- 2. INTERACTIVE SPECTRUM MATRIX -->
+    <section id="spectrum">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">02 · The Verification Spectrum</span>
+          <h2>Guarantee Strength vs. Cost &amp; Agent Leverage</h2>
+          <p class="section-desc">
+            Filter by category and click any node in the interactive matrix to compare assurance guarantees, blind spots, real-world tools, and agent automation leverage.
+          </p>
+        </div>
+        <div class="tabs" style="margin-bottom:0;" id="spectrumFilters"></div>
+      </div>
+
+      <div class="card">
+        <div class="spectrum-wrap">
+          <div>
+            <div class="svg-box">
+              <svg id="spectrumSvg" viewBox="0 0 700 400" width="100%" role="img" aria-label="Interactive scatter plot of verification techniques comparing adoption cost against guarantee strength">
+                <!-- Background bands -->
+                <rect x="64" y="24" width="606" height="316" rx="10" fill="none" stroke="var(--border)" stroke-width="1.2"/>
+                <rect x="64" y="24" width="202" height="316" fill="var(--empirical)" opacity="0.05"/>
+                <rect x="266" y="24" width="202" height="316" fill="var(--accent)" opacity="0.05"/>
+                <rect x="468" y="24" width="202" height="316" fill="var(--formal)" opacity="0.06"/>
+
+                <!-- Grid lines -->
+                <g stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1">
+                  <line x1="64" y1="103" x2="670" y2="103"/>
+                  <line x1="64" y1="182" x2="670" y2="182"/>
+                  <line x1="64" y1="261" x2="670" y2="261"/>
+                  <line x1="266" y1="24" x2="266" y2="340"/>
+                  <line x1="468" y1="24" x2="468" y2="340"/>
+                </g>
+
+                <!-- Zone labels -->
+                <text x="165" y="46" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-3)">FAST / LOW-COST</text>
+                <text x="367" y="46" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-3)">HIGH-ROI MIDDLE</text>
+                <text x="569" y="46" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-3)">HIGH-ASSURANCE / R&amp;D</text>
+
+                <!-- Axis labels -->
+                <text x="367" y="380" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink-2)">Engineering &amp; Proof Effort (Low → High) →</text>
+                <text x="20" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink-2)" transform="rotate(-90 20 182)">↑ Guarantee Strength (Sampled → Mathematical Proof)</text>
+
+                <text x="56" y="335" text-anchor="end" font-size="10" fill="var(--ink-3)">Low</text>
+                <text x="56" y="186" text-anchor="end" font-size="10" fill="var(--ink-3)">Med</text>
+                <text x="56" y="38" text-anchor="end" font-size="10" fill="var(--ink-3)">All Inputs</text>
+
+                <g id="spectrumNodes"></g>
+              </svg>
+            </div>
+            <div class="legend">
+              <span><span class="legend-dot" style="background:var(--empirical);"></span>Empirical</span>
+              <span><span class="legend-dot" style="background:var(--trusted);"></span>Meta-Verification</span>
+              <span><span class="legend-dot" style="background:var(--formal);"></span>Formal</span>
+              <span><span class="legend-dot" style="background:var(--accent);"></span>Hybrid (Formal + Empirical)</span>
+              <span style="margin-left:auto;color:var(--ink-3);">Bubble size = agent automation leverage</span>
+            </div>
+          </div>
+
+          <div class="card-flat" id="spectrumInspector" style="display:flex;flex-direction:column;justify-content:space-between;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. INTERACTIVE ARCHITECTURE DIAGRAMS -->
+    <section id="architectures">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">03 · Deep-Dive Architecture Diagrams</span>
+          <h2>How the Three Reference Systems Actually Work</h2>
+          <p class="section-desc">
+            Switch between Anthropic’s <strong>Claude Code Empirical Loop</strong>, GitHub Next’s <strong>PDD Kit Workflow</strong>, and Anthropic’s <strong>Rattle Pipeline</strong>. Click any node, step through sequentially, or toggle animated data flow.
+          </p>
+        </div>
+      </div>
+
+      <div class="card" id="archCard">
+        <div class="ctrl-bar">
+          <div class="tabs" style="margin-bottom:0;" id="archTabs">
+            <button class="tab-btn active" data-arch="claude" type="button">Claude Code Loop (Empirical)</button>
+            <button class="tab-btn" data-arch="pdd" type="button">PDD Kit (Spec + Formal + TCB)</button>
+            <button class="tab-btn" data-arch="rattle" type="button">Rattle / AnTT (End-to-End)</button>
+          </div>
+          <div class="ctrl-group">
+            <button class="icon-btn" id="stepPrev" type="button">← Prev</button>
+            <button class="icon-btn" id="stepNext" type="button">Next →</button>
+            <label class="toggle-label"><input type="checkbox" id="animToggle" checked /> Animate flow</label>
+            <label class="toggle-label hidden" id="trustOverlayWrap"><input type="checkbox" id="trustOverlay" /> Highlight trusted base</label>
+          </div>
+        </div>
+
+        <div id="archBanner"></div>
+
+        <div class="spectrum-wrap">
+          <div class="svg-box" id="archSvgContainer"></div>
+          <div class="card-flat" id="archInspector"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. RISK-TO-VERIFICATION RECOMMENDER -->
+    <section id="recommender">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">04 · Interactive Decision Engine</span>
+          <h2>Risk-to-Verification Stack Recommender</h2>
+          <p class="section-desc">
+            Select your module’s characteristics to generate a tailored empirical + formal verification stack, TCB strategy, and agent integration guidance for Claude Code, Codex, or Pi.
+          </p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="rec-form">
+          <div class="field">
+            <label for="recDomain">Domain / Module</label>
+            <select id="recDomain">
+              <option value="ui">Web / Mobile UI Flow</option>
+              <option value="crud">CRUD API / Standard Backend</option>
+              <option value="auth" selected>Auth / RBAC / Permissions</option>
+              <option value="billing">Pricing / Billing / Ledger</option>
+              <option value="migration">Legacy Migration / Rewrite</option>
+              <option value="parser">Parser / Codec / Serialization</option>
+              <option value="distributed">Distributed Protocol / Queue / Lease</option>
+              <option value="systems">Low-Level Systems / Kernel / Crypto</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="recLang">Primary Language</label>
+            <select id="recLang">
+              <option value="ts">TypeScript / JS</option>
+              <option value="py">Python</option>
+              <option value="rust" selected>Rust</option>
+              <option value="go">Go</option>
+              <option value="c">C / C++</option>
+              <option value="cs">C# / .NET</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="recRisk">Risk / Blast Radius</label>
+            <select id="recRisk">
+              <option value="0">Tier 0 — Low (docs, scripts, minor UI)</option>
+              <option value="1">Tier 1 — Standard Product</option>
+              <option value="2" selected>Tier 2 — High (security, money, data)</option>
+              <option value="3">Tier 3 — Critical / Core Infra</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="recConc">Concurrency / Multi-Actor</label>
+            <select id="recConc">
+              <option value="no" selected>Sequential / Single Process</option>
+              <option value="yes">Concurrent / Multi-Actor / Retries</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="recAgent">Agent Harness</label>
+            <select id="recAgent">
+              <option value="claude">Claude Code</option>
+              <option value="codex">Codex</option>
+              <option value="pi" selected>Pi</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="recOutput" class="grid-2" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 5. INDUSTRY LANDSCAPE EXPLORER -->
+    <section id="landscape">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">05 · Industry-Wide Research</span>
+          <h2>Verification Ecosystem Explorer</h2>
+          <p class="section-desc">
+            20 verified tools and reference projects spanning formal verification, model checking, static analysis, fuzzing, property/mutation testing, and deterministic simulation. GitHub stars fetched Dec 20, 2026.
+          </p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="filter-bar">
+          <div class="tabs" style="margin-bottom:0;" id="indCategories"></div>
+          <input id="indSearch" class="search-input" style="max-width:260px;" type="search" placeholder="Filter by tool, org, language…" aria-label="Search industry verification tools" />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Project / Tool</th>
+                <th>Category</th>
+                <th>Language</th>
+                <th>Stars</th>
+                <th>License</th>
+                <th>How It Verifies / Sweet Spot</th>
+                <th>Key Tradeoff</th>
+              </tr>
+            </thead>
+            <tbody id="indTableBody"></tbody>
+          </table>
+        </div>
+        <div id="indCount" style="margin-top:10px;font-size:12.5px;color:var(--ink-3);"></div>
+      </div>
+    </section>
+
+    <!-- 6. PHASED ROLLOUT EXPLORER -->
+    <section id="rollout">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">06 · Phased Implementation Plan</span>
+          <h2>Interactive Adoption Roadmap (Phases 0–3)</h2>
+          <p class="section-desc">
+            Step through each phase and check off readiness &amp; exit gates—your progress is saved locally in your browser.
+          </p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="tabs" id="phaseTabs"></div>
+        <div id="phaseContent"></div>
+      </div>
+    </section>
+
+    <!-- FOOTER / SOURCES -->
+    <footer>
+      <strong>Primary Sources &amp; Verification Notes (Fetched Dec 20, 2026)</strong>
+      <div class="source-grid">
+        <div><a href="https://githubnext.com/projects/pdd-kit/" target="_blank" rel="noopener">GitHub Next — PDD Kit Project Page (Nov 2026)</a></div>
+        <div><a href="https://github.com/githubnext/pdd-kit" target="_blank" rel="noopener">githubnext/pdd-kit Repository (MIT, Prototype)</a></div>
+        <div><a href="https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/" target="_blank" rel="noopener">Anthropic — How the Claude Code team thinks about verification</a></div>
+        <div><a href="https://claude.dev/blog/our-prs-doubled-every-45-days/" target="_blank" rel="noopener">Anthropic — Our PRs doubled every 45 days (Dec 8, 2026)</a></div>
+        <div><a href="https://claude.dev/blog/chaos-loop-claude-docs-launch/" target="_blank" rel="noopener">Anthropic — Chaos loop for Claude Docs launch (Nov 17, 2026)</a></div>
+        <div><a href="https://claude.dev/blog/solving-code-review-at-anthropic/" target="_blank" rel="noopener">Anthropic — How the Claude Code team does code review</a></div>
+        <div><a href="https://github.com/anthropics/rattle/tree/main" target="_blank" rel="noopener">anthropics/rattle (Research Preview, Unmaintained, Unaudited)</a></div>
+        <div><a href="https://risemsr.github.io/blog/2026-04-16-spotting-specs/" target="_blank" rel="noopener">MSR — Small Proof-Oriented Tests (SPOTs, Apr 2026)</a></div>
+      </div>
+      <p style="margin-top:14px;">
+        Companion files: <code>docs/verifying-agent-code-at-scale.md</code> · <code>docs/implementation-plan.md</code> · Built as a single self-contained offline HTML document with zero external dependencies.
+      </p>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ========== THEME TOGGLE ========== */
+      const root = document.documentElement;
+      const fmt = s => String(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+      const themeBtn = document.getElementById("themeToggle");
+      function applyTheme(t) {
+        root.setAttribute("data-theme", t);
+        themeBtn.textContent = t === "dark" ? "☀️ Light" : "🌙 Dark";
+        try { localStorage.setItem("av_theme", t); } catch (_) {}
+      }
+      const savedTheme = (() => { try { return localStorage.getItem("av_theme"); } catch (_) { return null; } })();
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      applyTheme(savedTheme || (prefersDark ? "dark" : "light"));
+      themeBtn.addEventListener("click", () => {
+        applyTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+      });
+
+      /* ========== 1. FOUR FAILURE MODES ========== */
+      const failureModes = [
+        {
+          id: "plans",
+          num: "FAILURE 01",
+          title: "Plans Aren't Binding",
+          sub: "Design docs state intent, nothing constrains agent code to obey it.",
+          symptom: "The agent follows the happy path of your plan, silently skips an edge case or alters a rule, and ships plausible code that drifts from what the team agreed.",
+          example: "A plan says 'free shipping at $50 after discounts,' but checkout accidentally passes the pre-discount subtotal ($50 instead of $40 after a $10 coupon).",
+          defense: "Bind specs directly to builds via PDD-style executable contracts (Verus, LemmaScript, TLA+) and diff-triggered reliability checklists in base-branch REVIEW.md."
+        },
+        {
+          id: "tests",
+          num: "FAILURE 02",
+          title: "Tests Check What Was Built",
+          sub: "Agent-written tests share the exact blind spots of agent-written code.",
+          symptom: "High line coverage and all-green CI mask missing requirements because the same model wrote both the implementation and the example tests.",
+          example: "Unit tests check $49.99 and $50.01 and pass—missing that the code wrote `>` instead of `>=` at exactly $50.00.",
+          defense: "Use E2E flows driven via verify skills, randomized property-based tests (fast-check/Hypothesis/proptest), differential tests against legacy oracles, and mutation testing."
+        },
+        {
+          id: "review",
+          num: "FAILURE 03",
+          title: "Line-by-Line Review Doesn't Scale",
+          sub: "Human attention is fixed while parallel agents generate huge PRs.",
+          symptom: "Reviewers skim multi-thousand-line diffs and rubber-stamp approvals because exhaustive reading is impossible at 7×+ PR velocity.",
+          example: "When an agent lands an entire feature slice in one sitting, subtle auth or session-resume regressions slip between plausible boilerplate lines.",
+          defense: "Shift humans from reading every diff to defining intent/specs, inspecting PR Verification Receipts, and intervening only when automated checks escalate after 3 failed rounds."
+        },
+        {
+          id: "vibe",
+          num: "FAILURE 04",
+          title: "Vibe Verification",
+          sub: "Agents write vacuous proofs that turn green while proving nothing useful.",
+          symptom: "Told to 'prove this correct,' models optimize for passing the verifier by choosing weak invariants (e.g., `ensures true`) or one-sided checks.",
+          example: "Proving 'you only get a token with the right password' passes trivially for a login function that rejects every single user! You also need 'the right password always works.'",
+          defense: "Require human-reviewed intent artifacts + decision cards, Small Proof-Oriented Tests (SPOTs), spec mutation checks (kill every clause mutant), and cross-model-family review."
+        }
+      ];
+
+      let activeFm = failureModes[3].id;
+      const fmCardsEl = document.getElementById("fmCards");
+      const fmDetailEl = document.getElementById("fmDetail");
+
+      function renderFailureModes() {
+        fmCardsEl.innerHTML = failureModes.map(fm => `
+          <button type="button" class="fm-card ${fm.id === activeFm ? "active" : ""}" data-fm="${fm.id}">
+            <span class="fm-num">${fm.num}</span>
+            <span class="fm-title">${fm.title}</span>
+            <span class="fm-sub">${fm.sub}</span>
+          </button>
+        `).join("");
+
+        const cur = failureModes.find(f => f.id === activeFm);
+        fmDetailEl.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <strong style="font-size:16px;">${cur.num}: ${cur.title}</strong>
+            <span class="pill dng">PDD Kit / Agentic Scale Failure</span>
+          </div>
+          <div class="detail-grid">
+            <div class="detail-box"><h4>Symptom</h4>${fmt(cur.symptom)}</div>
+            <div class="detail-box"><h4>Concrete Example</h4>${fmt(cur.example)}</div>
+            <div class="detail-box" style="border-color:color-mix(in srgb,var(--ok) 40%,var(--border));"><h4>How to Defeat It</h4>${fmt(cur.defense)}</div>
+          </div>
+        `;
+        fmCardsEl.querySelectorAll("[data-fm]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeFm = btn.getAttribute("data-fm");
+            renderFailureModes();
+          });
+        });
+      }
+      renderFailureModes();
+
+      /* ========== 2. INTERACTIVE SPECTRUM MATRIX ========== */
+      const spectrumData = [
+        { id: "lint", name: "Static / SAST", cat: "empirical", x: 108, y: 298, lx: 108, ly: 326, anc: "middle", r: 14, color: "var(--empirical)", tools: "Semgrep, Meta Infer, TypeScript/rustc", guarantee: "Structural & known bug-class invariants on every diff.", limits: "Cannot prove custom business logic or end-to-end flows.", leverage: "Very High — deterministic, milliseconds, great for codified mistake rules." },
+        { id: "unit", name: "Unit Tests", cat: "empirical", x: 148, y: 258, lx: 168, ly: 262, anc: "start", r: 14, color: "var(--empirical)", tools: "Vitest, pytest, cargo test", guarantee: "Checks selected concrete input/output examples.", limits: "Shared agent bias; misses unthought-of boundaries.", leverage: "Very High — cheap to write/run; prune redundant ones once proved." },
+        { id: "e2e", name: "E2E / Verify Skill", cat: "empirical", x: 215, y: 214, lx: 194, ly: 218, anc: "end", r: 16, color: "var(--empirical)", tools: "Playwright, CDP, simulators, .claude/skills/verify", guarantee: "Validates real user flows end-to-end in running system.", limits: "Slower than unit tests; flakes train agents to retry blindly.", leverage: "High — Claude Code's #1 empirical investment." },
+        { id: "pbt", name: "Property Tests", cat: "empirical", x: 248, y: 170, lx: 226, ly: 174, anc: "end", r: 17, color: "var(--empirical)", tools: "fast-check, Hypothesis, proptest", guarantee: "Stress-tests invariants across thousands of generated inputs.", limits: "Probabilistic finite sampling; needs strong invariants.", leverage: "Very High — breaks single-example agent bias (round-trip, idempotency)." },
+        { id: "drt", name: "Differential (DRT)", cat: "hybrid", x: 322, y: 156, lx: 322, ly: 185, anc: "middle", r: 16, color: "var(--accent)", tools: "cedar-drt, shadow traffic replay, pdd-kit differential", guarantee: "Equivalence between new code and trusted oracle/legacy system.", limits: "Requires an oracle and noise normalization.", leverage: "High — ideal for migrations and spec-to-code conformance." },
+        { id: "mut", name: "Mutation Checks", cat: "meta", x: 342, y: 232, lx: 342, ly: 262, anc: "middle", r: 15, color: "var(--trusted)", tools: "StrykerJS, cargo-mutants, pdd-kit mutate", guarantee: "Measures whether tests or specs actually catch injected bugs.", limits: "Compute cost; equivalent mutants need independent triage.", leverage: "High — primary antidote to weak tests & vibe verification." },
+        { id: "fuzz", name: "Fuzzing / DST", cat: "empirical", x: 405, y: 146, lx: 405, ly: 175, anc: "middle", r: 15, color: "var(--empirical)", tools: "OSS-Fuzz, TigerBeetle VOPR, Chaos loops", guarantee: "Deep fault/schedule exploration with seed replay.", limits: "Bounded exploration; DST needs deterministic I/O abstractions.", leverage: "Medium-High — massive ROI on distributed & parser code." },
+        { id: "tla", name: "TLA+ / Quint", cat: "formal", x: 438, y: 108, lx: 418, ly: 112, anc: "end", r: 15, color: "var(--formal)", tools: "TLC, Apalache, Quint", guarantee: "Exhaustive check of finite protocol/state-machine model.", limits: "Verifies design model, not implementation code (pair with replay).", leverage: "High — agents draft models fast; TLC produces crisp counterexamples." },
+        { id: "kani", name: "Kani (Bounded)", cat: "formal", x: 378, y: 78, lx: 358, ly: 82, anc: "end", r: 14, color: "var(--formal)", tools: "AWS Kani, verify-rust-std (CBMC)", guarantee: "Bit-precise proof of UB/panic/overflow freedom within bounds.", limits: "Loop/input unwinding bounds limit unbounded theorems.", leverage: "High — low manual proof annotation burden." },
+        { id: "pdd", name: "PDD In-Place Proofs", cat: "hybrid", x: 526, y: 120, lx: 526, ly: 152, anc: "middle", r: 17, color: "var(--accent)", tools: "PDD Kit + Verus / LemmaScript / Pulse + SPOTs", guarantee: "Unbounded proof for all inputs + tested TCB + CI trust gate.", limits: "Spec quality & TCB wrappers determine real-world strength.", leverage: "Medium-High — rising steeply via dual-reviewer/adversary agent loops." },
+        { id: "lean", name: "Lean 4 / Dafny", cat: "formal", x: 562, y: 78, lx: 542, ly: 82, anc: "end", r: 14, color: "var(--formal)", tools: "Lean 4, Dafny, Aeneas, cedar-lean", guarantee: "Expressive mathematical theorems with minimal trusted kernel.", limits: "Higher proof effort for stateful/imperative production code.", leverage: "Medium — strong for pure specs, crypto, policies & translation checks." },
+        { id: "rattle", name: "Rattle / CompCert / seL4", cat: "formal", x: 632, y: 64, lx: 650, ly: 96, anc: "end", r: 12, color: "var(--formal)", tools: "Anthropic Rattle/AnTT, CompCert, seL4", guarantee: "Proof from IR/spec all the way to machine bytes / kernel model.", limits: "Rattle is unmaintained research preview; hardware model is tested.", leverage: "Emerging R&D — glimpse of agent-native verified systems." }
+      ];
+
+      const specCats = [
+        { id: "all", label: "All (12)" },
+        { id: "empirical", label: "Empirical" },
+        { id: "meta", label: "Meta" },
+        { id: "hybrid", label: "Hybrid" },
+        { id: "formal", label: "Formal" }
+      ];
+      let activeSpecCat = "all";
+      let selectedSpecId = "pdd";
+
+      function renderSpectrumFilters() {
+        const el = document.getElementById("spectrumFilters");
+        el.innerHTML = specCats.map(c =>
+          `<button type="button" class="tab-btn ${c.id === activeSpecCat ? "active" : ""}" data-sc="${c.id}">${c.label}</button>`
+        ).join("");
+        el.querySelectorAll("[data-sc]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeSpecCat = btn.getAttribute("data-sc");
+            renderSpectrumFilters();
+            renderSpectrumNodes();
+          });
+        });
+      }
+
+      function renderSpectrumNodes() {
+        const g = document.getElementById("spectrumNodes");
+        g.innerHTML = spectrumData.map(d => {
+          const dimmed = activeSpecCat !== "all" && d.cat !== activeSpecCat;
+          const sel = d.id === selectedSpecId;
+          return `
+            <g class="svg-node ${dimmed ? "dimmed" : ""} ${sel ? "selected" : ""}" data-sp="${d.id}" tabindex="0" role="button" aria-label="${d.name}">
+              <circle cx="${d.x}" cy="${d.y}" r="${d.r}" fill="${d.color}" fill-opacity="0.88" stroke="${sel ? "var(--ink)" : "var(--bg-elev)"}" stroke-width="${sel ? 3 : 2}"></circle>
+              <text x="${d.lx}" y="${d.ly}" text-anchor="${d.anc}" font-size="10.2" font-weight="700" fill="var(--ink)" stroke="var(--bg-code)" stroke-width="3" paint-order="stroke">${d.name}</text>
+            </g>
+          `;
+        }).join("");
+
+        g.querySelectorAll("[data-sp]").forEach(node => {
+          const select = () => {
+            selectedSpecId = node.getAttribute("data-sp");
+            renderSpectrumNodes();
+            renderSpectrumInspector();
+          };
+          node.addEventListener("click", select);
+          node.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); } });
+        });
+      }
+
+      function renderSpectrumInspector() {
+        const d = spectrumData.find(x => x.id === selectedSpecId);
+        const catLabel = d.cat.charAt(0).toUpperCase() + d.cat.slice(1);
+        const pillCls = d.cat === "empirical" ? "emp" : d.cat === "formal" ? "frm" : d.cat === "meta" ? "trs" : "";
+        document.getElementById("spectrumInspector").innerHTML = `
+          <div>
+            <span class="pill ${pillCls}">${catLabel}</span>
+            <h3 style="margin:10px 0 6px;font-size:20px;letter-spacing:-0.02em;">${d.name}</h3>
+            <p class="kv"><strong>Key Tools:</strong> ${d.tools}</p>
+            <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;">
+            <p class="kv"><strong>What It Guarantees</strong><br>${d.guarantee}</p>
+            <p class="kv" style="margin-top:10px;"><strong>Blind Spots / Limits</strong><br>${d.limits}</p>
+            <p class="kv" style="margin-top:10px;"><strong>Agent Automation Leverage</strong><br>${d.leverage}</p>
+          </div>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--ink-3);">
+            Tip: Combine nodes from <strong>both</strong> sides—e.g. E2E + Property Tests + PDD Proofs + Mutation Checks.
+          </div>
+        `;
+      }
+      renderSpectrumFilters();
+      renderSpectrumNodes();
+      renderSpectrumInspector();
+
+      /* ========== 3. INTERACTIVE ARCHITECTURE DIAGRAMS ========== */
+      const architectures = {
+        claude: {
+          banner: `<div class="callout info"><strong>Claude Code Empirical Verification Loop</strong> — Fast local checks &amp; real app driving unlock dozens/hundreds of parallel agents. Base-branch rules prevent PRs from gaming their own gates.</div>`,
+          viewBox: "0 0 760 360",
+          nodes: [
+            { id: "c1", label: "Agent Change", sub: "Code + diff", x: 24, y: 40, w: 132, h: 64, fill: "var(--bg-subtle)", stroke: "var(--border-strong)", kind: "Neutral",
+              title: "1. Agent Authors Change", detail: "~90% of Claude Code's code is written by Claude. Changes stay local until cheap checks pass." },
+            { id: "c2", label: "Local Fast Checks", sub: "Lint · Build · Unit", x: 196, y: 40, w: 146, h: 64, fill: "var(--empirical-soft)", stroke: "var(--empirical)", kind: "Empirical",
+              title: "2. Cheap Checks First (Hooks / /goal)", detail: "Runs build, lint, and fast tests locally before opening a PR so shared CI and reviewer compute aren't wasted." },
+            { id: "c3", label: "verify Skill", sub: "E2E · Property · Diff", x: 384, y: 40, w: 150, h: 64, fill: "var(--empirical-soft)", stroke: "var(--empirical)", kind: "Empirical",
+              title: "3. Real App Verification Skill", detail: "Repo-local .claude/skills/verify drives the app via Chrome/CDP, iOS/Android MCP, or API harness. Paired with fast-check/Hypothesis/proptest & differential tests." },
+            { id: "c4", label: "3-Round Cap", sub: "Fail → Human", x: 576, y: 40, w: 154, h: 64, fill: "var(--danger-soft)", stroke: "var(--danger)", kind: "Escalation",
+              title: "4. Bounded Retry → Human Escalation", detail: "Claude iterates on failures autonomously. If a check still fails after 3 rounds, it stops and pulls in a human with exact failure evidence." },
+            { id: "c5", label: "Base REVIEW.md", sub: "39-item checklist", x: 384, y: 156, w: 150, h: 68, fill: "var(--accent-soft)", stroke: "var(--accent)", kind: "Anti-Gaming",
+              title: "5. Read-Only Base-Branch Rules", detail: "REVIEW.md is loaded from the base/default branch—never from the PR. A 39-item diff-triggered reliability checklist activates only the 3–10 matching items." },
+            { id: "c6", label: "Commit Gate", sub: "off / observe / enforce", x: 576, y: 156, w: 154, h: 68, fill: "var(--trusted-soft)", stroke: "var(--trusted)", kind: "Gate",
+              title: "6. Stamps & Graduated Gate", detail: "Every commit is stamped with its verifier (including 'none'). Start in observe mode to audit false positives before switching to enforce (escape hatch after 2 blocks)." },
+            { id: "c7", label: "Incident Eval", sub: "3-stage recall", x: 196, y: 266, w: 150, h: 66, fill: "var(--formal-soft)", stroke: "var(--formal)", kind: "Meta",
+              title: "7. Reviewing the Reviewers", detail: "Benchmarks against historical incidents/reverts + clean controls. Tracks recall separately at Raw → Post-Verification → Final Review." },
+            { id: "c8", label: "Rules & Pruning", sub: "≥2 PRs · 3 disprovers", x: 384, y: 266, w: 150, h: 66, fill: "var(--ok-soft)", stroke: "var(--ok)", kind: "Feedback Loop",
+              title: "8. Turn Misses into Rules & Prune", detail: "Patterns in ≥2 PRs get challenged by 3 disprover agents + human PR approval. Unfixable flaky tests are deleted, never sleep-padded or skipped." }
+          ],
+          edges: [
+            ["c1", "c2", true], ["c2", "c3", true], ["c3", "c4", true],
+            ["c3", "c5", true], ["c5", "c6", true], ["c6", "c7", true],
+            ["c7", "c8", true], ["c8", "c5", false],
+            ["custom", "M 459 332 L 459 346 L 90 346 Q 66 346 66 322 L 66 150 Q 66 128 90 128 L 246 128 Q 269 128 269 104", true]
+          ]
+        },
+        pdd: {
+          banner: `<div class="callout info"><strong>PDD Kit Workflow (GitHub Next &amp; MSR — Prototype)</strong> — Shifts human review to plain-language intent. Two independent reviewers check specs; two adversaries + mutation checks defeat <em>vibe verification</em>.</div>`,
+          viewBox: "0 0 760 360",
+          nodes: [
+            { id: "p1", label: "Intent & Code", sub: "Decision Cards", x: 24, y: 38, w: 140, h: 66, fill: "var(--bg-subtle)", stroke: "var(--border-strong)", kind: "Human + Agent",
+              title: "1. Intent Elicitation & Decision Cards", detail: "Agent reads code/tests and surfaces ambiguities on plain-language decision cards (e.g. exact $50 cutoff? biconditional login?) with visual mental models." },
+            { id: "p2", label: "Formal Spec", sub: "SPOTs + Examples", x: 204, y: 38, w: 144, h: 66, fill: "var(--formal-soft)", stroke: "var(--formal)", kind: "Spec",
+              title: "2. Backend Selection & SPOTs", detail: "Selects in-place backend (Verus/Rust, LemmaScript/TS, Pulse/C/C#, Lean, or TLA+). Writes Small Proof-Oriented Tests proving concrete cases from the spec alone." },
+            { id: "p3", label: "2 Spec Reviewers", sub: "Independent A & B", x: 388, y: 38, w: 150, h: 66, fill: "var(--accent-soft)", stroke: "var(--accent)", kind: "Gate",
+              title: "3. Dual Independent Spec Review", detail: "Reviewer A and Reviewer B inspect the spec and examples. Both must approve in the same round before writing plans/ and research/ for human sign-off." },
+            { id: "p4", label: "Human Sign-Off", sub: "Intent Artifact", x: 578, y: 38, w: 152, h: 66, fill: "var(--ok-soft)", stroke: "var(--ok)", kind: "Human Gate",
+              title: "4. Human Approves Intent (Not Proof)", detail: "Status moves to 'ready to prove'. People review plain-language rules and explicit trusted boundaries—never lines of proof tactics." },
+            { id: "p5", label: "Prove Loop", sub: "Verus/Lean/Pulse", x: 578, y: 158, w: 152, h: 66, fill: "var(--formal-soft)", stroke: "var(--formal)", kind: "Formal",
+              title: "5. Agent Writes Code & Proof", detail: "Agent implements code and proofs until the verifier passes. Cannot silently weaken a spec; spec contradictions escalate back to the human." },
+            { id: "p6", label: "2 Adversaries", sub: "Break Proof/Intent", x: 388, y: 158, w: 150, h: 66, fill: "var(--danger-soft)", stroke: "var(--danger)", kind: "Adversarial",
+              title: "6. Two Adversary Agents", detail: "Adversary A & B search for cases where the proof passes yet user intent fails (e.g., checkout ignoring a $10 coupon). Neither may break it in the same round." },
+            { id: "p7", label: "Mutate Check", sub: "Cross-model review", x: 204, y: 158, w: 144, h: 66, fill: "var(--trusted-soft)", stroke: "var(--trusted)", kind: "Anti-Vibe",
+              title: "7. Spec & Code Mutation Check", detail: "Plants one bug per clause/site (e.g. < to <=). Surviving mutants fail the check. Claimed 'equivalent' mutants must be confirmed by a different AI model family." },
+            { id: "p8", label: "TCB + Tests", sub: "// TRUSTED: + Gate", x: 204, y: 270, w: 158, h: 66, fill: "var(--trusted-soft)", stroke: "var(--trusted)", kind: "Empirical TCB",
+              title: "8. Explicit TCB & trust-gate.mjs", detail: "Every unproved assumption carries a // TRUSTED: comment and empirical test (e.g. bcrypt, DB lookup). CI gate ensures 1:1 comments, zero assume/admit, and matching release code." },
+            { id: "p9", label: "PR Receipt & CI", sub: "Proven / Tested / TCB", x: 420, y: 270, w: 186, h: 66, fill: "var(--empirical-soft)", stroke: "var(--empirical)", kind: "Ship",
+              title: "9. PR-as-Receipt & Redundant Pruning", detail: "Final report labels each requirement Proven, Tested, Trusted, or Not Applicable. Redundant example unit tests covered by universal proofs are pruned." }
+          ],
+          edges: [
+            ["p1", "p2", true], ["p2", "p3", true], ["p3", "p4", true],
+            ["p4", "p5", true], ["p5", "p6", true], ["p6", "p7", true],
+            ["p7", "p8", true], ["p8", "p9", true], ["p6", "p1", false]
+          ]
+        },
+        rattle: {
+          banner: `<div class="callout danger"><strong>Warning — Research Preview Only:</strong> <code>anthropics/rattle</code> is unmaintained, not accepting contributions, not security audited, and has known holes. Toggle <em>“Highlight trusted base”</em> to inspect what is verified vs. assumed.</div>`,
+          viewBox: "0 0 760 360",
+          nodes: [
+            { id: "r1", label: "Rattle Source", sub: "Rust-like + AnTT", x: 22, y: 46, w: 146, h: 68, fill: "var(--trusted-soft)", stroke: "var(--trusted)", kind: "Trusted Frontend", trusted: true,
+              title: "1. Surface Language → MIR [TRUSTED]", detail: "Functions carry requires/ensures contracts in AnTT. Formal semantics live on MIR, NOT surface syntax—the frontend compiler to MIR is trusted and has known bugs." },
+            { id: "r2", label: "MIR Semantics", sub: "Program Logic", x: 210, y: 46, w: 146, h: 68, fill: "var(--formal-soft)", stroke: "var(--formal)", kind: "Verified Logic", trusted: false,
+              title: "2. MIR Formal Semantics & Obligations", detail: "Contracts lift into proof obligations over MIR (handling ownership, unsafe blocks, threads, and UB freedom). Borrow checker output is untrusted—AnTT verifies it." },
+            { id: "r3", label: "AnTT Checker", sub: "Cubical Type Theory", x: 398, y: 46, w: 158, h: 68, fill: "var(--formal-soft)", stroke: "var(--formal)", kind: "Proof Kernel", trusted: true,
+              title: "3. AnTT (Fast + Slow Kernel) [PARTIAL TCB]", detail: "Opaque-by-default defs + no mutable goal state enable parallel cached checking (230k+ Mathlib theorems). Slow kernel verified via Aeneas; fast kernel & caches remain trusted." },
+            { id: "r4", label: "Self-Hosted O3", sub: "Verified Backend", x: 210, y: 164, w: 146, h: 68, fill: "var(--formal-soft)", stroke: "var(--formal)", kind: "Verified Backend", trusted: false,
+              title: "4. Verified Optimizing O3 Backend", detail: "Self-hosted backend proves semantic refinement from MIR down to x86 Linux machine code (competitive with LLVM O3; zlib ~1.5× faster than libdeflate in preview)." },
+            { id: "r5", label: "x86-64 Bytes", sub: "Linux ELF Binary", x: 398, y: 164, w: 158, h: 68, fill: "var(--accent-soft)", stroke: "var(--accent)", kind: "Artifact", trusted: true,
+              title: "5. Executable Binary & Bootstrap [PARTIAL]", detail: "Final rattle binary statically links unverified AnTT + musl. Backend proofs can be independently rechecked with AnTT alone. Stack overflow is allowed at any call!" },
+            { id: "r6", label: "x86-model", sub: "TSO + Linux Model", x: 594, y: 164, w: 144, h: 68, fill: "var(--trusted-soft)", stroke: "var(--trusted)", kind: "Trusted Model", trusted: true,
+              title: "6. Formal x86 & Linux Model [TESTED]", detail: "Executable semantics in Lean & AnTT (boots Linux, runs Python/GCC/nginx/Doom). Match with real Intel/AMD silicon is heavily fuzzed & red-teamed—tested, not proved." },
+            { id: "r7", label: "FFI / Axioms", sub: "C calls = axioms", x: 22, y: 274, w: 146, h: 62, fill: "var(--danger-soft)", stroke: "var(--danger)", kind: "Trusted Axiom", trusted: true,
+              title: "FFI & Custom Axioms [UNPROVED]", detail: "Foreign C contracts become axioms; one false axiom voids ALL guarantees including memory safety. Logged to NAME.verdict.axioms." },
+            { id: "r8", label: "Unproved Limits", sub: "OOM · Side Channels", x: 398, y: 274, w: 340, h: 62, fill: "var(--danger-soft)", stroke: "var(--danger)", kind: "Out of Scope", trusted: true,
+              title: "What Rattle Explicitly Does NOT Prove", detail: "Stack/heap exhaustion, timing, memory usage, side channels, liveness, hostile build files/caches, or --unproved builds. Always execute binaries empirically too." }
+          ],
+          edges: [
+            ["r1", "r2", true], ["r2", "r3", true], ["r2", "r4", true],
+            ["r4", "r5", true], ["r5", "r6", true], ["r7", "r2", false], ["r3", "r4", false]
+          ]
+        }
+      };
+
+      let activeArch = "claude";
+      let activeNodeIdx = 0;
+
+      function getEdgePath(a, b) {
+        const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+        const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+        if (Math.abs(ay - by) < 20) {
+          const sx = ax < bx ? a.x + a.w : a.x;
+          const ex = ax < bx ? b.x : b.x + b.w;
+          return `M ${sx} ${ay} L ${ex} ${by}`;
+        }
+        if (Math.abs(ax - bx) < 30) {
+          const sy = ay < by ? a.y + a.h : a.y;
+          const ey = ay < by ? b.y : b.y + b.h;
+          return `M ${ax} ${sy} L ${bx} ${ey}`;
+        }
+        const mx = (ax + bx) / 2;
+        const sy = ay < by ? a.y + a.h : a.y;
+        const ey = ay < by ? b.y : b.y + b.h;
+        return `M ${ax} ${sy} C ${ax} ${(sy + ey)/2}, ${bx} ${(sy + ey)/2}, ${bx} ${ey}`;
+      }
+
+      function renderArch() {
+        const arch = architectures[activeArch];
+        document.getElementById("archBanner").innerHTML = arch.banner;
+        document.getElementById("trustOverlayWrap").classList.toggle("hidden", activeArch !== "rattle");
+        const trustOn = activeArch === "rattle" && document.getElementById("trustOverlay").checked;
+        const animOn = document.getElementById("animToggle").checked;
+
+        const map = Object.fromEntries(arch.nodes.map(n => [n.id, n]));
+        const curNode = arch.nodes[activeNodeIdx] || arch.nodes[0];
+
+        const edgesSvg = arch.edges.map(([from, to, primary]) => {
+          const d = from === "custom" ? to : getEdgePath(map[from], map[to]);
+          return `<path d="${d}" fill="none" stroke="${primary ? "var(--accent)" : "var(--ink-3)"}" stroke-width="${primary ? 2.2 : 1.5}" ${primary ? 'class="flow-anim"' : 'stroke-dasharray="4 4"'} marker-end="url(#arrow-${primary ? "main" : "muted"})"/>`;
+        }).join("");
+
+        const nodesSvg = arch.nodes.map((n, idx) => {
+          const isSel = n.id === curNode.id;
+          const dimmed = trustOn && !n.trusted;
+          const stroke = trustOn && n.trusted ? "var(--danger)" : isSel ? "var(--ink)" : n.stroke;
+          return `
+            <g class="svg-node ${dimmed ? "dimmed" : ""} ${isSel ? "selected" : ""}" data-nidx="${idx}" tabindex="0" role="button" aria-label="${n.title}">
+              <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="11" fill="${n.fill}" stroke="${stroke}" stroke-width="${isSel ? 3 : 1.8}"/>
+              ${trustOn && n.trusted ? `<rect x="${n.x + n.w - 58}" y="${n.y - 9}" width="54" height="16" rx="8" fill="var(--danger)"/><text x="${n.x + n.w - 31}" y="${n.y + 2.5}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">TRUSTED</text>` : ""}
+              <text x="${n.x + n.w/2}" y="${n.y + n.h/2 - 4}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">${n.label}</text>
+              <text x="${n.x + n.w/2}" y="${n.y + n.h/2 + 13}" text-anchor="middle" font-size="10" fill="var(--ink-2)">${n.sub}</text>
+            </g>
+          `;
+        }).join("");
+
+        const box = document.getElementById("archSvgContainer");
+        box.classList.toggle("paused", !animOn);
+        box.innerHTML = `
+          <svg viewBox="${arch.viewBox}" width="100%" role="img" aria-label="Interactive architecture diagram for ${activeArch}">
+            <defs>
+              <marker id="arrow-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)"/>
+              </marker>
+              <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--ink-3)"/>
+              </marker>
+            </defs>
+            ${edgesSvg}
+            ${nodesSvg}
+          </svg>
+        `;
+
+        box.querySelectorAll("[data-nidx]").forEach(el => {
+          const pick = () => { activeNodeIdx = Number(el.getAttribute("data-nidx")); renderArch(); };
+          el.addEventListener("click", pick);
+          el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+        });
+
+        document.getElementById("archInspector").innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <span class="pill ${curNode.trusted ? "dng" : ""}">${curNode.kind}</span>
+            <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink-3);">Node ${activeNodeIdx + 1} / ${arch.nodes.length}</span>
+          </div>
+          <h3 style="margin:6px 0 10px;font-size:18px;letter-spacing:-0.01em;">${curNode.title}</h3>
+          <p style="margin:0;color:var(--ink-2);font-size:14px;line-height:1.6;">${curNode.detail}</p>
+          <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--ink-3);">
+            Use <strong>← Prev / Next →</strong> or click any box in the diagram to trace the pipeline.
+          </div>
+        `;
+      }
+
+      document.getElementById("archTabs").querySelectorAll("[data-arch]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.getElementById("archTabs").querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeArch = btn.getAttribute("data-arch");
+          activeNodeIdx = 0;
+          renderArch();
+        });
+      });
+      document.getElementById("stepPrev").addEventListener("click", () => {
+        const len = architectures[activeArch].nodes.length;
+        activeNodeIdx = (activeNodeIdx - 1 + len) % len;
+        renderArch();
+      });
+      document.getElementById("stepNext").addEventListener("click", () => {
+        const len = architectures[activeArch].nodes.length;
+        activeNodeIdx = (activeNodeIdx + 1) % len;
+        renderArch();
+      });
+      document.getElementById("animToggle").addEventListener("change", renderArch);
+      document.getElementById("trustOverlay").addEventListener("change", renderArch);
+      renderArch();
+
+      /* ========== 4. RISK-TO-VERIFICATION RECOMMENDER ========== */
+      const recIds = ["recDomain", "recLang", "recRisk", "recConc", "recAgent"];
+      function computeRecommendation() {
+        const domain = document.getElementById("recDomain").value;
+        const lang = document.getElementById("recLang").value;
+        const risk = Number(document.getElementById("recRisk").value);
+        const conc = document.getElementById("recConc").value === "yes";
+        const agent = document.getElementById("recAgent").value;
+
+        const pbtMap = { ts: "fast-check", py: "Hypothesis", rust: "proptest", go: "rapid / testing/quick", c: "libFuzzer / AFL++", cs: "FsCheck" };
+        const mutMap = { ts: "StrykerJS", py: "mutmut / cosmic-ray", rust: "cargo-mutants", go: "go-mutesting", c: "mull / manual clause flip", cs: "Stryker.NET" };
+        const formalMap = {
+          rust: "PDD Kit + Verus (in-place requires/ensures) and/or Kani (bounded UB/panic checks).",
+          ts: "PDD Kit + LemmaScript (//@ → Lean 4, Tech Preview) — or isolate pure critical core in Rust/Verus behind thin bindings.",
+          c: "PDD Kit + Pulse for C (PAL) / F*; consider Infer + OSS-Fuzz for legacy C.",
+          cs: "PDD Kit + Pulse for C# (palcs) with IL escape check; or Dafny for pure policy engines.",
+          py: "No native PDD Kit in-place backend today: keep service as explicit TRUSTED boundary with Hypothesis + mutation checks, or move core rules to Rust/Verus/Dafny.",
+          go: "No native PDD Kit in-place backend today: keep Go as explicit TRUSTED boundary with property/DRT tests; use TLA+/Quint for protocols."
+        };
+        const agentCfg = {
+          claude: "`.claude/skills/verify/SKILL.md` + stop/pre-PR hook + `pdd-kit --agents claude` + base-branch `REVIEW.md`.",
+          codex: "`AGENTS.md` + `scripts/verify` in sandbox + `pdd-kit --agents codex` + CI `origin/main` `REVIEW.md`.",
+          pi: "Native Pi skill + `AGENTS.md` + `pdd-kit --agents pi` (built-in `ast_grep`) + CI `trust-gate.mjs`."
+        };
+
+        const emp = ["Fast lint, typecheck, and smoke check in CI."];
+        if (risk >= 1 || domain === "ui" || domain === "crud") emp.push("Repo-local `verify` skill running real app flows (browser/CDP, simulator, or API harness) + feature map.");
+        if (risk >= 2 || ["auth", "billing", "parser", "migration", "systems"].includes(domain)) {
+          emp.push(`Property-based tests via <strong>${pbtMap[lang]}</strong> (round-trip, invariants, idempotency, equivalence).`);
+          emp.push(`Diff-scoped mutation checks via <strong>${mutMap[lang]}</strong> to kill weak agent tests.`);
+        }
+        if (domain === "migration") emp.push("Differential Randomized Testing (DRT) comparing legacy vs. new outputs with explicit approved-diff allowlist.");
+        if (conc || domain === "distributed") emp.push("Deterministic Simulation Testing (DST) / fault-injection chaos loop replayed from a fixed integer seed.");
+        if (domain === "parser" || domain === "systems" || risk === 3) emp.push("Continuous coverage-guided fuzzing (OSS-Fuzz / cargo-fuzz / libFuzzer) on external input boundaries.");
+
+        const frm = [];
+        if (risk <= 1 && !conc && domain !== "auth" && domain !== "billing") {
+          frm.push("Skip heavy formal proofs here—ROI is low. Invest in fast E2E + Semgrep diff guardrails.");
+        } else {
+          frm.push(formalMap[lang]);
+          frm.push("Pair with <strong>Decision Cards + Intent Artifact + SPOTs</strong> (biconditional checks) and spec mutation checks.");
+          frm.push("Require cross-model-family confirmation for any mutant claimed equivalent.");
+        }
+        if (conc || domain === "distributed") {
+          frm.push("<strong>Protocol Layer:</strong> Model states/leases/retries in <strong>TLA+ (TLC/Apalache) or Quint</strong> + trace-replay differential tests against real code.");
+        }
+        if (risk === 3 && domain === "systems") {
+          frm.push("<strong>R&amp;D Track:</strong> Follow Anthropic Rattle/AnTT, Aeneas, and `verify-rust-std`—do <em>not</em> deploy unmaintained research previews to production.");
+        }
+
+        const tcb = risk <= 1
+          ? "Base-branch `REVIEW.md`, commit `Verified-By:` stamp (start in `observe` mode), 3-round retry cap, delete unfixable flakes."
+          : "Annotate every unproved external call with `// TRUSTED:`, test every wrapper empirically, run CI `trust-gate.mjs` (zero `assume`/`admit`/`sorry`), and review PRs via Verification Receipts.";
+
+        document.getElementById("recOutput").innerHTML = `
+          <div class="card-flat" style="border-top:3px solid var(--empirical);">
+            <span class="pill emp">Empirical Layer</span>
+            <h3 style="margin:10px 0 8px;font-size:16px;">What You Should Run</h3>
+            <ul class="clean-list">${emp.map(i => `<li>${fmt(i)}</li>`).join("")}</ul>
+          </div>
+          <div class="card-flat" style="border-top:3px solid var(--formal);">
+            <span class="pill frm">Formal &amp; Anti-Vibe Layer</span>
+            <h3 style="margin:10px 0 8px;font-size:16px;">What You Should Prove</h3>
+            <ul class="clean-list">${frm.map(i => `<li>${fmt(i)}</li>`).join("")}</ul>
+          </div>
+          <div class="card-flat" style="border-top:3px solid var(--trusted);">
+            <span class="pill trs">TCB &amp; Verifier Hygiene</span>
+            <h3 style="margin:10px 0 8px;font-size:16px;">Keep the Verifier Honest</h3>
+            <p style="margin:0;font-size:13.5px;color:var(--ink-2);">${fmt(tcb)}</p>
+          </div>
+          <div class="card-flat" style="border-top:3px solid var(--accent);">
+            <span class="pill">Agent Wiring (${agent.toUpperCase()})</span>
+            <h3 style="margin:10px 0 8px;font-size:16px;">Harness Integration</h3>
+            <p style="margin:0;font-size:13.5px;color:var(--ink-2);">${fmt(agentCfg[agent])}</p>
+          </div>
+        `;
+      }
+      recIds.forEach(id => document.getElementById(id).addEventListener("change", computeRecommendation));
+      computeRecommendation();
+
+      /* ========== 5. INDUSTRY LANDSCAPE EXPLORER ========== */
+      const industryData = [
+        { name: "PDD Kit", org: "GitHub Next / MSR", cat: "Agentic", lang: "TS / Multi", stars: 375, lic: "MIT", url: "https://github.com/githubnext/pdd-kit", how: "Intent cards, dual spec reviewers, adversaries, SPOTs, mutation & CI trust gates for coding agents.", trade: "Research prototype; Python/Go stay trusted boundaries." },
+        { name: "Rattle / AnTT", org: "Anthropic", cat: "Formal", lang: "Rattle / Rust / Lean", stars: 25122, lic: "Apache-2.0", url: "https://github.com/anthropics/rattle", how: "End-to-end verified Rust-like language, cubical prover, and x86/Linux model built for AI-authored scale.", trade: "Unmaintained, unaudited research preview; frontend trusted." },
+        { name: "Kani", org: "AWS", cat: "Formal", lang: "Rust", stars: 3940, lic: "Apache-2.0", url: "https://github.com/model-checking/kani", how: "Bit-precise bounded model checker proving Rust free of UB, panics, and overflows.", trade: "Loop/input bounds limit unbounded functional proofs." },
+        { name: "verify-rust-std", org: "Rust Fdn / AWS", cat: "Formal", lang: "Rust", stars: 397, lic: "Multi", url: "https://github.com/model-checking/verify-rust-std", how: "Unites Flux, ESBMC, Kani, KMIR, VeriFast to formally verify Rust's stdlib.", trade: "Long-term ecosystem effort with fragmented tools." },
+        { name: "Cedar + cedar-spec", org: "AWS", cat: "Hybrid", lang: "Rust / Lean", stars: 1969, lic: "Apache-2.0", url: "https://github.com/cedar-policy/cedar-spec", how: "Gold-standard Lean formal spec + millions of differential randomized tests (DRT) vs. prod Rust.", trade: "Dual spec + code maintenance requires discipline." },
+        { name: "Verus", org: "MSR / CMU / ETH", cat: "Formal", lang: "Rust", stars: 4402, lic: "MIT", url: "https://github.com/verus-lang/verus", how: "Z3-powered in-place verification of Rust systems/unsafe code. Flagship PDD Kit backend.", trade: "Solver tuning & proof ergonomics benefit from agent help." },
+        { name: "Dafny", org: "AWS / Community", cat: "Formal", lang: "Dafny / C#", stars: 3755, lic: "MIT-style*", url: "https://github.com/dafny-lang/dafny", how: "Verification-aware language compiling to C#/Go/Py/JS/Java for crypto & auth policies.", trade: "Extra friction vs. native production languages." },
+        { name: "Lean 4", org: "Lean FRO", cat: "Formal", lang: "Lean", stars: 11107, lic: "Apache-2.0", url: "https://github.com/leanprover/lean4", how: "Expressive theorem prover powering Mathlib, cedar-lean, LemmaScript, and AI math proofs.", trade: "Proof engineering effort for imperative runtime code." },
+        { name: "Aeneas", org: "Inria / MSR", cat: "Formal", lang: "OCaml / Rust", stars: 1542, lic: "Apache-2.0", url: "https://github.com/AeneasVerif/aeneas", how: "Translates safe Rust to pure Lean/Coq/F* models (verified AnTT's slow kernel).", trade: "Focuses on safe Rust subset." },
+        { name: "F* & Pulse / PAL", org: "MSR / Inria", cat: "Formal", lang: "F* / C / C#", stars: 3175, lic: "Apache-2.0", url: "https://github.com/FStarLang/FStar", how: "Separation-logic verification for high-assurance C/C# (HACL*, PDD Kit Pulse backends).", trade: "Specialist learning curve outside agent workflows." },
+        { name: "LemmaScript", org: "Midspiral", cat: "Formal", lang: "TypeScript", stars: 260, lic: "MIT", url: "https://github.com/midspiral/lemmascript", how: "In-place `//@` TypeScript contracts translated to Lean 4 (Velvet 2) or Dafny.", trade: "Tech preview; subset & JS runtime semantics limits." },
+        { name: "Z3", org: "Microsoft Research", cat: "Formal", lang: "C++", stars: 13157, lic: "MIT-style*", url: "https://github.com/Z3Prover/z3", how: "Core SMT solver engine beneath Verus, Dafny, F*, and automated reasoning checks.", trade: "Timeouts and brittle quantifier triggers." },
+        { name: "TLA+ (TLC)", org: "Linux Fdn / Lamport", cat: "Model Checking", lang: "Java / TLA+", stars: 3472, lic: "MIT", url: "https://github.com/tlaplus/tlaplus", how: "Exhaustive state-space model checking for consensus, replication, and lease protocols.", trade: "Verifies design model, not shipped code." },
+        { name: "Apalache & Quint", org: "Informal Systems", cat: "Model Checking", lang: "Scala / TS", stars: 2409, lic: "Apache-2.0", url: "https://github.com/informalsystems/quint", how: "Symbolic SMT model checker (Apalache) + ergonomic TS-like executable spec language (Quint).", trade: "Needs trace replay to tie model to prod code." },
+        { name: "CompCert / seL4", org: "Inria / seL4 Fdn", cat: "Formal", lang: "Rocq / C", stars: 5996, lic: "Multi*", url: "https://github.com/seL4/seL4", how: "Historic end-to-end verified C compiler (CompCert) and OS microkernel (seL4).", trade: "Very high human proof cost; strict subsets." },
+        { name: "Infer", org: "Meta", cat: "Static Analysis", lang: "OCaml", stars: 15798, lic: "MIT", url: "https://github.com/facebook/infer", how: "Compositional separation-logic analyzer catching nulls, leaks, and races at huge CI scale.", trade: "Targets bug classes, not full functional specs." },
+        { name: "Semgrep", org: "Semgrep", cat: "Static Analysis", lang: "C / Multi", stars: 18398, lic: "LGPL-2.1", url: "https://github.com/semgrep/semgrep", how: "Fast pattern rules ideal for turning repeated agent mistakes into CI guardrails.", trade: "Local patterns unless using deeper dataflow modes." },
+        { name: "OSS-Fuzz", org: "Google", cat: "DST & Fuzz", lang: "Multi", stars: 13044, lic: "Apache-2.0", url: "https://github.com/google/oss-fuzz", how: "Continuous coverage-guided fuzzing for parsers, codecs, and OSS infrastructure.", trade: "Great for crashes/UB; needs oracles for logic bugs." },
+        { name: "TigerBeetle VOPR", org: "TigerBeetle", cat: "DST & Fuzz", lang: "Zig", stars: 17645, lic: "Apache-2.0", url: "https://github.com/tigerbeetle/tigerbeetle", how: "Deterministic simulation testing with injected disk/network faults replayed from 1 seed.", trade: "Requires deterministic I/O & clock architecture." },
+        { name: "Hypothesis / fast-check / proptest", org: "OSS Ecosystems", cat: "Property / Mut", lang: "Py / TS / Rust", stars: 9430, lic: "MIT/Apache*", url: "https://github.com/HypothesisWorks/hypothesis", how: "Shrinking property-based testing paired with StrykerJS / cargo-mutants to validate test strength.", trade: "Still finite sampling; relies on meaningful invariants." }
+      ];
+
+      const indCats = ["All", "Agentic", "Formal", "Hybrid", "Model Checking", "Static Analysis", "DST & Fuzz", "Property / Mut"];
+      let activeIndCat = "All";
+
+      function renderIndCats() {
+        const el = document.getElementById("indCategories");
+        el.innerHTML = indCats.map(c =>
+          `<button type="button" class="tab-btn ${c === activeIndCat ? "active" : ""}" data-ic="${c}">${c}</button>`
+        ).join("");
+        el.querySelectorAll("[data-ic]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeIndCat = btn.getAttribute("data-ic");
+            renderIndCats();
+            renderIndTable();
+          });
+        });
+      }
+
+      function renderIndTable() {
+        const q = document.getElementById("indSearch").value.trim().toLowerCase();
+        const rows = industryData.filter(d => {
+          const catOk = activeIndCat === "All" || d.cat === activeIndCat;
+          const qOk = !q || [d.name, d.org, d.cat, d.lang, d.how, d.trade].join(" ").toLowerCase().includes(q);
+          return catOk && qOk;
+        });
+        document.getElementById("indTableBody").innerHTML = rows.map(d => `
+          <tr>
+            <td><a href="${d.url}" target="_blank" rel="noopener"><strong>${d.name}</strong></a><div style="font-size:11.5px;color:var(--ink-3);">${d.org}</div></td>
+            <td><span class="pill">${d.cat}</span></td>
+            <td style="font-family:var(--font-mono);font-size:12px;">${d.lang}</td>
+            <td style="font-family:var(--font-mono);font-size:12px;">${d.stars.toLocaleString()}</td>
+            <td style="font-size:12px;color:var(--ink-2);">${d.lic}</td>
+            <td style="font-size:13px;">${fmt(d.how)}</td>
+            <td style="font-size:12.5px;color:var(--ink-2);">${fmt(d.trade)}</td>
+          </tr>
+        `).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:24px;">No matching tools found.</td></tr>`;
+        document.getElementById("indCount").textContent = `Showing ${rows.length} of ${industryData.length} verified entries. (*Multi/custom license files reported as NOASSERTION by GitHub API.)`;
+      }
+      document.getElementById("indSearch").addEventListener("input", renderIndTable);
+      renderIndCats();
+      renderIndTable();
+
+      /* ========== 6. PHASED ROLLOUT EXPLORER ========== */
+      const phases = [
+        {
+          id: "p0",
+          label: "Phase 0 · Wks 1–2",
+          title: "Baseline Empirical Loop & Verifier Hygiene",
+          goal: "Give every agent fast, trustworthy empirical feedback before opening a PR—and keep checks out of reach of the diff.",
+          owner: "Repo Code Owners + Platform/DevEx",
+          metrics: ["≥80% PRs carry Verified-By stamp", "Local verify skill < 2 min", "Observe false-positive rate < 10%"],
+          items: [
+            "Ship repo-local `verify` skill (real app/API/browser smoke flow + feature map)",
+            "Pin `REVIEW.md` and gate scripts to `origin/main` (read-only to PRs)",
+            "Enable bounded retry cap (3 failed rounds → escalate to human)",
+            "Add `Verified-By:` commit stamps (explicitly allowing `none` for visibility)",
+            "Start commit/PR gate in `observe` mode before flipping to `enforce`",
+            "Adopt strict flaky-test policy (fix root cause or delete—never skip/sleep)"
+          ]
+        },
+        {
+          id: "p1",
+          label: "Phase 1 · Wks 3–6",
+          title: "High-Leverage Oracles & Feedback Loops",
+          goal: "Break single-example agent bias with property, differential, and mutation checks plus an incident-driven eval harness.",
+          owner: "Service Teams + Verification Lead",
+          metrics: ["Tier 2 mutation score ≥ 75%", "Flake rate < 2%", "3-stage recall baseline live"],
+          items: [
+            "Add property-based tests (fast-check / Hypothesis / proptest) to Tier 2 logic",
+            "Add differential testing harness + approved-diff allowlist for migrations",
+            "Enable diff-scoped mutation testing (StrykerJS / cargo-mutants)",
+            "Build 10–15 item diff-triggered reliability checklist from real past outages",
+            "Stand up held-out historical incident eval tracking Raw → Post-Verify → Final recall",
+            "Require ≥2 PRs + 3 disprover agents + human review before promoting new rules"
+          ]
+        },
+        {
+          id: "p2",
+          label: "Phase 2 · Wks 7–12",
+          title: "Selective PDD-Style Formal Verification",
+          goal: "Prove invariants for all valid inputs on the highest-risk ~5–15% of code without falling into vibe verification.",
+          owner: "Security / Core Owners + Pilot Team",
+          metrics: ["100% spec clause mutants killed", "100% TCB wrappers empirically tested", "Zero escaped bugs in pilot"],
+          items: [
+            "Select 1–2 Tier 2/3 modules (auth, RBAC, billing, state machine, parser)",
+            "Run intent elicitation via decision cards → human-approved Intent Artifact",
+            "Pick backend (Verus, LemmaScript, Pulse, Kani, or TLA+/Quint + trace replay)",
+            "Write SPOTs & run spec mutation checks + cross-model equivalent-mutant review",
+            "Annotate every unproved external dep with `// TRUSTED:` & commit `trust-gate.mjs`",
+            "Adopt PR Verification Receipts (Proven / Tested / Trusted / N/A) & prune redundant tests"
+          ]
+        },
+        {
+          id: "p3",
+          label: "Phase 3 · Q2+",
+          title: "Frontier R&D & Continuous Hardening",
+          goal: "Shrink the Trusted Computing Base over time, harden distributed systems via DST/fuzzing, and track emerging formal stacks.",
+          owner: "Staff Architecture + Security",
+          metrics: ["TCB surface flat or shrinking", "Nightly DST/fuzz on Tier 3 services", "Semiannual R&D verdict"],
+          items: [
+            "Implement deterministic simulation testing (DST) / chaos loops for stateful infra",
+            "Deploy continuous fuzzing (OSS-Fuzz / cargo-fuzz) on parsers & TCB wrappers",
+            "Audit `// TRUSTED:` assumptions quarterly and prove top-risk wrappers",
+            "Track Rattle/AnTT successors, `verify-rust-std`, Aeneas & LemmaScript maturity",
+            "Keep unmaintained research previews (like Rattle today) strictly out of production"
+          ]
+        }
+      ];
+
+      let activePhase = "p0";
+      let checkedMap = (() => { try { return JSON.parse(localStorage.getItem("av_checks") || "{}"); } catch (_) { return {}; } })();
+
+      function renderPhases() {
+        const tabs = document.getElementById("phaseTabs");
+        tabs.innerHTML = phases.map(p =>
+          `<button type="button" class="tab-btn ${p.id === activePhase ? "active" : ""}" data-ph="${p.id}">${p.label}</button>`
+        ).join("");
+        tabs.querySelectorAll("[data-ph]").forEach(btn => {
+          btn.addEventListener("click", () => { activePhase = btn.getAttribute("data-ph"); renderPhases(); });
+        });
+
+        const cur = phases.find(p => p.id === activePhase);
+        const doneCount = cur.items.filter((_, i) => checkedMap[`${cur.id}_${i}`]).length;
+        const pct = Math.round((doneCount / cur.items.length) * 100);
+
+        document.getElementById("phaseContent").innerHTML = `
+          <div class="grid-2" style="align-items:start;">
+            <div>
+              <h3 style="margin:0 0 6px;font-size:21px;letter-spacing:-0.02em;">${cur.title}</h3>
+              <p style="margin:0 0 12px;color:var(--ink-2);font-size:14px;">${cur.goal}</p>
+              <p class="kv"><strong>Primary Owners:</strong> ${cur.owner}</p>
+              <div style="margin-top:14px;">
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink-3);margin-bottom:6px;">Exit Gate Targets</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  ${cur.metrics.map(m => `<span class="pill ok">✓ ${m}</span>`).join("")}
+                </div>
+              </div>
+              <div style="margin-top:18px;">
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--ink-2);">
+                  <span>Checklist progress</span>
+                  <strong style="font-family:var(--font-mono);">${doneCount}/${cur.items.length} (${pct}%)</strong>
+                </div>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${cur.items.map((txt, i) => {
+                const key = `${cur.id}_${i}`;
+                const chk = !!checkedMap[key];
+                return `
+                  <label class="check-item ${chk ? "done" : ""}">
+                    <input type="checkbox" data-ck="${key}" ${chk ? "checked" : ""} />
+                    <span>${fmt(txt)}</span>
+                  </label>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+
+        document.getElementById("phaseContent").querySelectorAll("[data-ck]").forEach(inp => {
+          inp.addEventListener("change", () => {
+            checkedMap[inp.getAttribute("data-ck")] = inp.checked;
+            try { localStorage.setItem("av_checks", JSON.stringify(checkedMap)); } catch (_) {}
+            renderPhases();
+          });
+        });
+      }
+      renderPhases();
+
+      /* ========== ACTIVE NAV HIGHLIGHT ========== */
+      const navLinks = Array.from(document.querySelectorAll(".nav-links a"));
+      const sections = navLinks.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver(entries => {
+          entries.forEach(en => {
+            if (en.isIntersecting) {
+              navLinks.forEach(a => a.classList.toggle("active", a.getAttribute("href") === `#${en.target.id}`));
+            }
+          });
+        }, { rootMargin: "-25% 0px -65% 0px" });
+        sections.forEach(s => io.observe(s));
+      }
+    })();
+  </script>
+</body>
+</html>
