@@ -56,7 +56,7 @@
     <rect x="346" y="390" width="270" height="112" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
     <text x="366" y="416" font-size="12" font-weight="700" fill="#0f172a">TRUST GATE + RECEIPT</text>
     <text x="366" y="442" font-size="12" fill="#334155">1 verified source · 2 trusted boundaries</text>
-    <text x="366" y="462" font-size="12" fill="#334155">0 escapes · 5/5 gate tests pass</text>
+    <text x="366" y="462" font-size="12" fill="#334155">0 escapes · 6/6 gate tests pass</text>
     <text x="366" y="482" font-size="12" fill="#334155">Receipt: 7 valid requirements · 4 negative fixtures rejected</text>
 
     <rect x="636" y="390" width="268" height="112" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>

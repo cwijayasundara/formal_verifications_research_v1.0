@@ -32,8 +32,6 @@ jobs:
 
   formal-and-trust:
     runs-on: ubuntu-latest
-    env:
-      PATH: "${{ github.workspace }}/.tools/verus-x86-linux:${{ env.PATH }}"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -49,6 +47,7 @@ jobs:
           curl -fsSL -o /tmp/verus.zip \
             "https://github.com/verus-lang/verus/releases/download/release/0.2026.12.13.c2ee748/verus-0.2026.12.13.c2ee748-x86-linux.zip"
           unzip -q /tmp/verus.zip -d .tools
+          echo "${{ github.workspace }}/.tools/verus-x86-linux" >> "$GITHUB_PATH"
           curl -fsSL -o .tools/tla2tools.jar \
             "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
       - name: Stamp gate tests

@@ -59,11 +59,6 @@ for (const entry of sources) {
   if (actual !== entry.sha256) {
     fail(`hash mismatch: ${entry.path} (recorded ${entry.sha256}, actual ${actual})`);
   }
-  const stripped = stripForEscapes(fs.readFileSync(file, "utf8"));
-  for (const pattern of ESCAPE_PATTERNS) {
-    const match = stripped.match(pattern.re);
-    if (match) fail(`proof escape in ${entry.path}: ${pattern.name}`);
-  }
 }
 
 function walkRs(dir, out = []) {
@@ -74,6 +69,18 @@ function walkRs(dir, out = []) {
     else if (entry.isFile() && entry.name.endsWith(".rs")) out.push(full);
   }
   return out;
+}
+
+const scanRoots = [path.join(root, "src"), path.join(root, "verification")];
+for (const dir of scanRoots) {
+  for (const file of walkRs(dir)) {
+    const rel = path.relative(root, file);
+    const stripped = stripForEscapes(fs.readFileSync(file, "utf8"));
+    for (const pattern of ESCAPE_PATTERNS) {
+      const match = stripped.match(pattern.re);
+      if (match) fail(`proof escape in ${rel}: ${pattern.name}`);
+    }
+  }
 }
 
 let trustedCount = 0;

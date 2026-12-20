@@ -158,7 +158,7 @@ Commands:
 
 Results:
 
-- Trust-gate tests: **5/5 passed** (clean fixture; seeded `admit()` escape; missing TRUSTED justification; missing TRUSTED-TEST; stale manifest hash; `assume()` in comment ignored).
+- Trust-gate tests: **6/6 passed** (clean fixture; seeded `admit()` escape in a manifest source; seeded escape in a non-manifest `verification/` source; missing TRUSTED justification or TRUSTED-TEST; stale manifest hash; `assume()` in comment ignored).
 - Actual gate: **`trust gate: 1 verified sources, 2 trusted boundaries, 0 escapes`**.
 - Trusted wrappers (`// TRUSTED:`): `decode_rule`, `parse_coupon_percent` in `src/boundary.rs`, each mapped to a passing empirical test in `tests/trusted_boundary.rs`.
 - Receipt: `receipt valid: 7 requirements`; statuses Proven/Tested/Trusted/Not applicable; Spec Mutation Score 9/9 killed; Proof Escapes 0; New trusted assumptions 2.

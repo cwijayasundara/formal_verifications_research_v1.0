@@ -106,3 +106,15 @@ test("assume() inside a comment is ignored", () => {
   assert.equal(res.status, 0, res.stderr);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("proof escape in verification sources fails even outside the manifest", () => {
+  const dir = makeFixture();
+  fs.writeFileSync(
+    path.join(dir, "verification", "extra.rs"),
+    "pub fn bad() { assume(1 == 1); }\n",
+  );
+  const res = runGate(dir);
+  assert.notEqual(res.status, 0);
+  assert.match(res.stderr, /proof escape/i);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
