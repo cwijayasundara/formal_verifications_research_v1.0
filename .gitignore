@@ -1,0 +1,8 @@
+.DS_Store
+.tools/
+reference/target/
+reference/scripts/.stamp-state/
+reference/verification/tla/states/
+reference/evaluation/scratch/
+reference/**/*.log
+.superpowers/
