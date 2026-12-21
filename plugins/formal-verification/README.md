@@ -168,6 +168,13 @@ State lives in files under `verification/<name>/`, not in chat. A second person 
 - **Related.** The companion white paper (`docs/formal-verification-whitepaper.md`), research synthesis (`docs/verifying-agent-code-at-scale.md`), roadmap (`docs/implementation-plan.md`), and ProofLab reference implementation (`reference/`) live in this repository.
 - **Limitations.** A finite TLA+ model is bounded and needs trace replay for code conformance; trusted boundaries remain empirical; an equivalent-mutant claim needs an independent human/model-family review; and intent still belongs to a person.
 
+## Authors & contributors
+
+- **Chaminda Wijayasundara** ([@cwijayasundara](https://github.com/cwijayasundara)) — author, research direction, review and approval.
+- **pi** ([https://pi.dev/](https://pi.dev/)) — AI contributor: implementation, commands, agents, scripts, tests, and verification runs. Model: `accounts/fireworks/models/deepseek-v4p1-flash-1214` (medium), provider Fireworks AI ([https://fireworks.ai/](https://fireworks.ai/)).
+
+See the repository `AUTHORS.md` for details.
+
 ## License
 
 Apache 2.0. See `LICENSE`.

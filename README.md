@@ -1,0 +1,48 @@
+# Formal Verification in the Agent Era
+
+A research package, formal-verification white paper, runnable reference harness (ProofLab), and Claude Code plugin about establishing justified trust in agent-generated code through layered empirical and formal verification.
+
+## Read / release artifacts
+
+- **White paper (text):** [`docs/formal-verification-whitepaper.md`](docs/formal-verification-whitepaper.md) — *From Vibe Verification to Mathematical Proof: Building Formally Verified Systems in the Agent Era*
+- **Interactive white paper (single-file HTML, offline):** [`docs/interactive-guide.html`](docs/interactive-guide.html)
+- **Research synthesis:** [`docs/verifying-agent-code-at-scale.md`](docs/verifying-agent-code-at-scale.md)
+- **Phased implementation roadmap:** [`docs/implementation-plan.md`](docs/implementation-plan.md)
+- **ProofLab reference harness and measured results:** [`reference/README.md`](reference/README.md) · [`reference/RESULTS.md`](reference/RESULTS.md)
+- **Claude Code plugin:** [`plugins/formal-verification/README.md`](plugins/formal-verification/README.md)
+
+## What is here
+
+- `reference/` — ProofLab: a Rust crate with in-place Verus contracts and SPOTs for pricing, a TLA+/TLC-checked auth token state machine with trace replay, property/differential/mutation checks, trust gate, seeded-defect benchmark, PR receipt, and verification scripts.
+- `plugins/formal-verification/` — a Claude Code plugin implementing the intent-first formal verification workflow: 9 commands, 6 specialist agents, deterministic evidence and verdict scripts (`PROVEN` / `PARTLY PROVEN` / `NOT PROVEN`), references, tests, and a local marketplace manifest at `.claude-plugin/marketplace.json`.
+- `docs/` — white paper, interactive guide, sourced research synthesis, implementation plan, SVG figures, and Superpowers design/plan notes.
+- VS Code / tooling and CI guardrails: `REVIEW.md`, `AGENTS.md`, `.github/workflows/verification.yml`.
+
+## Measured results (ProofLab, 2026-12-20)
+
+- Seeded defects: **8/12** detected by the durable empirical layer → **12/12** with the formal layer; clean baseline passes every stage.
+- Verus: **14 verified, 0 errors** in ProofLab (+2,408 verified in `vstd`); 7 SPOTs; 0 proof escapes.
+- TLA+/TLC: **49 distinct states**, depth 9, 0 invariant violations; **95 traces / 332 steps / 0 divergences** replayed.
+- Spec-clause mutation: **9/9 killed**, 0 survived.
+- Code mutation (`cargo-mutants`): 19 tested, **18 caught**, 1 unviable, 0 missed (pricing 0 mutants due `verus!` macro blind spot, reported honestly).
+- Trust gate: 1 verified source, 2 trusted boundaries, 0 escapes; tests pruned 28 → 24 after proofs superseded examples.
+
+All figures are reproducible from [`reference/RESULTS.md`](reference/RESULTS.md). Seeded defects/checklist items are synthetic demonstration artifacts, not production incident data.
+
+## Authors & contributors
+
+- **Chaminda Wijayasundara** ([@cwijayasundara](https://github.com/cwijayasundara)) — author: research direction, white paper, architecture, review and approval.
+- **pi** ([https://pi.dev/](https://pi.dev/)) — AI contributor: implementation, proofs, harness, plugin, interactive guide, and verification runs. Model: `accounts/fireworks/models/deepseek-v4p1-flash-1214` (medium), provider Fireworks AI ([https://fireworks.ai/](https://fireworks.ai/)).
+
+See [`AUTHORS.md`](AUTHORS.md) for details.
+
+## Quick verification
+
+```bash
+bash reference/scripts/fetch-tools.sh
+bash reference/scripts/verify.sh
+bash reference/scripts/ci-local.sh
+python3 -m unittest discover -s plugins/formal-verification/scripts/tests
+python3 plugins/formal-verification/tests/test_plugin.py
+claude plugin validate --strict --profile directory plugins/formal-verification
+```
