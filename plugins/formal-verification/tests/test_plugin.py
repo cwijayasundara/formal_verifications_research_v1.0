@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Static validation tests for the formal-verification Claude Code plugin."""
+from __future__ import annotations
+
+import json
+import pathlib
+import py_compile
+import unittest
+import xml.etree.ElementTree as ET
+
+PLUGIN = pathlib.Path(__file__).resolve().parents[1]
+REPO = PLUGIN.parents[1]
+
+COMMANDS = [
+    "formalize",
+    "formalize-preflight",
+    "formalize-assess",
+    "formalize-intent",
+    "formalize-oracles",
+    "formalize-spec",
+    "formalize-prove",
+    "formalize-verify",
+    "formalize-status",
+]
+AGENTS = [
+    "intent-elicitor",
+    "empirical-oracle-engineer",
+    "spec-reviewer",
+    "proof-adversary",
+    "model-checker",
+    "proof-auditor",
+]
+SCRIPTS = [
+    "scan_repo.py",
+    "check_preflight.py",
+    "capture_evidence.py",
+    "spec_mutate.py",
+    "trust_gate.py",
+    "proof_pack.py",
+    "receipt.py",
+    "status.py",
+    "common.py",
+]
+
+
+def frontmatter(path: pathlib.Path) -> str:
+    text = path.read_text()
+    assert text.startswith("---\n"), f"missing frontmatter: {path}"
+    return text.split("---\n", 2)[1]
+
+
+class PluginStructureTests(unittest.TestCase):
+    def test_manifest_and_marketplace(self):
+        manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
+        self.assertEqual(manifest["name"], "formal-verification")
+        self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+$")
+        self.assertTrue(manifest["description"])
+        self.assertEqual(manifest["license"], "Apache-2.0")
+        marketplace = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
+        self.assertEqual(marketplace["name"], "formal-verification-plugins")
+        entries = [p for p in marketplace["plugins"] if p["name"] == "formal-verification"]
+        self.assertEqual(len(entries), 1)
+        source = (REPO / entries[0]["source"]).resolve()
+        self.assertEqual(source, PLUGIN.resolve())
+
+    def test_commands_exist_with_frontmatter_and_expected_arguments(self):
+        files = sorted(p.stem for p in (PLUGIN / "commands").glob("*.md"))
+        self.assertEqual(files, sorted(COMMANDS))
+        for name in COMMANDS:
+            fm = frontmatter(PLUGIN / "commands" / f"{name}.md")
+            self.assertIn("description:", fm, name)
+            self.assertIn("argument-hint:", fm, name)
+            text = (PLUGIN / "commands" / f"{name}.md").read_text()
+            self.assertNotIn("VERIFICATION.json", text)
+            if name != "formalize":
+                self.assertIn("$name", text, name)
+
+    def test_agents_exist_with_frontmatter(self):
+        files = sorted(p.stem for p in (PLUGIN / "agents").glob("*.md"))
+        self.assertEqual(files, sorted(AGENTS))
+        for name in AGENTS:
+            fm = frontmatter(PLUGIN / "agents" / f"{name}.md")
+            self.assertIn(f"name: {name}", fm)
+            self.assertIn("description:", fm)
+            self.assertIn("tools:", fm)
+
+    def test_skill_and_references_present(self):
+        skill = (PLUGIN / "skills" / "formal-verification" / "SKILL.md").read_text()
+        self.assertTrue(skill.startswith("---\n"))
+        self.assertIn("name: formal-verification", skill)
+        self.assertIn("description:", skill)
+        for ref in ("methodology.md", "toolchains.md", "verdict-rules.md", "templates.md"):
+            path = PLUGIN / "references" / ref
+            self.assertTrue(path.exists() and len(path.read_text()) > 300, ref)
+
+    def test_scripts_exist_and_compile(self):
+        for name in SCRIPTS:
+            path = PLUGIN / "scripts" / name
+            self.assertTrue(path.exists(), name)
+            py_compile.compile(str(path), doraise=True)
+        for path in (PLUGIN / "scripts").glob("*.py"):
+            self.assertTrue(path.stat().st_size > 0)
+
+    def test_readme_and_assets(self):
+        readme = (PLUGIN / "README.md").read_text()
+        for name in COMMANDS:
+            self.assertIn(f"/formal-verification:{name}", readme)
+        self.assertIn("Telemetry", readme)
+        self.assertIn("None.", readme)
+        self.assertIn("PROVEN", readme)
+        self.assertIn("formal-verification-plugins", readme)
+        for media in ("report-glance.svg", "report-proof.svg"):
+            path = PLUGIN / "assets" / "media" / media
+            self.assertIn(f"assets/media/{media}", readme)
+            svg = path.read_text()
+            ET.fromstring(svg)
+            self.assertNotIn("<script", svg.lower())
+            self.assertNotIn("href=\"http", svg)
+        for name in ("CHANGELOG.md", "LICENSE"):
+            self.assertTrue((PLUGIN / name).exists(), name)
+
+    def test_repo_docs_exist_for_readme_claims(self):
+        # The README tells the reader where the companion white paper and results live.
+        self.assertTrue((REPO / "docs" / "formal-verification-whitepaper.md").exists())
+        self.assertTrue((REPO / "reference" / "RESULTS.md").exists())
+
+    def test_pipeline_end_to_end_on_fixture(self):
+        import hashlib
+        import shutil
+        import subprocess
+        import sys
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            ws = pathlib.Path(td) / "workspace"
+            (ws / "src").mkdir(parents=True)
+            source = ws / "src" / "pricing.rs"
+            source.write_text("pub fn total() {}\n")
+            def script(name, *args):
+                return subprocess.run(
+                    [sys.executable, str(PLUGIN / "scripts" / name), *args],
+                    capture_output=True, text=True, timeout=60,
+                )
+            self.assertEqual(script("scan_repo.py", "--root", str(ws), "--name", "demo", "--out", str(ws / "verification/demo")).returncode, 0)
+            self.assertEqual(script("check_preflight.py", "--root", str(ws), "--name", "demo", "--out", str(ws / "verification/demo")).returncode, 0)
+            (ws / "verification/demo/evidence").mkdir(parents=True)
+            (ws / "verification/demo/evidence/requirements.json").write_text(json.dumps([
+                {"id": "R1", "module": "pricing", "statement": "Total", "critical": True, "status": "proven", "evidence": "proof"}
+            ]))
+            digest = hashlib.sha256(source.read_bytes()).hexdigest()
+            (ws / "verification/demo/evidence/proof.json").write_text(json.dumps({
+                "kind": "proof", "command": ["true"], "exit_code": 0, "errors": 0,
+                "source_hashes": {"src/pricing.rs": digest},
+            }))
+            (ws / "verification/demo/evidence/trust.json").write_text(json.dumps({
+                "ok": True, "escapes": [], "findings": [], "trusted_boundaries": [],
+                "verified_sources": [{"path": "src/pricing.rs", "current_sha256": digest}],
+            }))
+            (ws / "verification/demo/evidence/spec_mutation.json").write_text(json.dumps({
+                "mutants": [{"id": "M1", "status": "killed"}],
+                "summary": {"total": 1, "killed": 1, "survived": 0, "unviable": 0, "timeout": 0},
+            }))
+            self.assertEqual(script("proof_pack.py", "--root", str(ws), "--name", "demo").returncode, 0)
+            verdict = json.loads((ws / "verification/demo/VERDICT.json").read_text())
+            self.assertEqual(verdict["overall"], "PROVEN")
+            self.assertEqual(script("receipt.py", "--root", str(ws), "--name", "demo").returncode, 0)
+            self.assertIn("PROVEN", (ws / "verification/demo/RECEIPT.md").read_text())
+            status = script("status.py", "--root", str(ws), "--name", "demo")
+            self.assertEqual(status.returncode, 0)
+            self.assertIn("PROVEN", status.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

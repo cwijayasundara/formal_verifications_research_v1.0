@@ -1,0 +1,19 @@
+{
+  "name": "formal-verification",
+  "version": "1.0.0",
+  "description": "Guided formal verification for codebases: start with /formalize, approve plain-language intent and decision cards, build empirical oracles, write a two-sided specification with SPOTs, prove or model-check it, name and test every trusted boundary, and get a script-computed verdict (PROVEN, PARTLY PROVEN, or NOT PROVEN) plus a reviewable PR receipt.",
+  "author": {
+    "name": "Chaminda Wijayasundara"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "formal-verification",
+    "verus",
+    "tla-plus",
+    "tlc",
+    "model-checking",
+    "proof",
+    "trusted-computing-base",
+    "agentic-verification"
+  ]
+}

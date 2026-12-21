@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "formal-verification-plugins",
+  "description": "Local marketplace for the Formal Verification Claude Code plugin.",
+  "owner": {
+    "name": "Chaminda Wijayasundara"
+  },
+  "plugins": [
+    {
+      "name": "formal-verification",
+      "description": "Guided formal verification: intent and decision cards, empirical oracles, two-sided specs and SPOTs, Verus/TLA+ proofs, explicit trusted boundaries, and a script-computed verdict with a PR receipt.",
+      "author": {
+        "name": "Chaminda Wijayasundara"
+      },
+      "source": "./plugins/formal-verification",
+      "category": "development"
+    }
+  ]
+}
