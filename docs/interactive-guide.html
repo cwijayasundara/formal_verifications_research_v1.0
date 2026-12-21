@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Verifying Agent-Generated Code at Scale — Interactive Guide</title>
+  <title>From Vibe Verification to Mathematical Proof — Formal Verification White Paper</title>
   <style>
     :root {
       --bg: #f6f8fb;
@@ -602,22 +602,58 @@
     .kv { font-size: 12.5px; color: var(--ink-2); margin: 4px 0; }
     .kv strong { color: var(--ink); }
     .hidden { display: none !important; }
+
+    /* White-paper narrative layer */
+    section { scroll-margin-top: 64px; }
+    .card.prose { padding: 22px 24px; }
+    .prose p { margin: 0 0 14px; color: var(--ink-2); font-size: 14.8px; line-height: 1.72; }
+    .prose p:last-child { margin-bottom: 0; }
+    .prose .lead { font-size: 16px; color: var(--ink); }
+    .prose h3 { font-size: 18px; letter-spacing: -0.01em; margin: 18px 0 10px; }
+    .prose ul, .prose ol { margin: 8px 0 14px; padding-left: 20px; color: var(--ink-2); }
+    .prose li { margin-bottom: 7px; line-height: 1.65; }
+    .prose table { width: 100%; border-collapse: collapse; font-size: 12.8px; margin: 12px 0; }
+    .prose th, .prose td { text-align: left; padding: 8px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .prose th { color: var(--ink-3); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .prose td { color: var(--ink-2); }
+    .small-note { font-size: 12.5px !important; color: var(--ink-3) !important; margin-top: 14px !important; }
+    .takeaways { display: flex; flex-direction: column; gap: 10px; margin: 18px 0; }
+    .takeaway { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 10px; padding: 14px 16px; background: var(--bg-subtle); color: var(--ink-2); font-size: 13.8px; line-height: 1.65; }
+    .takeaway strong { color: var(--ink); }
+    .takeaway.emp { border-left-color: var(--empirical); }
+    .takeaway.frm { border-left-color: var(--formal); }
+    .takeaway.trs { border-left-color: var(--trusted); }
+    .takeaway.accent { border-left-color: var(--accent); }
+    .quote { margin: 18px 0; padding: 16px 20px; border-left: 4px solid var(--formal); background: var(--formal-soft); border-radius: 0 10px 10px 0; font-size: 14.5px; line-height: 1.65; color: var(--ink-2); }
+    .quote strong { display: block; color: var(--ink); margin-bottom: 6px; font-size: 15px; }
+    .exhibit-head { margin: 26px 0 12px; }
+    .exhibit-head h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.02em; }
+    .exhibit-head p { margin: 0; color: var(--ink-3); font-size: 13.5px; max-width: 780px; }
+    .arch-controls { margin-bottom: 10px; }
+    .arch-controls .ctrl-group { justify-content: flex-end; flex-wrap: wrap; }
+    #recommender, #rollout { scroll-margin-top: 70px; }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-mark">V∞</span>
-        <span>Agent Verification Guide</span>
+        <span class="brand-mark">FV∞</span>
+        <span>Formal Verification · White Paper</span>
       </div>
       <nav class="nav-links" aria-label="Sections">
-        <a href="#crisis">Failure Modes</a>
-        <a href="#spectrum">Spectrum Matrix</a>
-        <a href="#architectures">Architectures</a>
-        <a href="#recommender">Recommender</a>
-        <a href="#landscape">Industry Landscape</a>
-        <a href="#rollout">Rollout Plan</a>
+        <a href="#summary">Summary</a>
+        <a href="#crisis">1 · Crisis</a>
+        <a href="#guarantees">2 · Guarantees</a>
+        <a href="#pdd">3 · PDD Kit</a>
+        <a href="#rattle">4 · Rattle</a>
+        <a href="#landscape">5 · Landscape</a>
+        <a href="#prooflab">6 · ProofLab</a>
+        <a href="#measurements">7 · Results</a>
+        <a href="#open">8 · Open issues</a>
+        <a href="#principles">9 · Principles</a>
+        <a href="#conclusion">10 · Conclusion</a>
+        <a href="#sources">Sources</a>
       </nav>
       <div style="display:flex;gap:8px;align-items:center;">
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle light or dark theme">🌙 Dark</button>
@@ -628,88 +664,164 @@
   <main class="container">
     <!-- HERO -->
     <section class="hero" id="top">
-      <span class="section-kicker">Deep Research &amp; Interactive Blueprint · Dec 2026</span>
-      <h1>Verifying Agent-Generated Code at Scale</h1>
+      <span class="section-kicker">A white paper · Formal Verification · December 2026</span>
+      <h1>From Vibe Verification to Mathematical Proof: Building Formally Verified Systems in the Agent Era</h1>
+      <p style="margin-top:10px;font-size:13px;font-weight:600;color:var(--ink-3);">Chaminda Wijayasundara · December 2026</p>
       <p>
-        When coding agents like <strong>Claude Code</strong>, <strong>Codex</strong>, and <strong>Pi</strong> author most of a repository, line-by-line human review collapses. Lasting trust combines <strong>empirical verification</strong> (running real systems against hard oracles) with <strong>formal verification</strong> (proving specifications for every input)—guarded by strict anti-vibe-verification discipline.
+        A white paper on what formal verification actually guarantees, how intent-first proof workflows close the specification gap, what happened when I built <strong>ProofLab</strong>, and the architecture that is emerging for trustworthy systems when agents write most of the code.
       </p>
       <div class="hero-badges">
-        <span class="pill emp">● Empirical Verification (Claude Code / DST / DRT)</span>
-        <span class="pill frm">● Formal Verification (PDD Kit / Verus / Lean / Rattle)</span>
-        <span class="pill trs">● Explicit TCB &amp; Spec Mutation Gates</span>
-        <span class="pill">Offline Self-Contained · Zero External CDNs</span>
+        <span class="pill emp">● Empirical tests sample inputs</span>
+        <span class="pill frm">● Formal proofs quantify over all valid inputs</span>
+        <span class="pill trs">● Explicit TCB &amp; spec mutation</span>
+        <span class="pill">● Script-computed verdicts · Offline, zero CDNs</span>
       </div>
 
       <div class="metrics-strip">
         <div class="metric">
-          <div class="metric-val" style="color:var(--empirical);">~90%</div>
-          <div class="metric-lbl">Of Claude Code’s code written &amp; reviewed by Claude</div>
-          <div class="metric-src">claude.dev · Nov 2026</div>
+          <div class="metric-val" style="color:var(--ok);">8/12 → 12/12</div>
+          <div class="metric-lbl">Seeded defects caught: empirical v1 → with formal layer</div>
+          <div class="metric-src">ProofLab benchmark · 2026-12-20</div>
         </div>
         <div class="metric">
-          <div class="metric-val" style="color:var(--ok);">−2/3</div>
-          <div class="metric-lbl">Revert rate drop while landing &gt;7× more changes</div>
-          <div class="metric-src">claude.dev · Dec 8, 2026</div>
+          <div class="metric-val" style="color:var(--formal);">9/9</div>
+          <div class="metric-lbl">Spec-clause mutants killed (0 survived)</div>
+          <div class="metric-src">6 Verus · 3 TLA+</div>
         </div>
         <div class="metric">
-          <div class="metric-val" style="color:var(--accent);">+10 pts</div>
-          <div class="metric-lbl">Task success gain using a separate rubric grader</div>
-          <div class="metric-src">claude.dev · Nov 2026</div>
+          <div class="metric-val" style="color:var(--formal);">14 / 0</div>
+          <div class="metric-lbl">Verus verified functions / errors in ProofLab</div>
+          <div class="metric-src">+ 2,408 vstd verified</div>
         </div>
         <div class="metric">
-          <div class="metric-val" style="color:var(--formal);">230k+</div>
-          <div class="metric-lbl">Mathlib theorems checked in AnTT (~6 min, 16 cores)</div>
-          <div class="metric-src">anthropics/rattle · Dec 2026</div>
+          <div class="metric-val" style="color:var(--accent);">49 / 0</div>
+          <div class="metric-lbl">TLC distinct states / invariant violations</div>
+          <div class="metric-src">depth 9 · 95 traces / 332 steps</div>
         </div>
         <div class="metric">
-          <div class="metric-val" style="color:var(--trusted);">60</div>
-          <div class="metric-lbl">Server errors across billions of Claude Docs requests</div>
-          <div class="metric-src">Chaos loop · Nov 17, 2026</div>
+          <div class="metric-val" style="color:var(--trusted);">0 escapes</div>
+          <div class="metric-lbl">Proof escapes with 2 trusted boundaries tested</div>
+          <div class="metric-src">trust gate · 6/6 tests</div>
         </div>
       </div>
     </section>
 
-    <!-- 1. FOUR FAILURE MODES -->
+    <!-- EXECUTIVE SUMMARY -->
+    <section id="summary">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">Executive summary</span>
+          <h2>The checkmark is not the guarantee. The specification is.</h2>
+        </div>
+      </div>
+      <div class="card prose">
+        <p class="lead">
+          Coding agents now write a large and growing share of production code. Anthropic reports that roughly <strong>90%</strong> of Claude Code's code is written and reviewed by Claude, and that across its CLI and apps the revert rate fell by about <strong>two-thirds</strong> while landing <strong>more than 7× as many changes</strong> between June and October 2026. The bottleneck has flipped from authoring to <strong>establishing justified trust</strong>.
+        </p>
+        <p>
+          The failure mode is not bad code. It is evidence that is green on the wrong thing. GitHub Next's PDD Kit names four interlocking failures: <strong>plans aren't binding</strong>, <strong>tests check what was built</strong> rather than what was meant, <strong>line-by-line review doesn't scale</strong>, and <strong>“vibe verification”</strong> produces vacuous or one-sided proofs for code that still fails the user. A proof that “only the right password gets a token” is satisfied by a login that denies everyone. A shipping-fee check at <code>$49.99</code> and <code>$50.01</code> misses the <code>$50.00</code> boundary. The checkmark is not the guarantee. The specification is.
+        </p>
+        <p>
+          I studied the primary sources — PDD Kit, Anthropic's Claude Code verification material, and Rattle — then implemented the adoption roadmap in this repository as a runnable harness, <strong>ProofLab</strong>. It applies Phases 0–2 of the implementation plan to two modules: a pricing/coupon/shipping core verified in place with Verus contracts, and an auth token state machine model-checked in TLA+ and replayed against Rust. Every number below is reproducible from <code>reference/RESULTS.md</code>.
+        </p>
+
+        <div class="takeaways">
+          <div class="takeaway emp">
+            <strong>Empirical tests sample inputs; formal proofs quantify over all valid inputs — and both are only as strong as their specification and trusted base.</strong>
+            In a seeded benchmark of 12 realistic defects, the empirical layer caught <strong>8 of 12</strong>. Adding the formal layer — Verus proofs for pricing, TLA+-generated trace replay for auth — caught <strong>12 of 12</strong>, including four the empirical suite missed: an exclusive <code>$50</code> cutoff, a top-of-range coupon boundary bug, a rejected revoke on an issued token, and a silent role escalation on refresh. The clean baseline passed every stage.
+          </div>
+          <div class="takeaway frm">
+            <strong>Vibe verification is the real enemy. Intent artifacts, decision cards, SPOTs, and spec-clause mutation are not ceremony; they are the difference between a proof and a green lie.</strong>
+            ProofLab shipped 7 SPOTs, 3 in-place Verus contracts, a TLA+ model checking 49 distinct states to depth 9 with zero invariant violations, 95 replayed traces over 332 steps with zero divergences, and <strong>9 of 9 spec-clause mutants killed</strong> (6 Verus contract flips, 3 TLA+ model mutants). On code mutation, <code>cargo-mutants</code> killed 18 of 18 viable auth mutants (one unviable) and generated zero mutants for the <code>verus!</code>-annotated pricing file — an honest tooling blind spot, not a win.
+          </div>
+          <div class="takeaway trs">
+            <strong>Keep the trusted computing base small, explicit, and empirically tested.</strong>
+            ProofLab names exactly two <code>// TRUSTED:</code> parsing wrappers and one caller-supplied clock; each wrapper has a passing test; the trust gate reports <code>1 verified source, 2 trusted boundaries, 0 escapes</code>; five seeded violation fixtures (escapes in verified or verification sources, missing justification, missing test mapping, stale hash) fail the gate. A receipt records every requirement as <strong>Proven</strong>, <strong>Tested</strong>, <strong>Trusted</strong>, or <strong>Not applicable</strong>, and four example tests superseded by proofs were pruned (28 → 24 tests, all green).
+          </div>
+          <div class="takeaway accent">
+            <strong>Formal verification is selective infrastructure, not a repo-wide rewrite.</strong>
+            It belongs on Tier 2–3 surfaces: auth and permissions, pricing and billing, parsers, and state machines. Rattle's research preview shows AI-assisted proof can reach real systems performance — verified zlib, a ray tracer, and an x86/Linux model — while showing why production adoption is still premature and why every proof needs a threat model. The practical architecture is a separation of powers: humans own intent, empirical tests ground reality, formal methods remove input-space blind spots, a small explicit TCB names what remains unproved, and an evidence gate makes the result reviewable.
+          </div>
+        </div>
+        <p class="small-note">The rest of this paper covers the specification crisis, what formal verification guarantees, PDD Kit, Rattle, the industry landscape, my ProofLab build, the measurements, the gaps, and the emerging architecture.</p>
+      </div>
+    </section>
+
+    <!-- 1. SPECIFICATION CRISIS -->
     <section id="crisis">
       <div class="section-head">
         <div>
-          <span class="section-kicker">01 · Why Traditional Review Breaks</span>
-          <h2>The Four Failure Modes of Agent-Generated Code</h2>
+          <span class="section-kicker">01 · The specification crisis</span>
+          <h2>Why green checks are not enough</h2>
           <p class="section-desc">
-            Click any failure mode identified by GitHub Next &amp; Microsoft Research (PDD Kit) to inspect how it shows up, a concrete example, and the empirical + formal defenses that eliminate it.
+            Agents changed the economics of writing software, not of trusting it. A team can generate changes faster than any human can read them, so the bottleneck moves from authoring to <strong>establishing justified trust</strong>.
           </p>
         </div>
       </div>
+      <div class="card prose">
+        <p>
+          The existing assurance stack — unit tests, coverage reports, code review — assumed humans wrote the code and could explain their assumptions. Agents share their assumptions with the tests they write, and satisfy a weak checker faster than they satisfy a user.
+        </p>
+        <p>
+          PDD Kit's case studies make this concrete. In the Pet Store async-login example, the requirement was <em>“You only get a token with the right password; only admin accounts get admin tokens.”</em> Proving the first half alone is satisfied by a login that always denies; the tool surfaced the missing side as a decision card — must the right password <em>always</em> succeed? Writing down that biconditional changed the specification. In the shipping-fee walkthrough, tests passed at <code>$49.99</code> and <code>$50.01</code> and missed <code>$50.00</code>; a later adversarial check found a <code>$10</code> coupon that checkout ignored.
+        </p>
+        <p>
+          The lesson is not “tests are bad.” Tests are how software meets reality: UIs, databases, clocks, networks, and third-party libraries cannot be proved from first principles in a reasonable budget. The lesson is that <strong>tests and proofs answer different questions</strong>. Tests ask, “Did it work on the cases I tried?” Formal verification asks, “Does every input allowed by the specification produce an output that satisfies it?” Neither subsumes the other, and neither can be answered without knowing the specification.
+        </p>
+      </div>
 
+      <div class="exhibit-head">
+        <h3>Interactive exhibit · The four failure modes</h3>
+        <p>Click any failure mode identified by GitHub Next &amp; Microsoft Research (PDD Kit) to inspect how it shows up, a concrete example, and the empirical + formal defenses that eliminate it.</p>
+      </div>
       <div class="grid-4" id="fmCards"></div>
       <div class="detail-panel" id="fmDetail" aria-live="polite"></div>
     </section>
 
-    <!-- 2. INTERACTIVE SPECTRUM MATRIX -->
-    <section id="spectrum">
+    <!-- 2. GUARANTEES -->
+    <section id="guarantees">
       <div class="section-head">
         <div>
-          <span class="section-kicker">02 · The Verification Spectrum</span>
-          <h2>Guarantee Strength vs. Cost &amp; Agent Leverage</h2>
+          <span class="section-kicker">02 · What formal verification guarantees</span>
+          <h2>Empirical tests sample; proofs quantify — both need a trusted base</h2>
           <p class="section-desc">
-            Filter by category and click any node in the interactive matrix to compare assurance guarantees, blind spots, real-world tools, and agent automation leverage.
+            Formal verification is a spectrum of assurance methods that trade proof-engineering cost for strength of guarantee. The practical question is not “formal or empirical?” but “which layer answers the risk I actually carry?”
           </p>
         </div>
-        <div class="tabs" style="margin-bottom:0;" id="spectrumFilters"></div>
+      </div>
+      <div class="card prose">
+        <p>
+          At the empirical end, linters catch structural and pattern mistakes; unit tests pin known cases; end-to-end tests drive real user flows; property-based tests generate many inputs against invariants; differential tests compare a new implementation to a legacy oracle; fuzzing and deterministic simulation explore deep state and fault schedules; mutation testing grades tests by injecting bugs. These methods are cheap for agents to generate, cheap to re-run, and grounded in the real runtime.
+        </p>
+        <p>
+          At the formal end, model checking (TLA+, Quint, Apalache) exhaustively explores a finite protocol or state-machine model and returns concrete counterexample traces. Bounded model checking (Kani and similar tools) checks bit-precise properties up to a loop or input bound. Deductive verification (Verus, LemmaScript, Pulse, Dafny, F*) proves contracts for <strong>all</strong> inputs in the stated domain. End-to-end stacks (CompCert, seL4, Rattle/AnTT) push proofs from source or IR down to machine code or a kernel model.
+        </p>
+        <p>
+          Every technique has a boundary. A deductive proof guarantees exactly what its <code>requires</code> and <code>ensures</code> clauses say. A model check guarantees an invariant only inside the modeled state space; it says nothing about code unless you check conformance. A proof tool trusts its kernel, solver, compiler, runtime, and external items. Rattle's documentation is unusually honest: source-to-MIR lowering is trusted, stack overflow is modeled as allowed so immediate overflow satisfies contracts vacuously, side channels and liveness are unproved, FFI axioms can void all guarantees, and the x86/Linux model is tested against real silicon rather than proved equal to it.
+        </p>
+        <p>
+          Serious teams therefore do not choose between formal and empirical verification. AWS Cedar is the gold standard: a Lean 4 formal specification and proof of core authorization properties (<code>cedar-lean</code>), paired with millions of differential randomized tests (<code>cedar-drt</code>) comparing it to the production Rust implementation. The formal model eliminates unknown input cases inside the model; differential testing attacks the model-to-code gap. PDD Kit makes the same move at the workflow level: prove what can be proved, name every external assumption with <code>// TRUSTED:</code> plus an empirical test, and label every claim <strong>Proven</strong>, <strong>Tested</strong>, <strong>Trusted</strong>, or <strong>Not applicable</strong>.
+        </p>
+        <blockquote class="quote">
+          <strong>Empirical verification grounds your system in reality. Formal verification eliminates blind spots inside the model.</strong>
+          Formal verification does not make the specification problem disappear. It makes it unavoidable. That is the point.
+        </blockquote>
       </div>
 
+      <div class="exhibit-head">
+        <h3>Interactive exhibit · The verification spectrum</h3>
+        <p>Filter by category and click any node in the interactive matrix to compare assurance guarantees, blind spots, real-world tools, and agent automation leverage.</p>
+      </div>
       <div class="card">
+        <div class="tabs" style="margin-bottom:12px;" id="spectrumFilters"></div>
         <div class="spectrum-wrap">
           <div>
             <div class="svg-box">
               <svg id="spectrumSvg" viewBox="0 0 700 400" width="100%" role="img" aria-label="Interactive scatter plot of verification techniques comparing adoption cost against guarantee strength">
-                <!-- Background bands -->
                 <rect x="64" y="24" width="606" height="316" rx="10" fill="none" stroke="var(--border)" stroke-width="1.2"/>
                 <rect x="64" y="24" width="202" height="316" fill="var(--empirical)" opacity="0.05"/>
                 <rect x="266" y="24" width="202" height="316" fill="var(--accent)" opacity="0.05"/>
                 <rect x="468" y="24" width="202" height="316" fill="var(--formal)" opacity="0.06"/>
-
-                <!-- Grid lines -->
                 <g stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1">
                   <line x1="64" y1="103" x2="670" y2="103"/>
                   <line x1="64" y1="182" x2="670" y2="182"/>
@@ -717,20 +829,14 @@
                   <line x1="266" y1="24" x2="266" y2="340"/>
                   <line x1="468" y1="24" x2="468" y2="340"/>
                 </g>
-
-                <!-- Zone labels -->
                 <text x="165" y="46" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-3)">FAST / LOW-COST</text>
                 <text x="367" y="46" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-3)">HIGH-ROI MIDDLE</text>
                 <text x="569" y="46" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-3)">HIGH-ASSURANCE / R&amp;D</text>
-
-                <!-- Axis labels -->
                 <text x="367" y="380" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink-2)">Engineering &amp; Proof Effort (Low → High) →</text>
                 <text x="20" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink-2)" transform="rotate(-90 20 182)">↑ Guarantee Strength (Sampled → Mathematical Proof)</text>
-
                 <text x="56" y="335" text-anchor="end" font-size="10" fill="var(--ink-3)">Low</text>
                 <text x="56" y="186" text-anchor="end" font-size="10" fill="var(--ink-3)">Med</text>
                 <text x="56" y="38" text-anchor="end" font-size="10" fill="var(--ink-3)">All Inputs</text>
-
                 <g id="spectrumNodes"></g>
               </svg>
             </div>
@@ -742,60 +848,318 @@
               <span style="margin-left:auto;color:var(--ink-3);">Bubble size = agent automation leverage</span>
             </div>
           </div>
-
           <div class="card-flat" id="spectrumInspector" style="display:flex;flex-direction:column;justify-content:space-between;"></div>
         </div>
       </div>
     </section>
 
-    <!-- 3. INTERACTIVE ARCHITECTURE DIAGRAMS -->
-    <section id="architectures">
+    <!-- 3. PDD KIT -->
+    <section id="pdd">
       <div class="section-head">
         <div>
-          <span class="section-kicker">03 · Deep-Dive Architecture Diagrams</span>
-          <h2>How the Three Reference Systems Actually Work</h2>
+          <span class="section-kicker">03 · PDD Kit's answer</span>
+          <h2>Intent first, proof second</h2>
           <p class="section-desc">
-            Switch between Anthropic’s <strong>Claude Code Empirical Loop</strong>, GitHub Next’s <strong>PDD Kit Workflow</strong>, and Anthropic’s <strong>Rattle Pipeline</strong>. Click any node, step through sequentially, or toggle animated data flow.
+            PDD Kit is to formal methods what Spec Kit is to spec-driven development. It shifts the human's job from reading generated code line by line to <strong>validating intent in plain language</strong>, then uses proofs to bind code to that intent.
           </p>
         </div>
       </div>
+      <div class="card prose">
+        <p>
+          It is explicitly a research prototype (MIT-licensed, created December 9, 2026; Alex Lavaee, Matthai Philipose, Maggie Appleton, and Krzysztof Cieślak), so read it as a workflow blueprint, not a production promise. Its architecture is the clearest description I have seen of how formal verification becomes practical for agent-written code.
+        </p>
+        <p>
+          <strong>Decision cards and the intent artifact.</strong> Before code or proofs, the agent reads the repository and produces plain-language decision cards exposing ambiguities the user may not have thought through. The Pet Store examples are canonical: is the <code>$50</code> cutoff inclusive at exactly <code>$50.00</code>? Is “the right password gets a token” one-sided or biconditional? The output is an <strong>intent artifact</strong> — approved decisions, a flow diagram, and a <strong>spec landscape</strong> separating what will be proved from what remains trusted or out of scope. The human signs off before proof work starts. Skipping this step is what produces vibe verification: a proof is only as good as the sentence it formalizes.
+        </p>
+        <p>
+          <strong>SPOTs and spec mutation.</strong> PDD Kit draws on Microsoft Research's April 2026 work on <strong>SPOTs — Small Proof-Oriented Tests</strong>: small concrete cases proved directly from the spec alone. A SPOT asks whether the specification is strong enough for a client to prove a concrete observable claim. If the spec says “only right passwords succeed” but not “right passwords do succeed,” the positive SPOT cannot be proved and the gap becomes visible. Spec mutation injects a bug into a clause of the specification (for example, flipping <code>&lt;</code> to <code>&lt;=</code>) in a scratch copy and checks whether the proof still goes through. A surviving mutant means the clause was not constraining behavior; an unviable mutant is excluded from scoring. Any survivor claimed to be “equivalent” (no observable behavioral change) must be confirmed by a <strong>reviewer from a different AI model family</strong> than the one that wrote the spec. Independence is the point.
+        </p>
+        <p>
+          <strong>Two reviewers, two adversaries, and the trust gate.</strong> In <code>pdd-plan</code>, two independent reviewer agents audit the draft spec and examples and both must approve in the same round. In <code>pdd-prove</code>, two adversary agents try to construct inputs where the proof passes but the intent fails. Code or proof bugs loop back for repair; a <strong>spec bug goes back to the human for approval</strong> and is never silently fixed by weakening an <code>ensures</code> clause or adding an <code>assume</code>/<code>admit</code>. Every external dependency a proof must trust — a password hash, database lookup, token signer — carries a <code>// TRUSTED:</code> comment explaining why, directly above it. A CI trust gate enforces a one-to-one match between proof assumptions and justifications, zero hidden proof escapes, and that the release build compiles the exact code the verifier checked. The PR becomes a <strong>receipt</strong>: each requirement is Proven, Tested, Trusted, or Not applicable, alongside the spec mutation score, escape count, and new trusted assumptions. Once a behavior is proved for all inputs, redundant example-based unit tests can be pruned while tests remain on the trusted boundary and end-to-end flows.
+        </p>
+        <p>
+          <strong>What works, and what remains hard.</strong> The backends mirror the state of the art: Rust via Verus; TypeScript via LemmaScript (a tech preview lowering <code>//@</code> contracts to Lean 4); C and C# via Pulse; protocols via TLA+/Apalache; Lean natively; and <strong>no direct backend for Python or Go</strong>, where the unit stays an explicit trusted boundary under empirical tests. The tool foregrounds its limitation: in the Pet Store demo the proofs hold only as strongly as six trusted wrappers, and the spec still has to come from a human.
+        </p>
+      </div>
 
-      <div class="card" id="archCard">
-        <div class="ctrl-bar">
-          <div class="tabs" style="margin-bottom:0;" id="archTabs">
-            <button class="tab-btn active" data-arch="claude" type="button">Claude Code Loop (Empirical)</button>
-            <button class="tab-btn" data-arch="pdd" type="button">PDD Kit (Spec + Formal + TCB)</button>
-            <button class="tab-btn" data-arch="rattle" type="button">Rattle / AnTT (End-to-End)</button>
+      <div class="exhibit-head">
+        <h3>Interactive exhibit · The PDD-style intent → proof → trust-gate workflow</h3>
+        <p>Click any box or use Prev / Next to trace the pipeline. Spec changes go back to a human; code and proof bugs loop back for repair.</p>
+      </div>
+      <div class="card" id="pddArch"></div>
+    </section>
+
+    <!-- 4. RATTLE -->
+    <section id="rattle">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">04 · Rattle and the end-to-end frontier</span>
+          <h2>What AI-assisted proof can reach — and what it still trusts</h2>
+          <p class="section-desc">
+            Rattle is where the frontier could go: verified code down to machine bytes. It also shows why every guarantee must ship with a threat model, explicit holes, and a reminder to run the program.
+          </p>
+        </div>
+      </div>
+      <div class="card prose">
+        <div class="callout danger" style="margin-bottom:14px;">
+          <strong>Research preview only:</strong> <code>anthropics/rattle</code> explicitly states it is not maintained, not accepting contributions, not security audited, has known holes, and must not be used for production deployment or verifying untrusted code.
+        </div>
+        <p>
+          Anthropic's <strong>Rattle</strong> (Apache-2.0, created December 17, 2026) consists of <code>rattle/</code> (a Rust-like dependently typed systems language, compiler, and standard library with contracts in AnTT, a Polonius-style borrow checker, verification of <code>unsafe</code> blocks, and a self-hosted optimizing backend aiming for 10× faster debug builds and under 100 ms incremental edit-to-binary); <code>antt/</code> (a dependent type theory and proof assistant built on predicative Cartesian cubical type theory, with predictable implicit/instance solving, bidirectional checking and synthesis with <strong>no mutable goal state</strong>, opaque-by-default definitions with controlled unfolding for parallel cached checking, and a fast plus Aeneas-verified slow kernel); and <code>x86-model/</code> (a formal operational semantics of x86-64 TSO and Linux processes in Lean and AnTT, validated by heavy Claude-driven red-teaming and hardware fuzzing — <strong>tested, not proved</strong>, against real silicon).
+        </p>
+        <p>
+          The demos are ambitious, and the repo presents several as preliminary: a verified <code>exprc</code> compiler with a one-line end-to-end theorem that running the emitted x86 bytes prints what the source interpreter returns; a verified zlib with three implementations (including AVX-512 assembly) checked against a roughly 500-line RFC 1950/1951 spec and decompressing around 1.5× faster than libdeflate in preliminary benchmarks; a verified ray tracer from the rendering equation through floating point, SIMD, BVH, and threads; almost all of Lean's Mathlib (230,000+ theorems) checked in about six minutes cold on 16 cores in a preliminary run; and an executable x86-model booting Linux from reset to shell on four processors and running CPython, OpenJDK, nginx, and even Lean checking a proof about the model on itself.
+        </p>
+        <p>
+          Rattle's most valuable contribution may be its <strong>threat model culture</strong>. The source-to-MIR lowering is trusted and has had silent miscompilation bugs; stack overflow is modeled as allowed, so a program that overflows immediately satisfies contracts vacuously and still has to be run; timing, memory usage, side channels, and liveness are unproved; a C import's declared contract is an axiom and one false axiom voids everything including memory safety; the final executable links unverified AnTT and musl; stale caches and inferred axioms have produced soundness holes; <code>--unproved</code> builds make no guarantees; and the environment assumes no debugger, no <code>/proc/self/mem</code> tampering, standard file descriptors, working hardware, and x86-64 Linux.
+        </p>
+        <p>
+          The takeaway is not “deploy Rattle.” It is that end-to-end verified toolchains are becoming technically plausible for AI-assisted work, and that the same discipline belongs in every smaller formal effort: <strong>state what the proof covers, name the assumptions, and run the system.</strong> Rattle belongs on the Phase 3 R&amp;D watchlist; its threat-model rigor belongs in Phase 2 today.
+        </p>
+      </div>
+
+      <div class="exhibit-head">
+        <h3>Interactive exhibit · The Rattle / AnTT / x86-model pipeline</h3>
+        <p>Click any node or use Prev / Next. Toggle “Highlight trusted base” to inspect what is verified versus assumed.</p>
+      </div>
+      <div class="card" id="rattleArch"></div>
+    </section>
+
+    <!-- 5. LANDSCAPE -->
+    <section id="landscape">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">05 · The industry landscape converges on hybrid verification</span>
+          <h2>Different tools, four recurring patterns</h2>
+          <p class="section-desc">
+            I surveyed the broader ecosystem in <code>docs/verifying-agent-code-at-scale.md</code>; GitHub metrics below were verified via the GitHub API on December 20, 2026. The tools are numerous, but the successful patterns are consistent.
+          </p>
+        </div>
+      </div>
+      <div class="card prose">
+        <div class="grid-2">
+          <div class="card-flat">
+            <strong>1 · Model or spec plus differential testing.</strong>
+            <p>AWS Cedar is the template: a clean Lean specification plus continuous randomized differential tests tying it to production code. It works even when an end-to-end verified toolchain is out of reach.</p>
           </div>
-          <div class="ctrl-group">
-            <button class="icon-btn" id="stepPrev" type="button">← Prev</button>
-            <button class="icon-btn" id="stepNext" type="button">Next →</button>
-            <label class="toggle-label"><input type="checkbox" id="animToggle" checked /> Animate flow</label>
-            <label class="toggle-label hidden" id="trustOverlayWrap"><input type="checkbox" id="trustOverlay" /> Highlight trusted base</label>
+          <div class="card-flat">
+            <strong>2 · Generation is separated from verification.</strong>
+            <p>Rules live on the base branch, CI fetches them read-only, and checkers run with different tools, contexts, or model families. An author that can edit its own grader is not being verified.</p>
+          </div>
+          <div class="card-flat">
+            <strong>3 · Mutation testing is becoming an anti-vibe-verification gate.</strong>
+            <p>Injecting bugs into specs and tests is the most direct way to catch tautological assertions and vacuous contracts.</p>
+          </div>
+          <div class="card-flat">
+            <strong>4 · Deterministic simulation and chaos loops deliver outsized returns for distributed state.</strong>
+            <p>TigerBeetle's VOPR abstracts clock, network, disk, and RNG so failures replay from a single seed; FoundationDB and Anthropic's Claude Docs chaos loop share the philosophy. When full proofs are uneconomical, deterministic fault injection explores far more schedules than manual tests.</p>
           </div>
         </div>
+        <p style="margin-top:16px;">
+          The synthesis is a risk-tiered portfolio: <strong>Tier 0–1</strong> gets empirical checks and diff-triggered review; <strong>Tier 2</strong> (auth, billing, migrations, parsers) gets property + differential + mutation plus selective in-place proofs and SPOTs; <strong>Tier 3</strong> (consensus, ledgers, crypto, compilers, kernels) gets TLA+/Quint models with trace replay, DST/fuzzing, and formal threat models. The full tiering is in <code>docs/verifying-agent-code-at-scale.md</code>.
+        </p>
+      </div>
 
-        <div id="archBanner"></div>
-
-        <div class="spectrum-wrap">
-          <div class="svg-box" id="archSvgContainer"></div>
-          <div class="card-flat" id="archInspector"></div>
+      <div class="exhibit-head">
+        <h3>Interactive exhibit · Verification ecosystem explorer</h3>
+        <p>20 verified tools and reference projects spanning formal verification, model checking, static analysis, fuzzing, property/mutation testing, and deterministic simulation. GitHub stars fetched Dec 20, 2026.</p>
+      </div>
+      <div class="card">
+        <div class="filter-bar">
+          <div class="tabs" style="margin-bottom:0;" id="indCategories"></div>
+          <input id="indSearch" class="search-input" style="max-width:260px;" type="search" placeholder="Filter by tool, org, language…" aria-label="Search industry verification tools" />
         </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Project / Tool</th>
+                <th>Category</th>
+                <th>Language</th>
+                <th>Stars</th>
+                <th>License</th>
+                <th>How It Verifies / Sweet Spot</th>
+                <th>Key Tradeoff</th>
+              </tr>
+            </thead>
+            <tbody id="indTableBody"></tbody>
+          </table>
+        </div>
+        <div id="indCount" style="margin-top:10px;font-size:12.5px;color:var(--ink-3);"></div>
       </div>
     </section>
 
-    <!-- 4. RISK-TO-VERIFICATION RECOMMENDER -->
-    <section id="recommender">
+    <!-- 6. PROOFLAB -->
+    <section id="prooflab">
       <div class="section-head">
         <div>
-          <span class="section-kicker">04 · Interactive Decision Engine</span>
-          <h2>Risk-to-Verification Stack Recommender</h2>
+          <span class="section-kicker">06 · My build</span>
+          <h2>ProofLab, from empirical baseline to formal gate</h2>
           <p class="section-desc">
-            Select your module’s characteristics to generate a tailored empirical + formal verification stack, TCB strategy, and agent integration guidance for Claude Code, Codex, or Pi.
+            I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated <code>docs/implementation-plan.md</code> as the specification and implemented Phases 0–2 as a small Rust crate plus scripts under <code>reference/</code>: <strong>ProofLab</strong>.
           </p>
         </div>
       </div>
+      <div class="card prose">
+        <p>
+          The demo has two deliberately different modules, matching the plan's Tier 2/3 recommendation. <strong>Pricing</strong> (<code>reference/src/pricing.rs</code>) is Tier 2: floor-rounded <code>apply_coupon</code>, <code>shipping_fee</code> free at or above <code>$50.00</code>, and <code>order_total</code> applying the coupon before the shipping cutoff on a bounded input domain. <strong>Auth</strong> (<code>reference/src/auth.rs</code>) is a Tier 3 state machine: issue, activate, refresh, revoke, and expire, usable iff active and <code>now &lt; expires_at</code>, terminal revoked/expired states, immutable role/id/issued_at.
+        </p>
+        <p>
+          <strong>v1: empirical and hygiene layer (Phases 0–1).</strong> A root <code>REVIEW.md</code> with severity tags, non-negotiable rules, and 12 diff-triggered reliability items; a repo-local verify skill and <code>AGENTS.md</code>; a fast <code>verify.sh</code> loop; a commit stamp gate supporting <code>off</code>/<code>observe</code>/<code>enforce</code>, <code>Verified-By:</code> trailers, a reason for <code>none</code>, and a session escape hatch after two consecutive blocks (7 test cases). Property tests with <code>proptest</code> cover round-trip, invariants, idempotency, equivalence, and coupon extremes; a deterministic 5,000-sample differential harness compares against the legacy oracle with an allowlist; a diff-checklist engine selects triggered items; and a seeded-defect evaluation harness captures the baseline.
+        </p>
+        <p>
+          <strong>v2: intent artifacts, proofs, models, and trust gates (Phase 2).</strong> Before touching the proof, I wrote intent artifacts with decision cards and a spec landscape. Pricing decisions pinned the inclusive <code>$50</code> cutoff after the coupon, floor rounding with 0%/100% extremes, the single intended legacy migration change, and the bounded input domain. Auth decisions pinned positive non-overflowing TTL, biconditional usability, terminal non-resurrectable revoked/expired states, and refresh changing only <code>expires_at</code>.
+        </p>
+        <p>
+          Then the formal layer: <strong>Verus in-place contracts</strong> on <code>apply_coupon</code>, <code>shipping_fee</code>, and <code>order_total</code>; <strong>seven SPOTs</strong> covering both sides of the 4999/5000 cutoff, coupon-before-cutoff at 5000/10%, 5000/0%, 100% coupon, floor rounding (101 at 10% = 90), and 0% identity; a <strong>TLA+ auth model</strong> with named actions, finite bounds, a <code>terminal_seen</code> history variable to catch resurrection, and invariants <code>TypeOK</code>, <code>TerminalNeverUsable</code>, <code>IssuedNeverUsable</code>, <code>NoResurrection</code>, and <code>RoleNeverChanges</code>; <strong>trace replay</strong> over deterministic TLC state-graph paths up to depth 4; <strong>spec-clause mutation</strong> (6 Verus contract flips, 3 TLA+ model mutations) that never hides a survivor; and a <strong>trust gate</strong> scanning escapes, <code>// TRUSTED:</code> justifications and test mappings, and verified-source hashes, plus a validated PR receipt and CI workflow.
+        </p>
+        <p>
+          No independent LLM reviewer or adversary agents were run: this environment has no subagent tool, and I will not claim multi-agent review that did not happen. SPOTs, spec mutation, and the trust gate are the automated stand-ins; the two-reviewer/two-adversary loop remains a documented gap.
+        </p>
+      </div>
 
+      <div class="exhibit-head">
+        <h3>Interactive exhibit · The ProofLab harness and trust boundary</h3>
+        <p>Click any node or use Prev / Next to trace how intent, empirical oracles, Verus/TLC, trace replay, trust gate, and the script-computed verdict fit together.</p>
+      </div>
+      <div class="card" id="proofArch"></div>
+    </section>
+
+    <!-- 7. MEASUREMENTS -->
+    <section id="measurements">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">07 · What I measured</span>
+          <h2>The layered comparison: 8/12 → 12/12</h2>
+          <p class="section-desc">
+            All figures come from <code>reference/RESULTS.md</code> (runs on December 20, 2026): Rust 1.99.1, Verus <code>0.2026.12.13.c2ee748</code>, TLA+ tools 1.8.0 on OpenJDK 21, Node 26, Python 3.15, <code>cargo-mutants</code> 27.1.0, and <code>proptest</code> 1.12.0.
+          </p>
+        </div>
+      </div>
+      <div class="card prose">
+        <p>
+          The benchmark applies 12 single-edit defects (6 pricing, 6 auth) to a scratch copy. They are synthetic and tied to the decision cards, not historical incidents. The <strong>v1 empirical stage</strong> runs the durable property, differential, auth, and trusted-boundary tests; the <strong>formal stage</strong> runs <code>cargo verus verify</code> for pricing and <code>cargo test --test trace_replay</code> for auth; the clean baseline is unmutated.
+        </p>
+        <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Defect</th><th>Module</th><th>v1 empirical</th><th>Formal layer</th><th>v2 (both)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>P1 cutoff made exclusive</td><td>pricing</td><td style="color:var(--danger);">missed</td><td>Verus</td><td><strong>caught</strong></td></tr>
+            <tr><td>P2 coupon factor 101 − p</td><td>pricing</td><td>caught</td><td>Verus</td><td><strong>caught</strong></td></tr>
+            <tr><td>P3 round half up</td><td>pricing</td><td>caught</td><td>Verus</td><td><strong>caught</strong></td></tr>
+            <tr><td>P4 top-of-range skips discount</td><td>pricing</td><td style="color:var(--danger);">missed</td><td>Verus</td><td><strong>caught</strong></td></tr>
+            <tr><td>P5 order total omits fee</td><td>pricing</td><td>caught</td><td>Verus</td><td><strong>caught</strong></td></tr>
+            <tr><td>P6 100% coupon not free</td><td>pricing</td><td>caught</td><td>Verus</td><td><strong>caught</strong></td></tr>
+            <tr><td>A1 revoke issued rejected</td><td>auth</td><td style="color:var(--danger);">missed</td><td>trace replay</td><td><strong>caught</strong></td></tr>
+            <tr><td>A2 revoked token usable</td><td>auth</td><td>caught</td><td>—</td><td><strong>caught</strong></td></tr>
+            <tr><td>A3 expired token usable</td><td>auth</td><td>caught</td><td>—</td><td><strong>caught</strong></td></tr>
+            <tr><td>A4 usable at expiry boundary</td><td>auth</td><td>caught</td><td>—</td><td><strong>caught</strong></td></tr>
+            <tr><td>A5 refresh activates issued</td><td>auth</td><td>caught</td><td>—</td><td><strong>caught</strong></td></tr>
+            <tr><td>A6 refresh escalates role</td><td>auth</td><td style="color:var(--danger);">missed</td><td>trace replay</td><td><strong>caught</strong></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="callout ok" style="margin:14px 0;">
+          <strong>v1 empirical: 8/12. Formal layer directly: 8/12 (all six pricing defects plus A1 and A6). v2: 12/12. Clean baseline: all stages pass.</strong>
+        </div>
+        <p>
+          The four v1 misses are what formal methods are for. An exclusive <code>$50</code> cutoff and a top-of-range cap branch are boundary cases sampled tests are unlikely to hit; Verus rejects both for all valid inputs. Revoke-from-issued and role-escalation-on-refresh were unexercised branches that TLA+ and trace replay visited. Conversely, A2–A5 (all in <code>is_usable</code>) were caught empirically; trace replay checks transitions, not that predicate, so the layers complement each other.
+        </p>
+        <div class="grid-2" style="margin-top:16px;">
+          <div class="card-flat">
+            <strong>Verus + TLA+</strong>
+            <ul class="clean-list">
+              <li><strong>Verus:</strong> <code>14 verified, 0 errors</code> for prooflab (plus <code>2408 verified, 0 errors</code> for vstd); 3 pricing contracts and 7 SPOTs; <strong>0 proof escapes</strong>.</li>
+              <li><strong>Spec mutation:</strong> <strong>9/9 killed, 0 survived, 0 unviable</strong> — 6 Verus contract mutants by proof, 3 TLA+ model mutants by TLC.</li>
+              <li><strong>TLC:</strong> <strong>90 states generated, 49 distinct, 0 left on queue</strong>, complete depth <strong>9</strong>, no invariant violation; optimistic fingerprint-collision estimate <code>1.1E-16</code>.</li>
+              <li><strong>Trace replay:</strong> <strong>95 traces, 332 steps, 0 divergences</strong>.</li>
+            </ul>
+          </div>
+          <div class="card-flat">
+            <strong>Oracles, gates, hygiene</strong>
+            <ul class="clean-list">
+              <li><strong>Trust gate:</strong> <code>1 verified source, 2 trusted boundaries, 0 escapes</code>; <strong>6/6</strong> tests pass including five seeded failure fixtures and one comment-ignore check.</li>
+              <li><strong>Property tests:</strong> 6 randomized properties × 256 cases = <strong>1,536 generated cases</strong> plus one fixed rejection test.</li>
+              <li><strong>Differential:</strong> <code>seed=0xc0ffee samples=5000 matches=4943 allowlisted=57 mismatches=0</code>.</li>
+              <li><strong>Code mutation:</strong> <code>cargo-mutants</code> tested <strong>19 mutants, 18 caught, 1 unviable, 0 missed</strong> (about 26s); <strong>0 mutants for src/pricing.rs</strong> because the <code>verus!</code> macro hides items from the syn-based mutator.</li>
+              <li><strong>Stamp gate 7/7 · checklist 12 items (9 triggered on demo paths) · receipt 7 requirements · tests pruned 28 → 24 after deleting four example tests strictly superseded by the proof.</strong></li>
+            </ul>
+          </div>
+        </div>
+        <p style="margin-top:16px;">
+          Two honest details matter. <code>cargo-mutants</code> generated no mutants for <code>pricing.rs</code> — a tooling limitation, not evidence that the pricing tests are strong: the <code>verus!</code> macro body is outside what it parses, so pricing mutation comes from the spec-mutation harness and seeded-defect evaluation. And the Verus count of 14 includes three pricing functions, seven SPOTs, and supporting definitions; the claim that matters is zero errors plus the contracts and SPOTs. The spec-mutation matrix shows those contracts constrain behavior: flipping the cutoff to strict <code>&gt;</code>, changing the factor to <code>101 - percent</code>, weakening the postcondition to <code>&lt;=</code>, dropping preconditions, claiming shipping is always zero, or swapping fee branches all fail verification; allowing refresh from revoked, expiring into active, or escalating role on refresh all produce TLC counterexamples.
+        </p>
+        <p>
+          The layered evaluation is the most useful result for a team deciding where to spend effort. Formal verification did not replace the property, differential, and auth tests; it closed specific gaps they left open and made the spec itself testable. The empirical layer caught four defects the formal model did not directly cover; the formal layer caught four the empirical suite missed.
+        </p>
+      </div>
+    </section>
+
+    <!-- 8. OPEN ISSUES -->
+    <section id="open">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">08 · What is still open, honestly</span>
+          <h2>ProofLab is small; the limits are as instructive as the results</h2>
+          <p class="section-desc">A useful guarantee names exactly what it covers and what it does not. These are the gaps in this build.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card-flat"><strong>Demo scope and synthetic evidence.</strong><p>ProofLab is not a production service; the 12 seeded defects and checklist items are synthetic or derived from public boundary patterns and decision cards, not historical incidents. The 8/12 → 12/12 result validates the method on this benchmark, not a prediction about a real codebase.</p></div>
+        <div class="card-flat"><strong>No independent LLM reviewers or adversaries.</strong><p>No subagent tool was available, so the PDD Kit two-reviewer/two-adversary loops and cross-model equivalent-mutant rule were not executed. SPOTs and spec mutation are automated stand-ins; no equivalent-mutant claims were made because there were zero survivors.</p></div>
+        <div class="card-flat"><strong>The trusted boundary is empirical.</strong><p><code>decode_rule</code>, <code>parse_coupon_percent</code>, and the caller-supplied clock have tests, not proofs. The clock is an explicit parameter rather than hidden global state, which makes the boundary visible but does not verify it.</p></div>
+        <div class="card-flat"><strong>The TLA+ model is finite, and replay is bounded.</strong><p>TLC checks a model with time/expiry ≤ 4, TTL 1–2, one initial state, and fixed role history; trace replay checks paths to depth 4. The <code>is_usable</code> defects (A2–A5) were caught by tests, not replay, because the harness checks transitions and resulting state/expiry/role, not the helper.</p></div>
+        <div class="card-flat"><strong>Verus, Z3, Rust, and vstd are trusted.</strong><p>The SHA-256 manifest guards against post-verification edits and the trust gate scans for escapes, but neither proves the toolchain sound.</p></div>
+        <div class="card-flat"><strong>cargo-mutants has a macro blind spot.</strong><p>It sees <code>src/auth.rs</code>, not the <code>verus!</code> pricing body. Spec mutation and seeded defects fill that gap here; a larger Verus codebase needs a macro-aware mutation strategy.</p></div>
+        <div class="card-flat"><strong>Observe mode only.</strong><p>The stamp gate tests all three modes, but CI configures <code>observe</code>, as the implementation plan requires before enforcement; false-positive rates need real team data.</p></div>
+        <div class="card-flat"><strong>Phase 3 is not built.</strong><p>DST, continuous fuzzing, TCB-surface tracking, and Rattle/AnTT experiments are grounded in the sourced research, not code here.</p></div>
+        <div class="card-flat" style="grid-column:1/-1;"><strong>Intent still belongs to humans.</strong><p>ProofLab's decision cards were authored by me. The largest residual risk is a specification that is precise, two-sided, proved, and still wrong about what the user wanted; PDD Kit keeps that step visible rather than automating it away.</p></div>
+      </div>
+    </section>
+
+    <!-- 9. PRINCIPLES + INTERACTIVE TOOLS -->
+    <section id="principles">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">09 · The emerging way to build trustworthy systems in the agent era</span>
+          <h2>Five planes, each with one job — and ten design principles</h2>
+          <p class="section-desc">Putting the sources and ProofLab results side by side, a consistent architecture emerges: a separation of powers where each layer has one job and a clear trust boundary, so no single check or author is the root of trust.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card-flat"><span class="pill emp">Intent plane</span><p style="margin-top:8px;"><strong>Humans approve plain-language intent and decision cards</strong> before proof work; the spec landscape says what will be proved, trusted, or left out of scope. Meaning is not delegated to the model.</p></div>
+        <div class="card-flat"><span class="pill emp">Empirical plane</span><p style="margin-top:8px;"><strong>Fast verify skills, E2E flows, property/differential tests, mutation, fuzzing, and deterministic simulation</strong> ground the system in its runtime. Base-branch <code>REVIEW.md</code> rules and diff-triggered checklists keep review focused without letting authors edit their own judges.</p></div>
+        <div class="card-flat"><span class="pill frm">Formal plane</span><p style="margin-top:8px;"><strong>Selective in-place contracts (Verus, LemmaScript, Pulse, Dafny), design models (TLA+, Quint, Apalache), SPOTs, and spec-clause mutation</strong> prove whole input spaces where the blast radius justifies it. Proof bugs loop back; spec bugs go to the human.</p></div>
+        <div class="card-flat"><span class="pill trs">Trust-boundary plane</span><p style="margin-top:8px;"><strong>Every unproved dependency is named with <code>// TRUSTED:</code> and an empirical test;</strong> escapes fail CI; a trust gate and verified-source hash ensure the shipped code is the checked code. The TCB is measured and shrunk over time.</p></div>
+        <div class="card-flat" style="grid-column:1/-1;"><span class="pill">Evidence &amp; governance plane</span><p style="margin-top:8px;"><strong>PRs carry receipts (Proven/Tested/Trusted/Not applicable), mutation scores, escape counts, and new assumptions.</strong> Commit gates roll out <code>observe → enforce</code> with bounded retries and an escape hatch; flaky tests are fixed or deleted, redundant tests pruned, and humans review evidence and intent rather than proof lines.</p></div>
+      </div>
+
+      <div class="card prose" style="margin-top:18px;">
+        <h3 style="margin-top:0;">Ten design principles</h3>
+        <div class="grid-2">
+          <ol class="clean-list" style="margin:0;">
+            <li><strong>Specify intent before proving code.</strong> An approved intent artifact is cheaper than a beautifully proved wrong specification.</li>
+            <li><strong>Make specs two-sided.</strong> Write SPOTs for positive and negative concrete cases; a contract that only rejects bad inputs is not a specification.</li>
+            <li><strong>Mutate the spec and tests.</strong> Never hide a surviving mutant or call it equivalent without an independent reviewer from a different model family.</li>
+            <li><strong>Name and test the trusted base.</strong> Every <code>// TRUSTED:</code> wrapper gets a justification and empirical test; treat proof escapes as security incidents.</li>
+            <li><strong>Match strength to blast radius.</strong> Formalize auth, billing, permissions, parsers, and state machines — not the whole repository or the UI layer.</li>
+          </ol>
+          <ol class="clean-list" start="6" style="margin:0;">
+            <li><strong>Anchor proofs to running systems.</strong> Trace replay, trusted-boundary tests, E2E flows, and runtime execution remain mandatory even at the Rattle frontier.</li>
+            <li><strong>Separate authoring from judging.</strong> Rules and gates live on the base branch; an author cannot edit its own grader.</li>
+            <li><strong>Validate the checker.</strong> Use mutation and seeded/historical defect benchmarks against known-bad inputs and clean controls, and report both.</li>
+            <li><strong>Roll out observe-first and prune continuously.</strong> Measure false positives, cap retries, delete unfixable flakes, and prune tests superseded by proofs.</li>
+            <li><strong>Review evidence, not proofs.</strong> Humans sign off on intent, assumption changes, and receipts — not generated proof lines.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="exhibit-head" id="recommender">
+        <h3>Interactive companion · Risk-to-verification stack recommender</h3>
+        <p>Select your module's characteristics to generate a tailored empirical + formal verification stack, TCB strategy, and agent integration guidance for Claude Code, Codex, or Pi.</p>
+      </div>
       <div class="card">
         <div class="rec-form">
           <div class="field">
@@ -847,81 +1211,70 @@
             </select>
           </div>
         </div>
-
         <div id="recOutput" class="grid-2" aria-live="polite"></div>
       </div>
-    </section>
 
-    <!-- 5. INDUSTRY LANDSCAPE EXPLORER -->
-    <section id="landscape">
-      <div class="section-head">
-        <div>
-          <span class="section-kicker">05 · Industry-Wide Research</span>
-          <h2>Verification Ecosystem Explorer</h2>
-          <p class="section-desc">
-            20 verified tools and reference projects spanning formal verification, model checking, static analysis, fuzzing, property/mutation testing, and deterministic simulation. GitHub stars fetched Dec 20, 2026.
-          </p>
-        </div>
+      <div class="exhibit-head" id="rollout">
+        <h3>Interactive companion · Adoption roadmap (Phases 0–3)</h3>
+        <p>Step through each phase and check off readiness &amp; exit gates — your progress is saved locally in your browser.</p>
       </div>
-
-      <div class="card">
-        <div class="filter-bar">
-          <div class="tabs" style="margin-bottom:0;" id="indCategories"></div>
-          <input id="indSearch" class="search-input" style="max-width:260px;" type="search" placeholder="Filter by tool, org, language…" aria-label="Search industry verification tools" />
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Project / Tool</th>
-                <th>Category</th>
-                <th>Language</th>
-                <th>Stars</th>
-                <th>License</th>
-                <th>How It Verifies / Sweet Spot</th>
-                <th>Key Tradeoff</th>
-              </tr>
-            </thead>
-            <tbody id="indTableBody"></tbody>
-          </table>
-        </div>
-        <div id="indCount" style="margin-top:10px;font-size:12.5px;color:var(--ink-3);"></div>
-      </div>
-    </section>
-
-    <!-- 6. PHASED ROLLOUT EXPLORER -->
-    <section id="rollout">
-      <div class="section-head">
-        <div>
-          <span class="section-kicker">06 · Phased Implementation Plan</span>
-          <h2>Interactive Adoption Roadmap (Phases 0–3)</h2>
-          <p class="section-desc">
-            Step through each phase and check off readiness &amp; exit gates—your progress is saved locally in your browser.
-          </p>
-        </div>
-      </div>
-
       <div class="card">
         <div class="tabs" id="phaseTabs"></div>
         <div id="phaseContent"></div>
       </div>
     </section>
 
-    <!-- FOOTER / SOURCES -->
-    <footer>
-      <strong>Primary Sources &amp; Verification Notes (Fetched Dec 20, 2026)</strong>
+    <!-- 10. CONCLUSION -->
+    <section id="conclusion">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">10 · Conclusion</span>
+          <h2>Justified trust, not green checkmarks</h2>
+        </div>
+      </div>
+      <div class="card prose">
+        <p>
+          The agent era does not make formal verification obsolete. It makes it economically necessary — and dangerously easy to fake.
+        </p>
+        <p>
+          When humans read every line, formal verification was a specialist tool for kernels, compilers, and cryptography. Now agents write both implementation and tests, and both can share the same blind spot. A green test run samples a few inputs; a green checkmark can certify a specification that says almost nothing. Proof of the wrong thing looks exactly like proof of the right thing.
+        </p>
+        <p>
+          PDD Kit, Cedar, and the wider ecosystem point to the constructive answer: make intent explicit, make specifications two-sided, prove what matters, test the trusted boundary, and turn the result into a receipt a human can review. Rattle shows where the frontier could go — verified code down to machine bytes — and why every guarantee must ship with a threat model, explicit holes, and a reminder to run the program.
+        </p>
+        <p>
+          ProofLab was small, but it measured the difference. The empirical suite caught 8 of 12 seeded defects; the formal layer caught the boundary and state-transition gaps it missed, bringing the combined result to 12 of 12, with 9 of 9 spec mutants killed, 49 distinct TLC states without violation, 95 traces replayed without divergence, and a trust gate naming exactly two external assumptions and zero escapes. It also showed where work remains: the <code>verus!</code> mutation blind spot, the finite model, the unproved parsers and clock, and the human decision cards no solver can write for you.
+        </p>
+        <p>
+          The emerging way to build trustworthy systems is a separation of powers. Humans define intent. Empirical tests ground reality. Formal methods quantify over the model. An explicit, tested trust boundary names what remains unproved. A receipt makes the claim reviewable. The proofs we ship should be as strong as the claims we make — and nothing like as hollow as a green checkmark.
+        </p>
+      </div>
+    </section>
+
+    <!-- SOURCES -->
+    <footer id="sources">
+      <strong>Sources &amp; code (external facts fetched Dec 20, 2026)</strong>
       <div class="source-grid">
         <div><a href="https://githubnext.com/projects/pdd-kit/" target="_blank" rel="noopener">GitHub Next — PDD Kit Project Page (Nov 2026)</a></div>
-        <div><a href="https://github.com/githubnext/pdd-kit" target="_blank" rel="noopener">githubnext/pdd-kit Repository (MIT, Prototype)</a></div>
-        <div><a href="https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/" target="_blank" rel="noopener">Anthropic — How the Claude Code team thinks about verification</a></div>
-        <div><a href="https://claude.dev/blog/our-prs-doubled-every-45-days/" target="_blank" rel="noopener">Anthropic — Our PRs doubled every 45 days (Dec 8, 2026)</a></div>
+        <div><a href="https://github.com/githubnext/pdd-kit" target="_blank" rel="noopener">githubnext/pdd-kit (MIT, created Dec 9, 2026; research prototype)</a></div>
+        <div><a href="https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/" target="_blank" rel="noopener">Anthropic — How the Claude Code team thinks about verification (Nov 16, 2026)</a></div>
+        <div><a href="https://claude.dev/blog/solving-code-review-at-anthropic/" target="_blank" rel="noopener">Anthropic — How the Claude Code team does code review (Oct 15, 2026)</a></div>
         <div><a href="https://claude.dev/blog/chaos-loop-claude-docs-launch/" target="_blank" rel="noopener">Anthropic — Chaos loop for Claude Docs launch (Nov 17, 2026)</a></div>
-        <div><a href="https://claude.dev/blog/solving-code-review-at-anthropic/" target="_blank" rel="noopener">Anthropic — How the Claude Code team does code review</a></div>
-        <div><a href="https://github.com/anthropics/rattle/tree/main" target="_blank" rel="noopener">anthropics/rattle (Research Preview, Unmaintained, Unaudited)</a></div>
-        <div><a href="https://risemsr.github.io/blog/2026-04-16-spotting-specs/" target="_blank" rel="noopener">MSR — Small Proof-Oriented Tests (SPOTs, Apr 2026)</a></div>
+        <div><a href="https://claude.dev/blog/our-prs-doubled-every-45-days/" target="_blank" rel="noopener">Anthropic — Our PRs doubled every 45 days (Dec 8, 2026)</a></div>
+        <div><a href="https://github.com/anthropics/rattle/tree/main" target="_blank" rel="noopener">anthropics/rattle — research preview, unmaintained, unaudited (Dec 17, 2026)</a></div>
+        <div><a href="https://risemsr.github.io/blog/2026-04-16-spotting-specs/" target="_blank" rel="noopener">MSR — Spotting Specification Gaps with SPOTs (Apr 16, 2026)</a></div>
+        <div><a href="https://github.com/cedar-policy/cedar-spec" target="_blank" rel="noopener">AWS Cedar — cedar-spec / cedar-lean / cedar-drt</a></div>
+        <div><a href="https://github.com/verus-lang/verus" target="_blank" rel="noopener">Verus · Kani · verify-rust-std · Aeneas</a></div>
+        <div><a href="https://github.com/leanprover/lean4" target="_blank" rel="noopener">Lean 4 · Dafny · F* · LemmaScript · Z3</a></div>
+        <div><a href="https://github.com/tlaplus/tlaplus" target="_blank" rel="noopener">TLA+ / TLC · Apalache · Quint · TigerBeetle VOPR</a></div>
+        <div><a href="https://github.com/semgrep/semgrep" target="_blank" rel="noopener">Infer · Semgrep · OSS-Fuzz · Hypothesis · fast-check · proptest</a></div>
+        <div><a href="https://github.com/sourcefrog/cargo-mutants" target="_blank" rel="noopener">StrykerJS · cargo-mutants</a></div>
       </div>
       <p style="margin-top:14px;">
-        Companion files: <code>docs/verifying-agent-code-at-scale.md</code> · <code>docs/implementation-plan.md</code> · Built as a single self-contained offline HTML document with zero external dependencies.
+        Repository artifacts: <code>docs/formal-verification-whitepaper.md</code> (text) · <code>docs/verifying-agent-code-at-scale.md</code> · <code>docs/implementation-plan.md</code> · <code>reference/RESULTS.md</code> · <code>reference/README.md</code> · <code>plugins/formal-verification/README.md</code>.
+      </p>
+      <p style="margin-top:8px;">
+        ProofLab measurements are original results from this build; seeded defects and checklist items are synthetic demonstration artifacts, not production incident data. Rattle is a research preview and must not be deployed to production. This single-file guide works offline with zero external dependencies; theme and checklist progress are stored locally in your browser.
       </p>
     </footer>
   </main>
@@ -1191,11 +1544,35 @@
             ["r1", "r2", true], ["r2", "r3", true], ["r2", "r4", true],
             ["r4", "r5", true], ["r5", "r6", true], ["r7", "r2", false], ["r3", "r4", false]
           ]
+        },
+        prooflab: {
+          banner: `<div class="callout ok"><strong>ProofLab — measured on 2026-12-20</strong> — Phase 0–2 artifacts applied to a pricing core (Verus) and an auth token state machine (TLA+/TLC + trace replay). Verdicts are computed by <code>proof_pack.py</code>, not by a model.</div>`,
+          viewBox: "0 0 760 360",
+          nodes: [
+            { id: "f1", label: "Intent Artifact", sub: "Decision Cards · DC-*", x: 24, y: 38, w: 150, h: 66, fill: "var(--bg-subtle)", stroke: "var(--border-strong)", kind: "Human Gate",
+              title: "1. Decision Cards & Intent Artifact", detail: "Plain-language decisions pin the inclusive $50 cutoff after coupon, floor rounding, bounded input domain, biconditional auth usability, terminal states, and role immutability. A human approves before proof work." },
+            { id: "f2", label: "Empirical Oracles", sub: "Property · Differential", x: 204, y: 38, w: 155, h: 66, fill: "var(--empirical-soft)", stroke: "var(--empirical)", kind: "Empirical",
+              title: "2. Empirical Oracles (Phase 0–1)", detail: "Verify loop, 6 property tests × 256 cases = 1,536 generated cases, 5,000-sample differential harness (4,943 matches, 57 allowlisted, 0 mismatches), diff-triggered checklist, canary." },
+            { id: "f3", label: "Two-Sided Spec", sub: "SPOTs + Contracts / Model", x: 398, y: 38, w: 150, h: 66, fill: "var(--formal-soft)", stroke: "var(--formal)", kind: "Spec",
+              title: "3. Two-Sided Spec + SPOTs", detail: "3 Verus in-place contracts + 7 SPOTs for pricing; finite TLA+ model with named actions and history variable terminal_seen for auth. Spec mutation plan has 9 clause flips." },
+            { id: "f4", label: "Verus + TLA+/TLC", sub: "14 verified · 49 states", x: 588, y: 38, w: 148, h: 66, fill: "var(--formal-soft)", stroke: "var(--formal)", kind: "Formal",
+              title: "4. Prove or Model Check", detail: "Verus: 14 verified, 0 errors for prooflab (+2,408 vstd). TLC: 90 states generated, 49 distinct, depth 9, 0 invariant violations, 0 left on queue. Spec mutation kills 9/9." },
+            { id: "f5", label: "Trace Replay", sub: "95 traces · 332 steps", x: 588, y: 164, w: 148, h: 66, fill: "var(--accent-soft)", stroke: "var(--accent)", kind: "Conformance",
+              title: "5. Model-to-Code Trace Replay", detail: "Deterministic action paths up to depth 4 extracted from the TLC DOT graph; tests/trace_replay.rs replays all 95 traces / 332 steps with 0 divergences against auth::Token." },
+            { id: "f6", label: "Spec Mutation", sub: "9/9 killed · 0 survived", x: 398, y: 164, w: 150, h: 66, fill: "var(--trusted-soft)", stroke: "var(--trusted)", kind: "Anti-Vibe",
+              title: "6. Spec-Clause Mutation", detail: "6 exact Verus contract flips fail verification; 3 TLA+ model mutations (resurrection, expire-to-active, role escalation) produce TLC counterexamples. Survivors are never hidden." },
+            { id: "f7", label: "Trust Gate", sub: "2 boundaries · 0 escapes", x: 204, y: 164, w: 155, h: 66, fill: "var(--trusted-soft)", stroke: "var(--trusted)", kind: "Explicit TCB",
+              title: "7. Trust Gate & Verified-Source Hashes", detail: "Scans src/ and verification/ for assume/admit/sorry/axiom/external_body/unsafe; requires // TRUSTED: justification + mapped empirical test; records SHA-256 of verified source after Verus passes." },
+            { id: "f8", label: "Verdict + Receipt", sub: "proof_pack · REPORT.html", x: 204, y: 270, w: 340, h: 62, fill: "var(--ok-soft)", stroke: "var(--ok)", kind: "Evidence Gate",
+              title: "8. Script-Computed Verdict & PR Receipt", detail: "proof_pack.py reads current evidence and source hashes: PROVEN / PARTLY PROVEN / NOT PROVEN. Stale evidence, escapes, failed commands, missing tests, or unapproved survivors fail. Receipt records Proven/Tested/Trusted/Not applicable." }
+          ],
+          edges: [
+            ["f1", "f3", true], ["f2", "f3", true], ["f3", "f4", true],
+            ["f4", "f5", true], ["f4", "f6", true], ["f6", "f7", true],
+            ["f7", "f8", true], ["f5", "f8", true], ["f2", "f8", false]
+          ]
         }
       };
-
-      let activeArch = "claude";
-      let activeNodeIdx = 0;
 
       function getEdgePath(a, b) {
         const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
@@ -1216,93 +1593,113 @@
         return `M ${ax} ${sy} C ${ax} ${(sy + ey)/2}, ${bx} ${(sy + ey)/2}, ${bx} ${ey}`;
       }
 
-      function renderArch() {
-        const arch = architectures[activeArch];
-        document.getElementById("archBanner").innerHTML = arch.banner;
-        document.getElementById("trustOverlayWrap").classList.toggle("hidden", activeArch !== "rattle");
-        const trustOn = activeArch === "rattle" && document.getElementById("trustOverlay").checked;
-        const animOn = document.getElementById("animToggle").checked;
+      function mountArch(rootId, archKey) {
+        const rootEl = document.getElementById(rootId);
+        if (!rootEl) return;
+        const arch = architectures[archKey];
+        let activeNodeIdx = 0;
+        rootEl.innerHTML = `
+          <div class="ctrl-bar">
+            <div class="ctrl-group">
+              <button class="icon-btn" data-act="prev" type="button">← Prev</button>
+              <button class="icon-btn" data-act="next" type="button">Next →</button>
+              <label class="toggle-label"><input type="checkbox" data-act="anim" checked /> Animate flow</label>
+              ${archKey === "rattle" ? '<label class="toggle-label"><input type="checkbox" data-act="trust" /> Highlight trusted base</label>' : ""}
+            </div>
+          </div>
+          <div class="arch-banner"></div>
+          <div class="spectrum-wrap">
+            <div class="svg-box arch-svg"></div>
+            <div class="card-flat arch-inspector"></div>
+          </div>`;
+        const bannerEl = rootEl.querySelector(".arch-banner");
+        const svgEl = rootEl.querySelector(".arch-svg");
+        const inspectorEl = rootEl.querySelector(".arch-inspector");
+        const markerPrefix = `${rootId}-marker`;
 
-        const map = Object.fromEntries(arch.nodes.map(n => [n.id, n]));
-        const curNode = arch.nodes[activeNodeIdx] || arch.nodes[0];
+        function draw() {
+          const trustBox = rootEl.querySelector('[data-act="trust"]');
+          const animBox = rootEl.querySelector('[data-act="anim"]');
+          const trustOn = archKey === "rattle" && trustBox && trustBox.checked;
+          const animOn = animBox ? animBox.checked : true;
+          bannerEl.innerHTML = arch.banner;
+          const map = Object.fromEntries(arch.nodes.map(n => [n.id, n]));
+          const curNode = arch.nodes[activeNodeIdx] || arch.nodes[0];
+          const edgesSvg = arch.edges.map(([from, to, primary]) => {
+            const d = from === "custom" ? to : getEdgePath(map[from], map[to]);
+            return `<path d="${d}" fill="none" stroke="${primary ? "var(--accent)" : "var(--ink-3)"}" stroke-width="${primary ? 2.2 : 1.5}" ${primary ? 'class="flow-anim"' : 'stroke-dasharray="4 4"'} marker-end="url(#${markerPrefix}-${primary ? "main" : "muted"})"/>`;
+          }).join("");
+          const nodesSvg = arch.nodes.map((n, idx) => {
+            const isSel = n.id === curNode.id;
+            const dimmed = trustOn && !n.trusted;
+            const stroke = trustOn && n.trusted ? "var(--danger)" : isSel ? "var(--ink)" : n.stroke;
+            return `
+              <g class="svg-node ${dimmed ? "dimmed" : ""} ${isSel ? "selected" : ""}" data-nidx="${idx}" tabindex="0" role="button" aria-label="${n.title}">
+                <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="11" fill="${n.fill}" stroke="${stroke}" stroke-width="${isSel ? 3 : 1.8}"/>
+                ${trustOn && n.trusted ? `<rect x="${n.x + n.w - 58}" y="${n.y - 9}" width="54" height="16" rx="8" fill="var(--danger)"/><text x="${n.x + n.w - 31}" y="${n.y + 2.5}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">TRUSTED</text>` : ""}
+                <text x="${n.x + n.w/2}" y="${n.y + n.h/2 - 4}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">${n.label}</text>
+                <text x="${n.x + n.w/2}" y="${n.y + n.h/2 + 13}" text-anchor="middle" font-size="10" fill="var(--ink-2)">${n.sub}</text>
+              </g>
+            `;
+          }).join("");
 
-        const edgesSvg = arch.edges.map(([from, to, primary]) => {
-          const d = from === "custom" ? to : getEdgePath(map[from], map[to]);
-          return `<path d="${d}" fill="none" stroke="${primary ? "var(--accent)" : "var(--ink-3)"}" stroke-width="${primary ? 2.2 : 1.5}" ${primary ? 'class="flow-anim"' : 'stroke-dasharray="4 4"'} marker-end="url(#arrow-${primary ? "main" : "muted"})"/>`;
-        }).join("");
-
-        const nodesSvg = arch.nodes.map((n, idx) => {
-          const isSel = n.id === curNode.id;
-          const dimmed = trustOn && !n.trusted;
-          const stroke = trustOn && n.trusted ? "var(--danger)" : isSel ? "var(--ink)" : n.stroke;
-          return `
-            <g class="svg-node ${dimmed ? "dimmed" : ""} ${isSel ? "selected" : ""}" data-nidx="${idx}" tabindex="0" role="button" aria-label="${n.title}">
-              <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="11" fill="${n.fill}" stroke="${stroke}" stroke-width="${isSel ? 3 : 1.8}"/>
-              ${trustOn && n.trusted ? `<rect x="${n.x + n.w - 58}" y="${n.y - 9}" width="54" height="16" rx="8" fill="var(--danger)"/><text x="${n.x + n.w - 31}" y="${n.y + 2.5}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">TRUSTED</text>` : ""}
-              <text x="${n.x + n.w/2}" y="${n.y + n.h/2 - 4}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">${n.label}</text>
-              <text x="${n.x + n.w/2}" y="${n.y + n.h/2 + 13}" text-anchor="middle" font-size="10" fill="var(--ink-2)">${n.sub}</text>
-            </g>
+          svgEl.classList.toggle("paused", !animOn);
+          svgEl.innerHTML = `
+            <svg viewBox="${arch.viewBox}" width="100%" role="img" aria-label="Interactive architecture diagram for ${archKey}">
+              <defs>
+                <marker id="${markerPrefix}-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)"/>
+                </marker>
+                <marker id="${markerPrefix}-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--ink-3)"/>
+                </marker>
+              </defs>
+              ${edgesSvg}
+              ${nodesSvg}
+            </svg>
           `;
-        }).join("");
 
-        const box = document.getElementById("archSvgContainer");
-        box.classList.toggle("paused", !animOn);
-        box.innerHTML = `
-          <svg viewBox="${arch.viewBox}" width="100%" role="img" aria-label="Interactive architecture diagram for ${activeArch}">
-            <defs>
-              <marker id="arrow-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)"/>
-              </marker>
-              <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--ink-3)"/>
-              </marker>
-            </defs>
-            ${edgesSvg}
-            ${nodesSvg}
-          </svg>
-        `;
+          svgEl.querySelectorAll("[data-nidx]").forEach(el => {
+            const pick = () => { activeNodeIdx = Number(el.getAttribute("data-nidx")); draw(); };
+            el.addEventListener("click", pick);
+            el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+          });
 
-        box.querySelectorAll("[data-nidx]").forEach(el => {
-          const pick = () => { activeNodeIdx = Number(el.getAttribute("data-nidx")); renderArch(); };
-          el.addEventListener("click", pick);
-          el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+          inspectorEl.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <span class="pill ${curNode.trusted ? "dng" : ""}">${curNode.kind}</span>
+              <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink-3);">Node ${activeNodeIdx + 1} / ${arch.nodes.length}</span>
+            </div>
+            <h3 style="margin:6px 0 10px;font-size:18px;letter-spacing:-0.01em;">${curNode.title}</h3>
+            <p style="margin:0;color:var(--ink-2);font-size:14px;line-height:1.6;">${curNode.detail}</p>
+            <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--ink-3);">
+              Use <strong>← Prev / Next →</strong> or click any box in the diagram to trace the pipeline.
+            </div>
+          `;
+        }
+
+        rootEl.addEventListener("click", event => {
+          const btn = event.target.closest("[data-act]");
+          if (!btn || btn.tagName === "INPUT") return;
+          const act = btn.getAttribute("data-act");
+          if (act === "prev") {
+            activeNodeIdx = (activeNodeIdx - 1 + arch.nodes.length) % arch.nodes.length;
+            draw();
+          } else if (act === "next") {
+            activeNodeIdx = (activeNodeIdx + 1) % arch.nodes.length;
+            draw();
+          }
         });
-
-        document.getElementById("archInspector").innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-            <span class="pill ${curNode.trusted ? "dng" : ""}">${curNode.kind}</span>
-            <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink-3);">Node ${activeNodeIdx + 1} / ${arch.nodes.length}</span>
-          </div>
-          <h3 style="margin:6px 0 10px;font-size:18px;letter-spacing:-0.01em;">${curNode.title}</h3>
-          <p style="margin:0;color:var(--ink-2);font-size:14px;line-height:1.6;">${curNode.detail}</p>
-          <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--ink-3);">
-            Use <strong>← Prev / Next →</strong> or click any box in the diagram to trace the pipeline.
-          </div>
-        `;
+        rootEl.addEventListener("change", event => {
+          const act = event.target.getAttribute("data-act");
+          if (act === "anim" || act === "trust") draw();
+        });
+        draw();
       }
 
-      document.getElementById("archTabs").querySelectorAll("[data-arch]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          document.getElementById("archTabs").querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-          btn.classList.add("active");
-          activeArch = btn.getAttribute("data-arch");
-          activeNodeIdx = 0;
-          renderArch();
-        });
-      });
-      document.getElementById("stepPrev").addEventListener("click", () => {
-        const len = architectures[activeArch].nodes.length;
-        activeNodeIdx = (activeNodeIdx - 1 + len) % len;
-        renderArch();
-      });
-      document.getElementById("stepNext").addEventListener("click", () => {
-        const len = architectures[activeArch].nodes.length;
-        activeNodeIdx = (activeNodeIdx + 1) % len;
-        renderArch();
-      });
-      document.getElementById("animToggle").addEventListener("change", renderArch);
-      document.getElementById("trustOverlay").addEventListener("change", renderArch);
-      renderArch();
+      mountArch("pddArch", "pdd");
+      mountArch("rattleArch", "rattle");
+      mountArch("proofArch", "prooflab");
 
       /* ========== 4. RISK-TO-VERIFICATION RECOMMENDER ========== */
       const recIds = ["recDomain", "recLang", "recRisk", "recConc", "recAgent"];
