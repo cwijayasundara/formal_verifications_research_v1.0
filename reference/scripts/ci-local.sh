@@ -19,6 +19,8 @@ step bash reference/scripts/verify.sh
 step node --test reference/scripts/diff-checklist.test.mjs reference/scripts/check-receipt.test.mjs
 step node --test reference/scripts/trust-gate.test.mjs
 step node reference/scripts/trust-gate.mjs
+step node --test reference/scripts/tcb-audit.test.mjs
+step node reference/scripts/tcb-audit.mjs --check
 step node reference/scripts/check-receipt.mjs reference/PR_RECEIPT.md
 step bash reference/scripts/run-tlc.sh
 step python3 reference/scripts/mutate-spec.py --backend all

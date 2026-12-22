@@ -1,4 +1,4 @@
-//! Deterministic seeded fuzzer for the `// TRUSTED:` boundary parsers.
+//! Deterministic seeded fuzzer for the trusted-boundary parsers.
 //!
 //! Runs a mutation-style input generator and checks parser invariants. On a
 //! failure the input is shrunk and the seed/input are reported so the failure

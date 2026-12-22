@@ -1,0 +1,118 @@
+{
+  "schema": "prooflab.tcb-report.v1",
+  "definitions": {
+    "sourceLoc": "non-blank physical lines in scanned sources",
+    "trustedLoc": "non-blank lines from the TRUSTED annotation through the end of the annotated function"
+  },
+  "languages": {
+    "rust": {
+      "files": [
+        "src/auth.rs",
+        "src/bin/dst-replay.rs",
+        "src/bin/fuzz-boundary.rs",
+        "src/boundary.rs",
+        "src/dst.rs",
+        "src/fuzz.rs",
+        "src/lib.rs",
+        "src/pricing.rs",
+        "src/pricing_legacy.rs",
+        "src/rng.rs"
+      ],
+      "trustedItems": 2,
+      "trustedLoc": 29,
+      "sourceLoc": 708,
+      "trustedRatio": 0.04096
+    },
+    "python": {
+      "files": [
+        "python/prooflab/__init__.py",
+        "python/prooflab/auth.py",
+        "python/prooflab/boundary.py",
+        "python/prooflab/dst.py",
+        "python/prooflab/dst_replay.py",
+        "python/prooflab/fuzz.py",
+        "python/prooflab/fuzz_boundary.py",
+        "python/prooflab/pricing.py",
+        "python/prooflab/pricing_legacy.py",
+        "python/prooflab/rng.py"
+      ],
+      "trustedItems": 2,
+      "trustedLoc": 23,
+      "sourceLoc": 491,
+      "trustedRatio": 0.046843
+    },
+    "typescript": {
+      "files": [
+        "ts/src/auth.ts",
+        "ts/src/boundary.ts",
+        "ts/src/dst.ts",
+        "ts/src/dstReplay.ts",
+        "ts/src/fuzz.ts",
+        "ts/src/fuzzBoundary.ts",
+        "ts/src/pricing.ts",
+        "ts/src/pricingLegacy.ts",
+        "ts/src/rng.ts"
+      ],
+      "trustedItems": 2,
+      "trustedLoc": 29,
+      "sourceLoc": 616,
+      "trustedRatio": 0.047078
+    }
+  },
+  "totals": {
+    "trustedItems": 6,
+    "trustedLoc": 81,
+    "sourceLoc": 1815,
+    "trustedRatio": 0.044628
+  },
+  "items": [
+    {
+      "language": "rust",
+      "file": "src/boundary.rs",
+      "line": 15,
+      "justification": "persisted rule text is parsed outside the verified arithmetic core; malformed input must be rejected",
+      "test": "tests/trusted_boundary.rs::decode_rule_parses_valid_and_rejects_malformed",
+      "trustedLoc": 14
+    },
+    {
+      "language": "rust",
+      "file": "src/boundary.rs",
+      "line": 34,
+      "justification": "coupon percent arrives as untrusted text; the boundary trims, strips an optional percent sign, and rejects values above 100",
+      "test": "tests/trusted_boundary.rs::parse_coupon_percent_accepts_values_in_range",
+      "trustedLoc": 15
+    },
+    {
+      "language": "python",
+      "file": "python/prooflab/boundary.py",
+      "line": 33,
+      "justification": "persisted rule text is parsed outside the verified arithmetic core; malformed input must be rejected",
+      "test": "python/tests/test_boundary.py::test_decode_rule_parses_valid_and_rejects_malformed",
+      "trustedLoc": 11
+    },
+    {
+      "language": "python",
+      "file": "python/prooflab/boundary.py",
+      "line": 51,
+      "justification": "coupon percent arrives as untrusted text; the boundary trims, strips an optional percent sign, and rejects values above 100",
+      "test": "python/tests/test_boundary.py::test_parse_coupon_percent_accepts_values_in_range",
+      "trustedLoc": 12
+    },
+    {
+      "language": "typescript",
+      "file": "ts/src/boundary.ts",
+      "line": 24,
+      "justification": "persisted rule text is parsed outside the verified arithmetic core; malformed input must be rejected",
+      "test": "ts/test/boundary.test.ts::decode_rule_parses_valid_and_rejects_malformed",
+      "trustedLoc": 14
+    },
+    {
+      "language": "typescript",
+      "file": "ts/src/boundary.ts",
+      "line": 43,
+      "justification": "coupon percent arrives as untrusted text; the boundary trims, strips an optional percent sign, and rejects values above 100",
+      "test": "ts/test/boundary.test.ts::parse_coupon_percent_accepts_values_in_range",
+      "trustedLoc": 15
+    }
+  ]
+}
