@@ -119,6 +119,7 @@ export function shippingFee(total: bigint): bigint {
             ("//@ requires: x >=\n//@ ensures: result == x\nexport function f(x: bigint): bigint { return x; }\n", "malformed_contract"),
             ("//@ ensures: result == x\nexport function f(x: bigint): bigint { return x.y; }\n", "unsupported_expression"),
             ("//@ ensures: result == x\nexport function f(x: any): any { return x; }\n", "unsupported_type"),
+            ("//@ ensures: result == 9007199254740993n\nexport function f(): bigint { return 9007199254740993n; }\n", "unsupported_expression"),
         ]
         for src, code in cases:
             _, diagnostics = ts_parse_source(src)

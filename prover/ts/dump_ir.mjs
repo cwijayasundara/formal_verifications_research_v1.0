@@ -79,7 +79,11 @@ function convertExpr(node, sourceFile = sf, lineOverride = null) {
   if (ts.isNumericLiteral(node) || node.kind === ts.SyntaxKind.BigIntLiteral) {
     const raw = node.getText(sourceFile);
     if (/^[0-9]+n$/.test(raw)) {
-      return intE(Number.parseInt(raw.slice(0, -1), 10));
+      const big = BigInt(raw.slice(0, -1));
+      if (big > 9007199254740991n) {
+        failExpr("bigint literal exceeds the IR's safe integer encoding range");
+      }
+      return intE(Number(big));
     }
     failExpr("number literals are not supported; use bigint literals (e.g. 5000n)");
   }
