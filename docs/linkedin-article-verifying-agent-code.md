@@ -173,7 +173,23 @@ Rattle is a research preview. It is unmaintained, it has not been security audit
 2. **Make contracts the unit of review.** All three zlib implementations meet the same contracts, so they can be swapped without re-reviewing the code that calls them. If agents rewrite code constantly, stable contracts give people something stable to read.
 3. **Publish a threat model with every proof.** State what is proved, what is trusted, and which holes are known. I adapted this structure for my own prover, with attribution.
 
-## 8. An operating model for teams
+## 8. How this compares with PDD Kit
+
+PDD Kit, the GitHub Next and Microsoft Research prototype mentioned earlier, is the closest published relative of ProofLab. It also combines both kinds of evidence. In its published walkthrough, Verus proves the code meets its specification, and what it calls empirical verification covers what a proof cannot reach.
+
+**What ProofLab shares with it.** Decision cards came directly from PDD Kit. Three other practices in this paper closely follow its published workflow, and it deserves the credit:
+
+- **Two-sided specifications.** Its login example settles on "both ways": only the right password gets a token, and the right password always does.
+- **Pull requests as receipts.** Each requirement is marked as formally verified or empirically checked, and every trusted piece is listed with its test.
+- **Testing the specification.** PDD Kit plants one bug per contract clause in a copy of the code, and Verus must reject each one. ProofLab mostly works from the other side, changing the specification and confirming that verification fails.
+
+**Where PDD Kit goes further.** Its empirical layer is described as including checks that drive the running application: terminal automation, browser agents, and computer-use agents for anything a browser cannot drive. ProofLab has none of these. Its modules have no user interface, so my results say nothing about how well such checks find defects. If your product has a screen, add this kind of check. PDD Kit also has two reviewer agents challenge the formal specification before it comes back to the team, a step ProofLab did not run.
+
+**Where ProofLab adds something.** It checks a design with TLA+ and replays the model against the code. It also measures which layer catches which seeded defect. I did not find a comparable measurement on PDD Kit's project page.
+
+**Where I would be more cautious.** PDD Kit removes tests that only re-check what is already proved, and keeps those that guard the trusted boundary. That is reasonable while the proof runs in CI on every change, as PDD Kit intends. ProofLab pruned tests the same way, and one of the removed tests checks exactly the value that defect P1 breaks. With the proof left out of the run, nothing else in the suite caught it. My advice is to prune only when the proof is a required check, and to keep a few cheap boundary examples even then.
+
+## 9. An operating model for teams
 
 Verifying everything formally is neither affordable nor useful. What scales is matching the effort to the cost of being wrong.
 
@@ -204,7 +220,7 @@ That last rule changes the reviewer's job. Instead of reading thousands of gener
 5. Add a proof or a model where the remaining risk justifies it.
 6. Run new gates in observe-only mode until you trust their verdicts.
 
-## 9. Limitations
+## 10. Limitations
 
 - ProofLab is a demonstration, not a production service. Its defects are synthetic, and I chose them.
 - The TLA+ model is small and bounded, and replay covers paths of up to four steps.
@@ -212,7 +228,7 @@ That last rule changes the reviewer's job. Instead of reading thousands of gener
 - The mutation tool for Rust code generated nothing for the Verus-annotated pricing file, so that module's mutation coverage comes only from the specification mutations and seeded defects.
 - I have not built or run Rattle. Everything here about it comes from its own documentation at the released commit.
 
-## 10. Conclusion
+## 11. Conclusion
 
 As agents write more of our software, reading every line stops being a realistic form of assurance. Evidence has to take its place, and evidence is only as good as our understanding of what it covers.
 
