@@ -1,0 +1,43 @@
+{
+  "thresholds": {
+    "max-file-lines": 200,
+    "max-function-lines": 120,
+    "max-args": 6,
+    "max-cyclomatic": 35
+  },
+  "guidance": {
+    "max-file-lines": "Split this file by responsibility. If you believe the limit is wrong, propose a threshold change with a rationale instead of silently suppressing.",
+    "max-function-lines": "Extract a focused helper; keep the function about one job. If a refactor is genuinely wrong here, add '# sensor-suppress: max-function-lines -- <reason>' so the exception is reviewable.",
+    "max-args": "Group related parameters into an object or reduce the surface. If you keep the signature, add '# sensor-suppress: max-args -- <reason>' and state why.",
+    "max-cyclomatic": "Simplify branching or extract helpers; threshold increases are the exception, not the default. If you suppress, include '# sensor-suppress: max-cyclomatic -- <reason>'.",
+    "suppress-reason": "A sensor suppression must document why: use '# sensor-suppress: <rule> -- <reason>'. Unexplained suppressions are findings.",
+    "dependency-rules": "Follow the layered module structure: core (rng, pricing, auth, boundary) must not import simulation (dst, fuzz) or CLI (dst_replay, fuzz_boundary) modules."
+  },
+  "dependency_rules": [
+    {
+      "name": "core-no-simulation",
+      "from": [
+        "auth.py",
+        "boundary.py",
+        "pricing.py",
+        "pricing_legacy.py",
+        "rng.py"
+      ],
+      "forbid": [
+        "prooflab.dst",
+        "prooflab.fuzz",
+        "prooflab.dst_replay",
+        "prooflab.fuzz_boundary"
+      ],
+      "guidance": "Core modules must not import simulation/orchestration layers. [Layers: core (rng, pricing, auth, boundary) <- simulation (dst, fuzz) <- CLIs (dst_replay, fuzz_boundary)]"
+    }
+  ],
+  "coverage_gap": {
+    "min_statement_coverage": 0.8,
+    "min_survivors": 1
+  },
+  "mutation_files": [
+    "src/pricing.rs",
+    "src/auth.rs"
+  ]
+}
