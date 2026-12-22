@@ -4,12 +4,12 @@
 
 ![Cover](figures/linkedin/cover.png)
 
-Coding agents have made code cheap. They have not made it trustworthy. This paper looks at how to close that gap by combining empirical verification (running the code) with formal verification (proving properties of it). It draws on a reference harness I built and measured, ProofLab, and on a close reading of Rattle, the verified systems language Anthropic released as a research preview on 17 December 2026.
+Coding agents have made code cheap. They have not made it trustworthy. This paper looks at how to close that gap by combining empirical verification (running the code) with formal verification (proving properties of it). It draws on ProofLab, a reference harness built with an AI coding agent under my direction and measured for this paper, and on a close reading of Rattle, the verified systems language Anthropic released as a research preview on 17 December 2026.
 
 ## Summary
 
 - **Tests and proofs answer different questions.** A test says the code worked on the inputs you tried. A proof says it meets its specification on every input the specification allows. Neither tells you the specification is right.
-- **In my benchmark, layering helped.** Of 12 seeded defects, the ordinary tests caught 8. The formal layer (proofs for pricing, tests replayed from a checked model for auth) also caught 8. Together they caught all 12.
+- **In my benchmark, layering helped.** Of 12 seeded defects, a fixed suite of property, differential, auth and boundary tests caught 8. The formal layer (proofs for pricing, tests replayed from a checked model for auth) also caught 8. Together they caught all 12.
 - **The reason matters more than the score.** When I went back over the four defects my empirical suite missed, three could have been caught by a short example test. Only one was a case few people would think to try. In this benchmark, the formal layer mostly exposed weak tests rather than going beyond strong ones.
 - **Rattle shows how far proof can reach.** Its theorems extend from contracts down to the bytes of an x86 executable. It also publishes a frank list of what it still trusts, and that list is the part most teams can use today.
 - **My recommendation:** run empirical checks everywhere, use proofs where a mistake is expensive, write down everything you trust without proof, and keep people in charge of intent.
@@ -29,7 +29,7 @@ So the useful question about any green check is: *what exactly did this establis
 Between what a person wants and what a processor does, there are several translations. Each one can go wrong, and each kind of check covers only some of them.
 
 ![Figure 1](figures/linkedin/f1.png)
-*Figure 1. The chain from intent to hardware. A proof about source code says nothing about the links on either side of it.*
+*Figure 1. The chain from intent to hardware. A proof about source code says nothing about the links on either side of it. In these figures, solid green means proved or completely checked, dotted blue means tested, and striped orange means trusted.*
 
 Three consequences follow:
 
@@ -39,7 +39,7 @@ Three consequences follow:
 
 ## 3. Sampling versus proving
 
-Take a simple rule: shipping is free when the discounted total is $50.00 or more. An agent writes "greater than" where it should have written "greater than or equal to." The code is now wrong for exactly one value.
+Take a simple rule: shipping is free when the discounted total is $50.00 or more. An agent writes "greater than" where it should have written "greater than or equal to." The code is now wrong for exactly one value. (PDD Kit's README uses a very similar example.)
 
 ![Figure 2](figures/linkedin/f2.png)
 *Figure 2. Random tests almost never land on the one wrong value. A proof has to account for all of them. (Illustrative.)*
@@ -55,7 +55,7 @@ Their limit is scope. They cover what you specified, under the assumptions you m
 
 ## 4. ProofLab: a small harness that uses both
 
-I wanted evidence rather than opinion, so I built a reference implementation. ProofLab has two deliberately different modules. **Pricing** is pure arithmetic: a coupon, a shipping fee and an order total. **Auth** is a state machine: a token is issued, activated, refreshed, and eventually revoked or expired.
+I wanted evidence rather than opinion, so I directed an AI coding agent to build a reference implementation. ProofLab has two deliberately different modules. **Pricing** is pure arithmetic: a coupon, a shipping fee and an order total. **Auth** is a state machine: a token is issued, activated, refreshed, and eventually revoked or expired.
 
 ![Figure 3](figures/linkedin/f3.png)
 *Figure 3. ProofLab's architecture. Each module gets the kind of formal method that suits it, on top of a shared empirical layer.*
@@ -87,7 +87,7 @@ The coupon function accepts subtotals up to $1 billion and any whole percentage 
 
 ### Auth: a model, and a way to tie it to the code
 
-For auth I wrote a TLA+ model and had the TLC model checker explore it completely: 49 distinct states, with no violation of rules such as "once revoked or expired, a token never becomes live again" and "a token's role never changes."
+For auth, ProofLab has a TLA+ model that the TLC model checker explores completely: 49 distinct states, with no violation of rules such as "once revoked or expired, a token never becomes live again." The model also records a role that no action ever changes. That rule is trivially true in the model, but it gives the next step something to compare the code against.
 
 That result is about the model. To connect it to the Rust code, a script extracts every path of up to four steps from the model's state graph and replays each one against the real implementation, comparing state, expiry and role after every step. That gives 95 traces and 332 steps, with no divergence.
 
@@ -98,11 +98,11 @@ That result is about the model. To connect it to the Rust code, a script extract
 
 A verifier that never fails is not evidence. So ProofLab also attacks its own specifications. It makes nine deliberate changes to the contracts and the model, such as flipping a comparison or letting a revoked token be refreshed, and confirms that verification fails each time. All nine were rejected.
 
-A separate gate fails the build if anyone adds a proof shortcut such as "assume," changes verified source without re-verifying it, or adds a trusted function without a written reason and a test.
+A separate gate fails the build in three cases: a listed proof shortcut such as "assume" appears, the verified file no longer matches its recorded hash, or a function marked as trusted lacks a written reason and a named test. It is a text check, so it cannot catch a shortcut that is not on its list or a trusted function that nobody marked.
 
 ## 5. What the benchmark showed
 
-I seeded 12 single-edit defects, six per module. Each one was run against the empirical suite (the property, differential, auth and trusted-boundary tests) and against its module's formal check: Verus proofs for pricing, trace replay for auth. Trace replay is itself a test, but one generated from the checked model.
+The benchmark has 12 seeded single-edit defects, six per module. Each one was run against the empirical suite (the property, differential, auth and trusted-boundary tests) and against its module's formal check: Verus proofs for pricing, trace replay for auth. Trace replay is itself a test, but one generated from the checked model.
 
 ![Figure 6](figures/linkedin/f6.png)
 *Figure 6. Which layer caught which defect. Each layer caught eight, but not the same eight.*
@@ -111,10 +111,10 @@ The headline is 8 of 12 with tests alone and 12 of 12 with both. It would be eas
 
 **Why did the empirical suite miss four?**
 
-- **P1, exclusive cutoff.** Random sampling did not hit $50.00. My differential test did include $50.00, but the "legacy" version it compares against calls the same shipping function, so both sides were wrong together. An earlier example test checked exactly this value. I had removed it because the proof made it redundant, and the benchmark's empirical suite never included that test file.
+- **P1, exclusive cutoff.** Random sampling did not hit $50.00. My differential test did include $50.00, but the "legacy" version it compares against calls the same shipping function, so both sides were wrong together. An earlier example test checked exactly this value. It had been removed because the proof made it redundant, and the benchmark's empirical suite never included that test file.
 - **A1, revoking an unactivated token is refused.** No test in the suite tried it.
 - **A6, refresh silently grants admin.** A test did check that the role survives a refresh, but it used an admin token, so becoming admin changed nothing.
-- **P4, the discount is skipped at one value near the maximum.** One subtotal in a hundred billion is wrong. This is the case where proof earns its keep.
+- **P4, the discount is skipped at one value near the maximum.** One subtotal in a hundred billion is wrong, for any coupon above 0%. A test at that exact value would catch it, but few people would think to write one. This is the case where proof earns its keep.
 
 The first three are weak-test gaps that a short example test would close; only P4 is the case where proof earns its keep.
 
@@ -131,14 +131,14 @@ I take three lessons from this:
 2. **Be careful about deleting tests a proof makes redundant.** The proof covers the current code, but the test still guards the day the proof is not run.
 3. **A model is a good source of tests.** It listed "revoke an issued token" as a legal move, and replaying it showed that no test covered that move.
 
-This is a small, synthetic benchmark that I designed myself. It shows how the layers complement each other. It does not predict detection rates on your codebase.
+This is a small, synthetic benchmark designed for this project. It shows how the layers complement each other. It does not predict detection rates on your codebase.
 
 ## 6. Extending beyond Rust
 
 Most agent-written code is not Rust, so I explored how far the same ideas travel.
 
-- **A small contract prover for Python and TypeScript.** It translates a restricted, pure subset of both languages into one shared representation and asks Z3 to check the contracts. It proves all three pricing functions in each language. Given the exclusive-cutoff bug, it answers with the exact failing input: total = 5000. It supports only integers and booleans, with no loops, strings or collections, and it rejects anything else instead of guessing.
-- **Deterministic simulation.** The auth service runs under a seeded scheduler that injects failed writes and crashes. The same seed gives identical results in Rust, Python and TypeScript, so any failure can be replayed exactly. Across 200 seeds and 705 injected write failures, no invariant broke.
+- **A small contract prover for Python and TypeScript.** It checks contracts on simple, pure functions in both languages. Its design borrows from Rattle, so section 8 covers it after Rattle is introduced.
+- **Deterministic simulation.** A seeded loop drives the auth state machine through random operations, failed writes and reloads. The same seed gives identical results in Rust, Python and TypeScript, so any failure can be replayed exactly. Across 200 seeds, 705 failed writes and 2,510 reloads, no checked invariant broke. That result has a gap: the harness does not check durability. If the write that records a revocation fails, a reload can bring the token back, and the harness does not count that as a violation.
 - **Maintainability sensors.** Following Birgitta Böckeler's work at Thoughtworks, simple checks on complexity and module boundaries return instructions an agent can act on, not just an error.
 
 ## 7. Rattle: how far can proof go?
@@ -148,11 +148,11 @@ ProofLab's proofs stop at source code. They trust the Rust compiler to translate
 Rattle is a Rust-like language in which functions carry contracts written in AnTT, a new proof assistant. Its compiler lowers source code to an intermediate form called MIR. Contracts are proved about the MIR, and a verified backend carries those guarantees down to an x86-64 Linux executable.
 
 ![Figure 7](figures/linkedin/f7.png)
-*Figure 7. Rattle's chain of assurance. The middle is proved. Both ends are trusted or tested, and the project says so.*
+*Figure 7. ProofLab proves contracts at the source and trusts everything below. Rattle proves the middle and trusts its two ends, although it also tests its machine models.*
 
 The demonstrations are striking:
 
-- **A verified zlib.** Three implementations meet one specification, a reference decoder of about 500 lines. It decompresses whole files about 1.5 times as fast as libdeflate, the fastest unverified library in the project's preliminary benchmark. Even its hand-written AVX-512 assembly is proved.
+- **A verified zlib.** Three implementations meet one specification, a reference decoder of about 500 lines. The two faster ones decompress whole files about 1.5 times as fast as libdeflate, the fastest unverified library in the project's preliminary benchmark, once the process is warm. The third is slower than libdeflate. Even the hand-written AVX-512 assembly in one of the faster two is proved.
 - **A verified ray tracer,** with proofs that connect the physics of light to floating-point, multi-threaded code.
 - **An executable model of x86** complete enough to boot Linux to a shell.
 - **Nearly all of Lean's Mathlib,** more than 230,000 theorems, translated and checked in AnTT. Nothing proves that the translated statements mean the same as Lean's.
@@ -169,32 +169,84 @@ Rattle is a research preview. It is unmaintained, it has not been security audit
 
 ### Three ideas worth borrowing now
 
-1. **Verify the check, not the search.** In Rattle's compressor, the planner that looks for good matches has no correctness contract at all. A later step confirms each match before emitting it. A bad plan can make the output larger, but never wrong. The same pattern suits agents: let them be creative, and put the guarantee on a small checker.
+1. **Verify the check, not the search.** In Rattle's compressor, the planner that looks for good matches promises nothing about its result. A later step confirms each match before emitting it. A bad plan can make the output larger, but never wrong. The same pattern suits agents: let them be creative, and put the guarantee on a small checker.
 2. **Make contracts the unit of review.** All three zlib implementations meet the same contracts, so they can be swapped without re-reviewing the code that calls them. If agents rewrite code constantly, stable contracts give people something stable to read.
-3. **Publish a threat model with every proof.** State what is proved, what is trusted, and which holes are known. I adapted this structure for my own prover, with attribution.
+3. **Publish a threat model with every proof.** State what is proved, what is trusted, and which holes are known. I adapted much of this structure for my own prover, described next.
 
-## 8. How this compares with PDD Kit
+## 8. Bringing Rattle's ideas to Python and TypeScript
 
-PDD Kit, the GitHub Next and Microsoft Research prototype mentioned earlier, is the closest published relative of ProofLab. It also combines both kinds of evidence. In its published walkthrough, Verus proves the code meets its specification, and what it calls empirical verification covers what a proof cannot reach.
+Rattle verifies its own language, not Python or TypeScript, where much agent-written code lives. So this project includes a small prover for those two languages that borrows from the design of Rattle and AnTT.
+
+To be clear about the relationship: **the prover does not run AnTT, and it contains no Rattle or AnTT code.** AnTT builds proof terms and rechecks them with a small kernel. My prover asks the Z3 solver and trusts its answer. What carries over is the way of working, not the strength of the guarantee.
+
+### How it works
+
+A developer or an agent writes the contract next to the code. In Python it is a pair of decorators that check nothing at runtime. In TypeScript it is a pair of comments:
+
+```
+# Python
+@requires("total >= 0")
+@ensures("result == (0 if total >= 5000 else 500)")
+def shipping_fee(total: int) -> int:
+    return 0 if total >= 5000 else 500
+
+// TypeScript
+//@ requires: total >= 0n
+//@ ensures: result == (total >= 5000n ? 0n : 500n)
+export function shippingFee(total: bigint): bigint {
+  return total >= 5000n ? 0n : 500n;
+}
+```
+
+Each language has its own front end, and both produce the same intermediate form. For the pricing examples, a test confirms that the Python and TypeScript versions become identical once function names are matched. From there, one encoder turns each function into a question for Z3: is there any permitted input that breaks the contract?
+
+![Figure 8](figures/linkedin/f8.png)
+*Figure 8. One prover for two languages. The ideas come from Rattle and AnTT, but the proof comes from Z3.*
+
+### What it borrows
+
+- **Contracts hide the body.** When one function calls another, the proof uses only the called function's contract, unless the user asks to unfold its body. AnTT also keeps definitions closed by default.
+- **Results are cached per function.** Editing a function's body does not force its callers to be re-proved, unless they unfolded it. Changing its contract does.
+- **There is no hidden proof state.** The same input gives the same report, apart from a field that says whether the cache was used, in a format an agent can read and act on.
+- **The trusted parts are written down.** The threat model follows the structure of Rattle's: what a proved result guarantees, what is trusted, and what is not claimed.
+
+### What it finds
+
+All three pricing functions are proved in both languages. Three seeded bugs are caught in both, each with a failing input. The exclusive cutoff fails at total = 5000. Rounding up instead of down fails at subtotal = 2 with a 23% coupon. An agent can turn an input like that straight into a regression test. One caveat: the TypeScript coupon and order-total examples use floorDiv, a function built into the prover, so they need a small helper before they run as real TypeScript.
+
+Two more checks came out of preparing this paper. Probing the prover showed that a misspelled TypeScript contract comment was silently ignored, and that a function could break the precondition of another function it called without any warning. Both could produce a green result that meant less than it seemed to. Both are now reported as failures, with tests to keep them that way. **A prover is software too, and it needs the same skepticism as the code it checks.**
+
+### Where it stops
+
+- **It covers a small subset:** integers, booleans and pure functions within one file. Loops, recursion, strings, collections, classes and imports (other than the contract decorators) are rejected with an error code, never reported as proved. In TypeScript it accepts "bigint" but not the ordinary "number" type.
+- **It trusts more than Rattle does.** Like Rattle, it trusts its front ends and its cache. Both also trust how a contract is read. The difference is the proof itself: in Rattle, AnTT rechecks generated proofs, while here nothing rechecks the solver's question or its answer. Nothing is proved about the Python or JavaScript runtime.
+- **A proof of a caller assumes the called function's contract.** It only counts if that function is proved too. In the same way, a precondition that no input can satisfy makes any promise provable.
+- **A failing input can be a false alarm.** If a called function's contract is too weak, a correct caller can be reported as failing. The fix is a stronger contract or an explicit unfold.
+
+I would use it today for small decision functions such as prices, limits, eligibility and permission rules, moved out of the surrounding code and proved on their own. Everything around them still needs tests.
+
+## 9. How this compares with PDD Kit
+
+PDD Kit, the GitHub Next and Microsoft Research prototype mentioned earlier, is the closest published relative of ProofLab. It also combines both kinds of evidence. In its published walkthrough, Verus proves the code meets its specification, and what it calls empirical verification covers what a proof cannot reach. An open-source release followed in December 2026.
 
 **What ProofLab shares with it.** Decision cards came directly from PDD Kit. Three other practices in this paper closely follow its published workflow, and it deserves the credit:
 
 - **Two-sided specifications.** Its login example settles on "both ways": only the right password gets a token, and the right password always does.
-- **Pull requests as receipts.** Each requirement is marked as formally verified or empirically checked, and every trusted piece is listed with its test.
+- **Pull requests as receipts.** Each requirement is marked as formally verified or empirically checked, and every trusted piece is listed with its test. The four receipt labels in section 10 match the ones in PDD Kit's report.
 - **Testing the specification.** PDD Kit plants one bug per contract clause in a copy of the code, and Verus must reject each one. ProofLab mostly works from the other side, changing the specification and confirming that verification fails.
 
-**Where PDD Kit goes further.** Its empirical layer is described as including checks that drive the running application: terminal automation, browser agents, and computer-use agents for anything a browser cannot drive. ProofLab has none of these. Its modules have no user interface, so my results say nothing about how well such checks find defects. If your product has a screen, add this kind of check. PDD Kit also has two reviewer agents challenge the formal specification before it comes back to the team, a step ProofLab did not run.
+**Where PDD Kit goes further.** Its open-source release supports more languages, including TypeScript, Go, C and C#, through other proof tools. I have not compared my prover with its TypeScript support. Its empirical layer is described as including checks that drive the running application: terminal automation, browser agents, and computer-use agents for anything a browser cannot drive. ProofLab has none of these. Its modules have no user interface, so my results say nothing about how well such checks find defects. If your product has a screen, add this kind of check. PDD Kit also has two reviewer agents challenge the formal specification before it comes back to the team, a step ProofLab did not run.
 
-**Where ProofLab adds something.** It checks a design with TLA+ and replays the model against the code. It also measures which layer catches which seeded defect. I did not find a comparable measurement on PDD Kit's project page.
+**Where ProofLab adds something.** It measures which layer catches which seeded defect, and I did not find a comparable measurement on PDD Kit's project page. Both projects can check a TLA+ model and compare it with the code, but in opposite directions. PDD Kit records traces from the real code and replays them into the model. ProofLab takes paths from the model and replays them against the code.
 
 **Where I would be more cautious.** PDD Kit removes tests that only re-check what is already proved, and keeps those that guard the trusted boundary. That is reasonable while the proof runs in CI on every change, as PDD Kit intends. ProofLab pruned tests the same way, and one of the removed tests checks exactly the value that defect P1 breaks. With the proof left out of the run, nothing else in the suite caught it. My advice is to prune only when the proof is a required check, and to keep a few cheap boundary examples even then.
 
-## 9. An operating model for teams
+## 10. An operating model for teams
 
 Verifying everything formally is neither affordable nor useful. What scales is matching the effort to the cost of being wrong.
 
-![Figure 8](figures/linkedin/f8.png)
-*Figure 8. An operating model: people set intent, checks run cheapest first, and proof effort rises with risk.*
+![Figure 9](figures/linkedin/f9.png)
+*Figure 9. An operating model: people set intent, each tier keeps the checks below it, and proof effort rises with risk.*
 
 **Tier 1, most code.** Types, linting, end-to-end tests and property-based tests, plus maintainability sensors.
 
@@ -202,9 +254,9 @@ Verifying everything formally is neither affordable nor useful. What scales is m
 
 **Tier 3, critical state: ledgers, consensus, authentication protocols.** Add a model of the design, replay or conformance testing against the code, fault-injecting simulation, and a written threat model.
 
-Four rules hold at every tier:
+Four rules hold at every tier. The first and third, and the advice below on observe-only gates, are also practices the Claude Code team describes.
 
-- **Authors do not grade themselves.** Review rules and gates live on the base branch, where the change under review cannot edit them.
+- **Authors do not grade themselves.** Review rules and gates live on the base branch, where the change under review cannot edit them. ProofLab's demo CI does not enforce this yet, because its gate scripts run from the pull request's own copy.
 - **Specifications are two-sided.** State what must happen as well as what must not.
 - **Retries are bounded.** After a few failed attempts, an agent stops and asks a person, rather than weakening the check.
 - **Every change carries a receipt.** Each requirement is marked Proven, Tested, Trusted or Not applicable.
@@ -220,15 +272,17 @@ That last rule changes the reviewer's job. Instead of reading thousands of gener
 5. Add a proof or a model where the remaining risk justifies it.
 6. Run new gates in observe-only mode until you trust their verdicts.
 
-## 10. Limitations
+## 11. Limitations
 
-- ProofLab is a demonstration, not a production service. Its defects are synthetic, and I chose them.
+- ProofLab is a demonstration, not a production service. Its defects are synthetic and were chosen for this demonstration.
 - The TLA+ model is small and bounded, and replay covers paths of up to four steps.
-- Text parsing and the clock are trusted and tested, not proved. So are Verus, Z3 and the Rust compiler.
+- Text parsing is trusted and tested, not proved. The clock value, Verus, Z3 and the Rust compiler are trusted, and ProofLab has no tests of its own for them.
+- The simulation does not check that a revocation survives a failed write, as section 6 explains.
 - The mutation tool for Rust code generated nothing for the Verus-annotated pricing file, so that module's mutation coverage comes only from the specification mutations and seeded defects.
+- The Python and TypeScript prover is a prototype for a small, pure subset of each language. It trusts Z3, its own front ends, its encoder and its cache.
 - I have not built or run Rattle. Everything here about it comes from its own documentation at the released commit.
 
-## 11. Conclusion
+## 12. Conclusion
 
 As agents write more of our software, reading every line stops being a realistic form of assurance. Evidence has to take its place, and evidence is only as good as our understanding of what it covers.
 
@@ -243,10 +297,11 @@ When you next see a green check, ask what it proved. If nobody can say, that is 
 - ProofLab code, proofs and recorded results: https://github.com/cwijayasundara/formal_verifications_research_v1.0
 - Anthropic, Rattle, including its threat model and the zlib, ray tracer and x86 model documentation: https://github.com/anthropics/rattle
 - Anthropic, How the Claude Code team thinks about verification: https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/
-- Anthropic, Our PRs doubled every 45 days: https://claude.dev/blog/our-prs-doubled-every-45-days/
+- Anthropic, Our PRs doubled every 45 days. Here's how code review kept up: https://claude.dev/blog/our-prs-doubled-every-45-days/
 - GitHub Next and Microsoft Research, PDD Kit: https://githubnext.com/projects/pdd-kit/
+- PDD Kit open-source release: https://github.com/githubnext/pdd-kit
 - Birgitta Böckeler, Maintainability sensors for coding agents: https://martinfowler.com/articles/sensors-for-coding-agents.html
 - Verus: https://github.com/verus-lang/verus
 - TLA+: https://github.com/tlaplus/tlaplus
 
-*Disclosure: ProofLab was implemented with an AI coding agent (pi, running a DeepSeek model) under my direction. This paper was drafted with Claude and fact-checked by a separate Claude model against the sources above. Rattle and Claude are both made by Anthropic. The figures are original.*
+*Disclosure: ProofLab was implemented with an AI coding agent (pi, running a DeepSeek model) under my direction. Claude wrote the two prover fixes described in section 8. This paper and its figures were drafted with Claude, then fact-checked by a separate Claude model against the code and the sources above. Rattle and Claude are both made by Anthropic.*

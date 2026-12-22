@@ -1,0 +1,165 @@
+<!doctype html><meta charset=utf8><title>LinkedIn figures (source)</title>
+<!-- Texture shows the kind of evidence: dots = tested, solid = proved, stripes = trusted. -->
+<style>
+:root{--ink:#0f1b2d;--mut:#51607a;--line:#d5dbe5;--soft:#f3f5f9;--e:#2563eb;--f:#0a8f72;--t:#d9691e;--r:#cf2e3c;
+--dots:radial-gradient(circle,var(--e) 3.4px,transparent 3.9px) 0 0/15px 15px;
+--hatch:repeating-linear-gradient(135deg,var(--t) 0 3.5px,transparent 3.5px 11px)}
+*{box-sizing:border-box;margin:0}body{font-family:"Avenir Next","Helvetica Neue",Arial,sans-serif;color:var(--ink);background:#fff}
+section{width:1200px;height:800px;padding:46px 52px;background:#fff;position:relative;overflow:hidden}
+h2{font-size:42px;font-weight:700;letter-spacing:-.8px;line-height:1.1}.sub{font-size:23px;color:var(--mut);margin-top:8px;font-weight:500}
+.key{position:absolute;left:52px;bottom:32px;display:flex;gap:34px;font-size:20px;font-weight:500;color:var(--mut)}.key i{display:inline-block;width:44px;height:20px;border-radius:4px;vertical-align:-4px;margin-right:11px}
+.dot{background:var(--dots),#eaf1ff;border:2px solid var(--e)}.sol{background:var(--f);border:2px solid var(--f)}.hat{background:var(--hatch),#fff4ec;border:2px solid var(--t)}.hum{background:#fff;border:3px solid var(--ink)}
+.a{position:absolute}b{font-weight:700}.m{color:var(--mut)}.mono{font-family:Menlo,monospace}
+.tx{font-size:21px;line-height:1.32}.big{font-size:25px;font-weight:700;line-height:1.2}
+svg{position:absolute;left:0;top:0;overflow:visible}svg text{font-family:"Avenir Next","Helvetica Neue",Arial;fill:var(--ink)}
+.halo text{paint-order:stroke;stroke:#fff;stroke-width:9px;stroke-linejoin:round}
+#cover{width:1920px;height:1080px;background:var(--ink);color:#fff;padding:0}
+#cover .p{position:absolute;bottom:0;width:640px;height:560px}
+#cover h1{position:absolute;left:92px;top:84px;font-size:104px;line-height:1.02;letter-spacing:-3px;font-weight:700}
+#cover .s{position:absolute;left:96px;top:326px;font-size:37px;color:#b9c6dc;font-weight:500}
+#cover .w{position:absolute;left:48px;bottom:52px;background:var(--ink);padding:18px 28px 20px;border-radius:10px;font-size:46px;font-weight:700;line-height:1.1}
+#cover .w small{display:block;font-size:28px;font-weight:500;color:#c6d1e4;margin-top:7px}
+</style>
+<svg width=0 height=0 style="position:absolute"><defs>
+<pattern id=pd width=15 height=15 patternUnits=userSpaceOnUse><rect width=15 height=15 fill=#eaf1ff /><circle cx=7.5 cy=7.5 r=3.4 fill=#2563eb /></pattern>
+<pattern id=ph width=11 height=11 patternUnits=userSpaceOnUse patternTransform=rotate(45)><rect width=11 height=11 fill=#fff4ec /><rect width=3.6 height=11 fill=#d9691e /></pattern>
+<marker id=mk viewBox="0 0 10 10" refX=8 refY=5 markerWidth=3.8 markerHeight=3.8 orient=auto-start-reverse><path d="M0 0L10 5L0 10z" fill=#0f1b2d /></marker>
+<marker id=mr viewBox="0 0 10 10" refX=8 refY=5 markerWidth=3.8 markerHeight=3.8 orient=auto><path d="M0 0L10 5L0 10z" fill=#cf2e3c /></marker></defs></svg>
+
+<section id=cover>
+<h1>What tests catch, what proofs<br>catch, and what neither can</h1><div class=s>Verifying coding-agent output at scale with empirical and formal techniques</div>
+<svg width=1920 height=1080 id=cv></svg>
+<div class=w style="left:48px">Tests<small>sample the inputs</small></div><div class=w style="left:688px">Proofs<small>cover every permitted input</small></div><div class=w style="left:1328px">Trust<small>is what remains</small></div>
+</section>
+
+<section id=f1><h2>A bridge from intent to hardware</h2><div class=sub>Every span needs its own check. No single check carries you across.</div><svg width=1200 height=800 id=s1></svg><div id=h1></div>
+<div class=key><span><i class=hum></i>Decided by people</span><span><i class=sol></i>Proved or checked completely</span><span><i class=dot></i>Tested</span><span><i class=hat></i>Trusted</span></div></section>
+
+<section id=f2><h2>One wrong value in a large space</h2><div class=sub>The rule says free shipping from $50.00. The code says above $50.00. Each square is one order total.</div><svg width=1200 height=800 id=s2></svg></section>
+
+<section id=f3><h2>ProofLab in cross-section</h2><div class=sub>Two formal methods stand on one empirical base. The evidence comes out as a receipt.</div>
+<div class="a hum" style="left:52px;top:154px;width:750px;height:92px;border-radius:12px;padding:15px 24px"><div class=big>Intent</div><div class=tx>$50.00 cutoff is inclusive. Round down. Revoked is final.</div></div>
+<div class="a sol" style="left:52px;top:264px;width:366px;height:200px;border-radius:12px;color:#fff;padding:20px 24px"><div class=big>Pricing</div><div class=tx style="margin-top:6px">3 functions proved with Verus for all valid inputs, plus 7 concrete cases proved from the contracts</div></div>
+<div class="a sol" style="left:436px;top:264px;width:366px;height:104px;border-radius:12px 12px 0 0;color:#fff;padding:14px 24px"><div class=big>Auth</div><div class=tx>Model checked: all 49 states</div></div><div class="a dot" style="left:436px;top:368px;width:366px;height:96px;border-radius:0 0 12px 12px"></div><div class=a style="left:452px;top:380px;width:334px;height:72px;background:#fff;border-radius:7px;padding:8px 12px"><div class=tx>95 paths from the model,<br>replayed on the Rust code</div></div>
+<div class="a dot" style="left:52px;top:482px;width:750px;height:122px;border-radius:12px"></div><div class=a style="left:72px;top:500px;width:710px;height:86px;background:#fff;border-radius:7px;padding:11px 18px"><div class=big>Empirical base</div><div class=tx>Property, differential and state tests, fuzzing, simulation</div></div>
+<div class="a hat" style="left:52px;top:622px;width:750px;height:98px;border-radius:12px"></div><div class=a style="left:72px;top:636px;width:710px;height:70px;background:#fff;border-radius:7px;padding:7px 18px"><div class=tx><b>Trusted ground</b><br>Two text parsers (tested), the clock, and the tools themselves</div></div>
+<svg width=1200 height=800><path d="M812 437H872" stroke=#0f1b2d stroke-width=4 marker-end=url(#mk) /></svg>
+<div class=a style="left:888px;top:154px;width:260px;height:566px;background:var(--soft);clip-path:polygon(0 0,100% 0,100% 97.5%,95% 100%,90% 97.5%,85% 100%,80% 97.5%,75% 100%,70% 97.5%,65% 100%,60% 97.5%,55% 100%,50% 97.5%,45% 100%,40% 97.5%,35% 100%,30% 97.5%,25% 100%,20% 97.5%,15% 100%,10% 97.5%,5% 100%,0 97.5%);padding:26px 24px"><div class=big>Receipt</div><div class="tx m" style="margin-top:4px">One line for each requirement</div>
+<div style="border-top:2px dashed #9fabc0;margin:20px 0"></div>
+<div class=big style="font-size:23px;line-height:2.45"><i class="sol rc"></i>Proven<br><i class="dot rc"></i>Tested<br><i class="hat rc"></i>Trusted<br><i class=rc style="border:2px solid #9fabc0"></i>Not applicable</div>
+<div style="border-top:2px dashed #9fabc0;margin:20px 0"></div><div class=tx>The gate fails the build on listed proof shortcuts</div></div><style>.rc{display:inline-block;width:30px;height:24px;border-radius:4px;margin-right:12px;vertical-align:-4px}</style></section>
+
+<section id=f4><h2>The solver hunts for a gap</h2><div class=sub>Draw the contract and the code as one picture. A proof means they never come apart.</div><svg width=1200 height=800 id=s4></svg>
+<div class=a style="left:740px;top:166px;width:408px"><div class=big>The question</div><div style="font-size:27px;line-height:1.35;margin-top:8px;font-weight:500">Is there any valid total where the code breaks the contract?</div><div class="mono" style="font-size:20px;line-height:1.55;background:var(--soft);border-radius:8px;padding:16px 18px;margin-top:22px">if total &gt; 5000<br>&nbsp;&nbsp;{ 0 } else { 500 }</div><div class="tx m" style="margin-top:14px">The contract says 5000 cents and above ship free. This code starts one cent too late.</div></div>
+<div class="a sol v" style="left:52px;color:#fff"><b>No such total</b>The contract is proved for every valid input</div>
+<div class="a v" style="left:424px;background:var(--r);border:2px solid var(--r);color:#fff"><b>Yes: total = 5000</b>Contract says 0. Code returns 500. Bug found.</div>
+<div class="a v" style="left:796px;background:#fff;border:3px dashed #8a97ad"><b>Cannot decide</b>Not proved. It never counts as a pass.</div>
+<style>.v{top:592px;width:352px;height:150px;border-radius:12px;padding:22px 24px;font-size:21px;line-height:1.32}.v b{display:block;font-size:27px;margin-bottom:7px}</style></section>
+
+<section id=f5><h2>From a checked design to tests for real code</h2><div class=sub>Every allowed route of up to four steps becomes a test. Forbidden routes do not.</div><svg width=1200 height=800 id=s5></svg></section>
+
+<section id=f6><h2>Each layer caught eight. Together, twelve.</h2><div class=sub>12 seeded defects, sorted by which layer caught them</div><svg width=1200 height=800 id=s6></svg></section>
+
+<section id=f7><h2>How deep does the proof go?</h2><div class=sub>The same journey from source code to a running machine, checked in two different places</div><svg width=1200 height=800 id=s7 class=halo></svg><div id=h7></div>
+<div class=key><span><i class=sol></i>Proved</span><span><i class=dot></i>Tested, not proved</span><span><i class=hat></i>Trusted</span></div></section>
+
+<section id=f8><h2>Two languages, one question</h2><div class=sub>The ideas come from Rattle and AnTT. The answer comes from the Z3 solver.</div><svg width=1200 height=800 id=s8></svg><div id=h8></div>
+<div class=key><span><i class=hat></i>Trusted: nothing rechecks these steps, or the cache</span></div></section>
+
+<section id=f9><h2>Match the evidence to the cost of a mistake</h2><div class=sub>Each step keeps everything below it and adds something stronger</div><svg width=1200 height=800 id=s9></svg><div id=h9></div></section>
+
+<script>
+const $=i=>document.getElementById(i),E='#2563eb',F='#0a8f72',T='#d9691e',R='#cf2e3c',K='#0f1b2d',M='#51607a';
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const T_=(x,y,s,o={})=>String(s).split('|').map((l,i)=>`<text x=${x} y=${y+i*(o.lh||27)} font-size=${o.z||21} font-weight=${o.w||500} text-anchor=${o.a||'start'} style="fill:${o.c||K}">${l}</text>`).join('');
+const box=(x,y,w,h,f,s,r=12,sw=2.5)=>`<rect x=${x} y=${y} width=${w} height=${h} rx=${r} fill="${f}" stroke="${s||f}" stroke-width=${sw} />`;
+const plate=(x,y,w,h,r=8)=>`<rect x=${x} y=${y} width=${w} height=${h} rx=${r} fill=#fff />`;
+// cover: three panels in the same grid. Samples, full cover, stripes.
+{let o='';const g=40;for(let r=0;r<14;r++)for(let c=0;c<16;c++){const x=c*g,y=520+r*g;if(r>8&&r<13&&c<9){rnd();continue}if(rnd()<.36&&!(r==4&&c==11))o+=`<circle cx=${x+20} cy=${y+20} r=11 fill=#5b8dff />`;else o+=`<circle cx=${x+20} cy=${y+20} r=3 fill=#33445f />`}
+o+=`<rect x=640 y=520 width=640 height=560 fill=#12a585 />`;
+o+=`<clipPath id=cc><rect x=1280 y=520 width=640 height=560 /></clipPath><g clip-path=url(#cc)>`;for(let i=-16;i<34;i++)o+=`<path d="M${1280+i*40} 1080l560 -560" stroke=#ee7d33 stroke-width=11 />`;o+='</g>';
+const bx=11*g+20,by=520+4*g+20;o+=`<circle cx=${bx} cy=${by} r=17 fill=#0f1b2d stroke=#ff5a68 stroke-width=6 />`;
+o+=`<circle cx=${640+bx} cy=${by} r=17 fill=#ff5a68 stroke=#fff stroke-width=6 />`;$('cv').innerHTML=o}
+// f1 bridge
+{const n=['Intent','Specification','Model','Code','Binary','Hardware'],x=i=>96+i*201.6,y=400;let o='';
+const f=['#fff','url(#pf)',"url(#pd)",'url(#ph)','url(#ph)'],s=[K,F,E,T,T];f[1]=F;
+o+=`<path d="M${x(1)} ${y-6}C${x(1)-12} 168 ${x(3)+12} 168 ${x(3)} ${y-6}" fill=none stroke=${F} stroke-width=24 />`;
+o+=`<rect x=${x(2)-168} y=196 width=336 height=70 rx=10 fill=#fff stroke=${F} stroke-width=2.5 />`+T_(x(2),225,'<tspan font-weight=700>Contracts and proof</tspan>|Specification straight to code',{a:'middle',z:21,lh:26});
+for(let i=0;i<5;i++)o+=box(x(i),y-17,201.6,34,f[i],s[i],0,3);
+if(1)o+=`<rect x=${x(4)+4} y=${y-14} width=193 height=12 fill="url(#pd)" />`;
+n.forEach((t,i)=>{o+=`<path d="M${x(i)} ${y+17}V${y+70}" stroke=${K} stroke-width=5 /><circle cx=${x(i)} cy=${y} r=25 fill=${K} />`+T_(x(i),y+8,i+1,{a:'middle',c:'#fff',w:700,z:23})+T_(x(i),y+100,t,{a:'middle',w:700,z:23})});
+const w=[['People','Decision review','We specify the|wrong thing, or|only half of it'],['Formal','Model checking','The design|allows a|bad state'],['Empirical','Trace replay','The code does|not follow|the design'],['Trusted','Rattle proves part','The compiler|changes the|meaning'],['Trusted, tested','Machine models','The machine|differs from|its model']],c=[K,F,E,T,T];
+w.forEach((q,i)=>{const m=x(i)+100.8;o+=T_(m,y-62,q[0],{a:'middle',w:700,c:c[i],z:i==4?20:22});if(i!=1&&i!=2)o+=T_(m,y-35,q[1],{a:'middle',z:18});else o+=T_(m,y-35,q[1],{a:'middle',z:18});
+o+=`<path d="M${m-84} ${y+138}h168" stroke=#d5dbe5 stroke-width=2 />`+T_(m,y+172,q[2],{a:'middle',z:21,lh:28})});
+o+=T_(52,y+290,'Below each span: what can go wrong there.',{z:20,c:M});$('s1').innerHTML=o}
+// f2 grids
+{let o='';const n=16,g=32;const G=(x0,y0,pf)=>{for(let r=0;r<13;r++)for(let c=0;c<n;c++){const x=x0+c*g,y=y0+r*g,bug=r==6&&c==9;if(pf)o+=`<rect x=${x} y=${y} width=${g+.5} height=${g+.5} fill=${F} />`;else{o+=`<rect x=${x} y=${y} width=${g} height=${g} fill=#f3f5f9 stroke=#d5dbe5 />`;const hid=((r==8||r==9)&&c>=4&&c<=14)||(r==7&&c==9);if(!bug&&rnd()<.27&&!hid)o+=`<circle cx=${x+16} cy=${y+16} r=8.5 fill=${E} />`}
+}const bx=x0+9*g,by=y0+6*g;o+=`<rect x=${bx-3} y=${by-3} width=${g+6} height=${g+6} fill=${pf?R:'#fff'} stroke=${pf?'#fff':R} stroke-width=5 />`;
+const lx=bx+16,t=pf?'$50.00: contract violated':'$50.00: wrong, never tried';o+=`<path d="M${lx} ${by+g+4}v42" stroke=${pf?'#fff':R} stroke-width=4 /><rect x=${lx-168} y=${by+g+44} width=336 height=48 rx=8 fill=${R} />`+T_(lx,by+g+75,t,{a:'middle',c:'#fff',w:700,z:22})};
+o+=T_(52,186,'Testing samples',{w:700,z:28,c:E})+T_(636,186,'Proof covers',{w:700,z:28,c:F});G(52,206,0);G(636,206,1);
+o+=T_(52,664,'Each dot is an input that was tried.|All of them pass, so the build is green.',{z:23,lh:31})+T_(636,664,'Every square has to satisfy the contract.|One does not, so the proof fails.',{z:23,lh:31});o+=T_(52,752,'Illustration, not measured data',{z:19,c:M});$('s2').innerHTML=o}
+// f4 step functions
+{let o='';const X=v=>130+(v-4994)*42,yT=236,yB=436;o+=T_(52,186,'Shipping fee',{w:700,z:24});
+o+=`<path d="M112 ${yB+46}H690" stroke=${K} stroke-width=3 marker-end=url(#mk) />`+T_(52,yT+8,'500',{z:22})+T_(76,yB+8,'0',{z:22});
+o+=`<rect x=${X(5000)-21} y=${yT-32} width=42 height=${yB-yT+78} fill=#fde8ea />`;
+for(let v=4994;v<=5006;v++){const c=v>=5000?yB:yT,b=v>5000?yB:yT;o+=`<circle cx=${X(v)} cy=${c} r=15 fill=none stroke=${F} stroke-width=5 /><circle cx=${X(v)} cy=${b} r=7.5 fill=${v==5000?R:K} />`}
+o+=`<path d="M${X(5000)} ${yT+18}V${yB-24}" stroke=${R} stroke-width=5 stroke-dasharray="9 7" />`;
+o+=T_(X(5000),yB+80,'5000',{a:'middle',w:700,z:23,c:R})+T_(690,yB+80,'total (cents)',{a:'end',z:20,c:M});
+o+=`<circle cx=426 cy=${yT-54} r=11 fill=none stroke=${F} stroke-width=4 />`+T_(446,yT-47,'contract',{z:20})+`<circle cx=562 cy=${yT-54} r=7 fill=${K} />`+T_(580,yT-47,'code',{z:20});
+o+=T_(52,570,'Three possible answers',{w:700,z:24});$('s4').innerHTML=o}
+// f5 route map + counted marks
+{let o='';const L=(d,c=K,m='mk',e='')=>`<path d="${d}" fill=none stroke=${c} stroke-width=6 stroke-linejoin=round marker-end=url(#${m}) ${e} />`;
+const st=(x,y,t,end)=>`<circle cx=${x} cy=${y} r=${end?25:27} fill=${end?K:'#fff'} stroke=${F} stroke-width=${end?0:8} />`+(end?`<rect x=${x-9} y=${y-9} width=18 height=18 fill=#fff />`:'');
+const I=[150,310],A=[560,310],V=[985,205],P=[985,415];
+o+=L(`M150 280V205H955`)+L(`M150 340V415H955`)+L(`M590 310H526`.replace('590 310H526','182 310H524'))+`<path d="M585 295L720 205M585 325L720 415" stroke=${K} stroke-width=6 />`;
+o+=L('M534 326C470 352 512 420 551 346');
+o+=L('M176 292C280 238 430 238 529 285',R,'mr','stroke-dasharray="4 11" stroke-linecap=round');
+o+=st(...I)+st(...A)+st(...V,'',1)+st(...P,'',1);
+o+=T_(88,316,'',{})+T_(52,268,'Issued',{w:700,z:25})+T_(604,318,'Active',{w:700,z:25})+T_(1024,199,'Revoked',{w:700,z:25})+T_(1024,226,'final',{c:M})+T_(1024,409,'Expired',{w:700,z:25})+T_(1024,436,'final',{c:M});
+o+=T_(800,192,'revoke',{z:21})+T_(800,444,'expire',{z:21})+T_(300,336,'activate',{z:21})+T_(488,384,'refresh',{z:21,a:'end'})+T_(353,238,'refresh: forbidden, so never replayed',{a:'middle',z:20,c:'#b3202e',w:700});
+const Y=520;const dots=(x,n,cols,g,f)=>{for(let i=0;i<n;i++)o+=f(x+(i%cols)*g,Y+54+Math.floor(i/cols)*g)};
+o+=T_(52,Y,'<tspan font-weight=700 font-size=34>49</tspan> states explored',{z:23})+T_(400,Y,'<tspan font-weight=700 font-size=34>95</tspan> paths extracted',{z:23})+T_(760,Y,'<tspan font-weight=700 font-size=34>332</tspan> steps replayed',{z:23});
+dots(52,49,13,20,(x,y)=>`<circle cx=${x+8} cy=${y} r=7 fill=${F} />`);dots(400,95,16,17,(x,y)=>`<path d="M${x} ${y+5}l10 -10" stroke=${K} stroke-width=4 stroke-linecap=round />`);dots(760,332,38,10.2,(x,y)=>`<circle cx=${x+4} cy=${y} r=3.3 fill=${E} />`);
+o+=`<path d="M326 ${Y-10}h44" stroke=${K} stroke-width=5 marker-end=url(#mk) /><path d="M686 ${Y-10}h44" stroke=${K} stroke-width=5 marker-end=url(#mk) />`;
+o+=T_(52,Y+172,'All of them, in the model',{c:M})+T_(400,Y+172,'Up to four steps long',{c:M})+T_(760,Y+172,'On the Rust code, 0 differences',{c:M});
+o+=T_(52,752,'If the code also accepts the forbidden move, replay will not notice. An ordinary test has to.',{z:22,w:700,c:'#b3202e'});$('s5').innerHTML=o}
+// f6 overlap
+{let o='';const c=[['A2','Revoked token|still usable'],['A3','Expired token|still usable'],['A4','Usable at exact|expiry time'],['A5','Refresh activates|an issued token']],d=[['P2','Coupon factor|off by one'],['P3','Rounds up|instead of down'],['P5','Shipping fee left|out of the total'],['P6','100% coupon|still charges 1%']],e=[['P1','Free-shipping cutoff|excludes $50.00'],['P4','Discount skipped at|one huge value'],['A1','Revoking an issued|token is refused'],['A6','Refresh silently|grants admin']];
+o+=box(52,154,728,548,'url(#pd)',E,18,3)+`<rect x=420 y=190 width=728 height=548 rx=18 fill=${F} stroke=${F} stroke-width=3 />`;
+o+=`<clipPath id=ov><rect x=420 y=190 width=360 height=512 /></clipPath><g clip-path=url(#ov)><rect x=420 y=190 width=360 height=512 fill=${F} />`;for(let y=197;y<702;y+=15)for(let x=427;x<780;x+=15)o+=`<circle cx=${x} cy=${y} r=3 fill=#8fd6c5 />`;o+='</g>'+`<path d="M780 190V684Q780 702 762 702H420" fill=none stroke=${E} stroke-width=3 />`;
+const col=(a,x,w,h,y0)=>{o+=plate(x,y0,w,66,10)+T_(x+20,y0+44,h,{w:700,z:27});a.forEach((q,i)=>{const y=y0+80+i*97;o+=(/A1|A6/.test(q[0])?box(x,y,w,86,'url(#pd)',E,10,3)+plate(x+10,y+10,w-20,66,5):plate(x,y,w,86,10))+T_(x+18,y+52,q[0],{w:700,z:26})+T_(x+70,y+36,q[1],{z:21,lh:27})})};
+col(c,74,324,'4 only by tests',200);col(d,440,320,'4 by both',220);col(e,802,324,'4 only by formal',240);
+o+=T_(52,772,'P: pricing. A: auth. A1 and A6 are dotted: tests replayed from the TLA+ model caught them, not a proof.',{z:20,c:M});$('s6').innerHTML=o}
+// f7 depth
+{let o='';const y=[190,322,454,586],lv=['Source code','Intermediate form','Executable','Real machine'];
+lv.forEach((t,i)=>{o+=`<path d="M284 ${y[i]+30}H318M708 ${y[i]+30}H728" stroke=#9fabc0 stroke-width=2.5 />`+plate(48,y[i]+8,236,44,0)+T_(52,y[i]+38,t,{w:700,z:25})});
+const C=(x,t)=>{o+=T_(x+100,184,t,{a:'middle',w:700,z:28})};C(318,'ProofLab (Rust)');C(728,'Rattle');
+const s=(x,a,b,f,st)=>o+=box(x,a,200,b-a,f,st,8,3);
+s(318,204,238,F,F);s(318,244,484,'url(#ph)',T);s(318,490,650,'url(#ph)',T);
+s(728,204,346,'url(#ph)',T);s(728,352,484,F,F);s(728,490,650,'url(#ph)',T);o+=`<rect x=730 y=492 width=196 height=78 rx=6 fill="url(#pd)" />`;
+o+=T_(534,216,'Pricing contracts|proved',{w:700,c:F})+T_(534,372,'Rust compiler|trusted',{})+T_(534,566,'Machine trusted',{});
+o+=T_(944,272,'Front end trusted.|Known to miscompile|some programs',{z:20,lh:25})+T_(944,406,'Contracts and|backend proved',{w:700,c:F})+T_(944,540,'x86 and Linux|models trusted;|tested, not proved',{z:20,lh:25});
+o+=T_(52,694,'Under both: the proof tools and the specifications are trusted too.',{z:21,w:700});$('s7').innerHTML=o}
+// f8 merge
+{let o='';const cd=(x,y,h,t,l)=>{o+=box(x,y,384,h,'#0f1b2d',K,12)+T_(x+22,y+34,t,{c:'#fff',w:700,z:22});l.forEach((q,i)=>o+=`<text x=${x+22} y=${y+63+i*25} style="font-family:Menlo;fill:#cfe0ff" font-size=16 xml:space=preserve>${q}</text>`)};
+cd(52,152,160,'Python',['@requires("total >= 0")','@ensures("result == ...")','def shipping_fee(total: int) -> int:','    return ...']);cd(52,334,160,'TypeScript',['//@ requires: total >= 0n','//@ ensures: result == ...','function shippingFee(','    total: bigint): bigint { ... }']);
+o+=`<path d="M440 232C500 232 490 323 548 323" fill=none stroke=${K} stroke-width=6 /><path d="M440 414C500 414 490 323 548 323" fill=none stroke=${K} stroke-width=6 />`;
+const st=(x,w,a,b)=>{o+=box(x,232,w,182,'url(#ph)',T,12,3)+plate(x+11,243,w-22,160,7)+T_(x+w/2,288,a,{a:'middle',w:700,z:24})+T_(x+w/2,320,b,{a:'middle',z:19.5,lh:26})};
+st(550,184,'Front ends','Read both into a|shared form. The|rest is rejected');st(760,184,'Encoder','Can any allowed|input break the|contract?');st(970,178,'Z3','Answers the|question');
+o+=`<path d="M736 323h20" stroke=${K} stroke-width=4 marker-end=url(#mk) /><path d="M946 323h20" stroke=${K} stroke-width=4 marker-end=url(#mk) /><path d="M1059 416V456" stroke=${K} stroke-width=5 /><path d="M226 540V518H1059V452M600 518V534M974 518V534M226 518V534" fill=none stroke=${K} stroke-width=4 />`;
+const v=(x,f,s,c,a,b,e='')=>o+=`<rect x=${x} y=540 width=348 height=92 rx=12 fill="${f}" stroke="${s}" stroke-width=3 ${e} />`+T_(x+22,578,a,{w:700,z:25,c})+T_(x+22,609,b,{z:20,c});
+v(52,F,F,'#fff','Proved','For every permitted input');v(426,R,R,'#fff','Counterexample','For example, total = 5000');v(800,'#fff','#8a97ad',K,'Unknown or error','Never counts as a pass','stroke-dasharray="9 7"');
+o+=T_(52,682,'<tspan font-weight=700>Borrowed:</tspan> closed definitions, caching per function, no hidden state, a threat model',{z:21})+T_(52,712,'<tspan font-weight=700>Not borrowed:</tspan> AnTT itself, checked proof terms, proof down to machine code',{z:21});$('s8').innerHTML=o}
+// f9 stairs
+{let o='';const x=[52,388,744],w=[320,340,404],B=628,h=112,g=6,Y=l=>B-(l+1)*h-l*g;
+const cell=(x0,y,w0,k,t)=>{const f={d:'url(#pd)',s:F,h:'url(#ph)'}[k],c={d:E,s:F,h:T}[k];o+=box(x0,y,w0,h,f,c,9,3);if(k!='s')o+=plate(x0+11,y+11,w0-22,h-22,5);const n=t.split('|').length;o+=T_(x0+w0/2,y+h/2+8-(n-1)*13,t,{a:'middle',z:20.5,lh:26,c:k=='s'?'#fff':K})};
+for(let c=0;c<3;c++)cell(x[c],Y(0),w[c],'d',c?'Everything in tier 1':'Types, linting, sensors,|end-to-end and|property tests');
+cell(x[1],Y(1),200,'d','Independent|oracle, mutation|tests');cell(x[1]+206,Y(1),134,'s','Contracts|proved on|the core');
+cell(x[2],Y(1),199,'d','Everything|in tier 2');cell(x[2]+205,Y(1),199,'s','Everything|in tier 2');
+cell(x[2],Y(2),112,'s','Design|model');cell(x[2]+118,Y(2),164,'d','Replay, fault|injection');cell(x[2]+288,Y(2),116,'h','Threat|model');
+const hd=(c,a,b)=>{o+=T_(x[c],Y(c)-46,a,{w:700,z:27})+T_(x[c],Y(c)-17,b,{z:18.5,c:M})};
+hd(0,'Tier 1: most code','The default');hd(1,'Tier 2: costly mistakes','Billing, permissions, parsers, migrations');hd(2,'Tier 3: critical state','Ledgers, consensus, authentication');
+[['url(#pd)',E,'Tested'],[F,F,'Proved or checked'],['url(#ph)',T,'What you still trust, written down']].forEach((q,i)=>{o+=box(52,178+i*38,44,22,q[0],q[1],4,2)+T_(108,196+i*38,q[2],{z:20,c:M})});
+o+=`<path d="M52 654H1142" stroke=${K} stroke-width=5 marker-end=url(#mk) />`+T_(1148,688,'Cost of a mistake',{a:'end',w:700});
+o+=`<text x=52 y=744 font-size=21 font-weight=500><tspan font-weight=700>Every change:</tspan> people set intent  →  an agent builds  →  gates it cannot edit  →  people review evidence</text>`;$('s9').innerHTML=o}
+</script>
