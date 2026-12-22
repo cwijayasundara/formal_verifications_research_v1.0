@@ -16,6 +16,11 @@ step() {
 
 step bash reference/scripts/check-verify-stamp.test.sh
 step bash reference/scripts/verify.sh
+step bash reference/scripts/verify-py.sh
+step bash reference/scripts/verify-ts.sh
+step bash reference/scripts/dst-replay.sh --seed 42 --steps 100
+step bash reference/scripts/fuzz-boundary.sh --seed 1 --iterations 10000
+step bash reference/scripts/cross-language-dst.sh
 step node --test reference/scripts/diff-checklist.test.mjs reference/scripts/check-receipt.test.mjs
 step node --test reference/scripts/trust-gate.test.mjs
 step node reference/scripts/trust-gate.mjs

@@ -1,0 +1,41 @@
+name: Phase 3 Nightly Hardening
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - name: Python DST and boundary fuzz (nightly budget)
+        env:
+          DST_SWEEP: "2000"
+          DST_STEPS: "200"
+          FUZZ_ITERATIONS: "100000"
+        run: bash reference/scripts/verify-py.sh
+      - name: TypeScript DST and boundary fuzz (nightly budget)
+        env:
+          DST_SWEEP: "2000"
+          DST_STEPS: "200"
+          FUZZ_ITERATIONS: "100000"
+        run: bash reference/scripts/verify-ts.sh
+      - name: Rust DST sweep (nightly budget)
+        run: bash reference/scripts/dst-replay.sh --sweep 0 2000 --steps 200
+      - name: Rust boundary fuzz (nightly budget)
+        run: bash reference/scripts/fuzz-boundary.sh --seed 1 --iterations 100000
+      - name: Cross-language DST parity
+        run: bash reference/scripts/cross-language-dst.sh
+      - name: TCB report check
+        run: node reference/scripts/tcb-audit.mjs --check
