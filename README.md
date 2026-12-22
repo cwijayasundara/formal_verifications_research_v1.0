@@ -30,7 +30,7 @@ A research package, formal-verification white paper, runnable reference harness 
 - Phase 3: Rust 32 tests; Python **21 tests** and TypeScript **21 tests** (Hypothesis/fast-check 800 generated cases/runs each; TLA+ trace replay 95 traces / 332 steps); DST seed 42/100 steps identical `trace_hash=e4c23079b3050775` / `final_digest=3972e90693deaa90` in Rust/Python/TS; 200-seed sweep 705 write failures, 2,510 reloads, 0 violations; boundary fuzz 0 failures (Rust 10k, Python/TS 2k iterations); TCB report 6 trusted items / 81 trusted LoC / 1,815 source LoC (ratio 0.044628). Honest scope: demo token service and parsers, no hosted 24/7 fuzzing, no in-place proof backend for Python/TS (`docs/phase3-rd-watchlist.md`).
 - Polyglot contract prover (`prover/`): **43 tests**; Python and TypeScript pricing examples **3/3 proved** each with identical canonical IR parity; 3 seeded defects per language caught with counterexamples; cache and opaque/unfold behavior tested. Honest scope: pure Int/Bool subset, Z3 trusted oracle (no proof certificates), `prover/THREAT_MODEL.md` (`prover/RESULTS.md`).
 
-All figures are reproducible from [`reference/RESULTS.md`](reference/RESULTS.md). Seeded defects/checklist items are synthetic demonstration artifacts, not production incident data.
+All figures are reproducible from [`reference/RESULTS.md`](reference/RESULTS.md) and [`prover/RESULTS.md`](prover/RESULTS.md). Seeded defects/checklist items are synthetic demonstration artifacts, not production incident data.
 
 ## Authors & contributors
 
@@ -39,18 +39,134 @@ All figures are reproducible from [`reference/RESULTS.md`](reference/RESULTS.md)
 
 See [`AUTHORS.md`](AUTHORS.md) for details.
 
-## Quick verification
+## How to test
+
+Run everything from the repository root.
+
+### Prerequisites
+
+| Tool | Version / notes | Used by |
+| --- | --- | --- |
+| Rust (`cargo`, `rustup`) | toolchain `1.100.1` for Verus; stable cargo for the crate | `reference/`, `verify.sh`, Verus |
+| Node.js + npm | 26+ | `reference/ts/`, `prover/ts/`, `scripts/*.mjs` |
+| Python | 3.15+ | `reference/python/`, `prover/`, plugin tests, Python check scripts |
+| Java | OpenJDK 21 (`JAVA_HOME` or Homebrew `openjdk@21`) | TLA+/TLC (`run-tlc.sh`) |
+| `claude` CLI | optional, only for `claude plugin validate` | plugin validation |
+| `cargo-mutants` | installed by Homebrew on first `mutate-code.sh` run | code mutation |
+
+One-time setup (downloads pinned Verus + `tla2tools.jar` into git-ignored `.tools/`):
 
 ```bash
 bash reference/scripts/fetch-tools.sh
-bash reference/scripts/verify.sh
-bash reference/scripts/verify-py.sh
-bash reference/scripts/verify-ts.sh
-bash reference/scripts/cross-language-dst.sh
-node reference/scripts/tcb-audit.mjs --check
-bash prover/scripts/verify-prover.sh
+```
+
+Notes:
+- `fetch-tools.sh` is macOS arm64-oriented. On Linux, the CI workflow downloads the Linux Verus archive and TLA+ jar itself (`.github/workflows/verification.yml`).
+- Python dependencies (`hypothesis==6.177.1`) are installed automatically into `.tools/py-venv` by `verify-py.sh` on first run.
+- TypeScript dependencies are installed automatically with `npm ci` by `verify-ts.sh` (`reference/ts/`) and `verify-prover.sh` (`prover/ts/`) when `node_modules` is missing. `prover/ts` pins `typescript@5.9.3`; `reference/ts` pins `typescript@7.1.2`.
+- Z3 is the binary shipped with the Verus toolchain at `.tools/verus-arm64-macos/z3`; override with `Z3_BIN=/path/to/z3` for the prover.
+
+### 1. Fast full check (recommended)
+
+```bash
 bash reference/scripts/ci-local.sh
+```
+
+Expected: ends with `ci-local: ok`, exit code 0. It runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation, and Verus verification. Full log: `reference/RESULTS-ci.log` (git-ignored).
+
+### 2. Test the polyglot contract prover (`prover/`)
+
+```bash
+# Full prover suite: 43 unittest tests + clean/buggy example CLI checks
+bash prover/scripts/verify-prover.sh
+# Expected: "Ran 43 tests ... OK" then "verify-prover: ok"
+```
+
+Manual checks (run from repo root):
+
+```bash
+# Clean pricing examples: exit 0, 3/3 functions proved
+PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/python/pricing.py --no-cache --json
+PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/ts/pricing.ts --no-cache --json
+
+# Seeded-defect examples: exit 1, counterexamples with parameter values
+PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/python/buggy_pricing.py --no-cache --json
+PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/ts/buggy_pricing.ts --no-cache --json
+
+# Controlled unfolding: show which functions were unfolded
+PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/python/pricing.py --no-cache --unfold apply_coupon
+
+# Declaration-level cache: run 1 all cache=miss, run 2 all cache=hit
+PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/python/pricing.py --json --cache-dir .tools/prover-cache-demo
+PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/python/pricing.py --json --cache-dir .tools/prover-cache-demo
+```
+
+Expected results:
+
+| Check | Expected |
+| --- | --- |
+| `pricing.py` / `pricing.ts` | exit 0, `summary.proved = 3`, `diagnostics = []` |
+| `buggy_pricing.py` / `buggy_pricing.ts` | exit 1, `summary.counterexample = 3` (e.g. `total=5000`, `subtotal=100, percent=0`, `subtotal=2, percent=23`) |
+| `--unfold apply_coupon` | exit 0; `order_total.unfolded = ["apply_coupon"]` |
+| cache run 1 → run 2 | all `cache: "miss"` → all `cache: "hit"`, still `proved = 3` |
+| unsupported input (loops, imports, strings, JS `number`, `x // 0`, …) | exit 1 with a stable diagnostic code; never `proved` |
+
+If `.tools/py-venv` does not exist yet, run `bash reference/scripts/verify-py.sh` once, or use `python3` directly (the prover needs only the stdlib).
+
+Exit codes: `0` all proved; `1` any counterexample/unknown/error/diagnostic; `2` usage error (missing file, unsupported extension). The default cache dir is `.tools/prover-cache`; pass `--no-cache` for high-assurance runs. Full behavior, guarantees, and limits: [`prover/README.md`](prover/README.md) and [`prover/THREAT_MODEL.md`](prover/THREAT_MODEL.md).
+
+### 3. Test the reference harness (`reference/`) layer by layer
+
+```bash
+# Phase 0/1: fmt, clippy -D warnings, all Rust tests (32 tests)
+bash reference/scripts/verify.sh
+
+# Phase 3 polyglot harnesses
+bash reference/scripts/verify-py.sh          # 21 Python tests + trace replay
+bash reference/scripts/verify-ts.sh          # tsc --noEmit + 21 TypeScript tests
+
+# Phase 3 DST / fuzzing / parity
+bash reference/scripts/dst-replay.sh --seed 42 --steps 100   # trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90
+bash reference/scripts/dst-replay.sh --sweep 0 200 --steps 100 # write_failures=705 reloads=2510 violations=0
+bash reference/scripts/fuzz-boundary.sh --seed 1 --iterations 10000  # failures=0
+bash reference/scripts/cross-language-dst.sh                  # rust=python=ts
+
+# TCB audit, trust gate, receipt
+node --test reference/scripts/tcb-audit.test.mjs              # 6/6 pass
+node reference/scripts/tcb-audit.mjs --check                  # items=6 trustedLoc=81 sourceLoc=1815
+node reference/scripts/trust-gate.mjs                         # 2 Rust trusted boundaries, 0 escapes
+node reference/scripts/check-receipt.mjs reference/PR_RECEIPT.md  # receipt valid: 7 requirements
+
+# Formal layer
+bash reference/scripts/run-tlc.sh
+python3 reference/scripts/mutate-spec.py --backend all        # 9/9 killed
+python3 reference/scripts/eval-layers.py --stage all          # 12/12 detected
+bash reference/scripts/mutate-code.sh                         # 18 caught, 1 unviable, 0 missed
+cd reference && PATH="../.tools/verus-arm64-macos:$PATH" cargo verus verify
+```
+
+Expected Verus output: `verification results:: 14 verified, 0 errors` for `prooflab` (plus `2408 verified, 0 errors` for `vstd`).
+
+### 4. Test the Claude Code plugin
+
+```bash
 python3 -m unittest discover -s plugins/formal-verification/scripts/tests
 python3 plugins/formal-verification/tests/test_plugin.py
+# Optional, requires the Claude CLI:
 claude plugin validate --strict --profile directory plugins/formal-verification
 ```
+
+### Troubleshooting
+
+- **`Z3 binary not found`**: run `bash reference/scripts/fetch-tools.sh` or pass `--z3 /path/to/z3` / set `Z3_BIN`.
+- **Verus toolchain missing**: `rustup toolchain install 1.100.1-aarch64-apple-darwin --profile minimal`.
+- **TLC fails to start**: install OpenJDK 21 and set `JAVA_HOME`, or `brew install openjdk@21`.
+- **Offline `npm ci` fails**: run the relevant script once with network access so `reference/ts/node_modules` and `prover/ts/node_modules` are populated (both git-ignored).
+- **`cargo-mutants` missing**: `brew install cargo-mutants` (on Linux, `cargo install cargo-mutants --locked`).
+- **Suspicious prover cache result**: rerun with `--no-cache` (the cache directory is trusted storage; see `prover/THREAT_MODEL.md`).
+
+### Where to read results
+
+- Rust harness and Phase 0–3 measurements: [`reference/RESULTS.md`](reference/RESULTS.md) (log: `reference/RESULTS-ci.log`).
+- Polyglot contract prover measurements: [`prover/RESULTS.md`](prover/RESULTS.md).
+- R&D watchlist and exit-gate status: [`docs/phase3-rd-watchlist.md`](docs/phase3-rd-watchlist.md).
