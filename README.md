@@ -19,7 +19,7 @@ A research package, formal-verification white paper, runnable reference harness 
 - `docs/` — white paper, interactive guide, sourced research synthesis, implementation plan, SVG figures, and Superpowers design/plan notes.
 - VS Code / tooling and CI guardrails: `REVIEW.md`, `AGENTS.md`, `.github/workflows/verification.yml`.
 
-## Measured results (ProofLab, 2026-12-20; Phase 3 added 2026-12-21)
+## Measured results (ProofLab, 2026-12-20; Phase 3 added 2026-12-21; maintainability sensors added 2026-12-22)
 
 - Seeded defects: **8/12** detected by the durable empirical layer → **12/12** with the formal layer; clean baseline passes every stage.
 - Verus: **14 verified, 0 errors** in ProofLab (+2,408 verified in `vstd`); 7 SPOTs; 0 proof escapes.
