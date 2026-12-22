@@ -67,13 +67,37 @@ Notes:
 - TypeScript dependencies are installed automatically with `npm ci` by `verify-ts.sh` (`reference/ts/`) and `verify-prover.sh` (`prover/ts/`) when `node_modules` is missing. `prover/ts` pins `typescript@5.9.3`; `reference/ts` pins `typescript@7.1.2`.
 - Z3 is the binary shipped with the Verus toolchain at `.tools/verus-arm64-macos/z3`; override with `Z3_BIN=/path/to/z3` for the prover.
 
-### 1. Fast full check (recommended)
+### 1. Full verification (run this first)
+
+A complete verification of the repository has three parts:
 
 ```bash
+# A. Harness, formal proofs, prover, sensors, mutation, and CI gates
 bash reference/scripts/ci-local.sh
+
+# B. Claude Code plugin workflow tests
+python3 -m unittest discover -s plugins/formal-verification/scripts/tests
+python3 plugins/formal-verification/tests/test_plugin.py
+
+# C. Docs & interactive-guide checks (run the block in §4)
 ```
 
-Expected: ends with `ci-local: ok`, exit code 0. It runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. Full log: `reference/RESULTS-ci.log` (git-ignored).
+Expected green markers:
+
+| Check | Expected |
+| --- | --- |
+| Local CI | exit 0 and final line `ci-local: ok`; full log in git-ignored `reference/RESULTS-ci.log` |
+| Rust harness | `verify.sh` passes (fmt, clippy `-D warnings`, **32 tests**) |
+| Polyglot harnesses | Python **21 tests**, TypeScript **21 tests**; cross-language DST parity |
+| Contract prover | **43 tests**; clean/buggy example CLI checks pass |
+| Maintainability sensors | **9 tests**; clean baseline pass (0 findings, 0 suppressions); synthetic gap fixture flags **1/3**; cargo-mutants report `19 tested / 18 caught / 0 missed / 1 unviable` |
+| Formal layer | Verus `verification results:: 14 verified, 0 errors` for `prooflab` (+`2408 verified, 0 errors` for `vstd`); TLC **49 distinct states**, depth **9**; trace replay **95 traces / 332 steps / 0 divergences**; spec mutation **9/9 killed**; seeded defects **8/12 → 12/12** |
+| Gates & hygiene | stamp gate **7/7**, receipt **4/4**, trust gate **6/6**, TCB audit **6/6**, diff checklist **4/4**; code mutation **18 caught / 1 unviable / 0 missed** |
+| DST & fuzzing | `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90 (rust=python=ts)`; 200-seed sweep **705 write failures / 2,510 reloads / 0 violations**; boundary fuzz **0 failures** |
+| Plugin tests | `Ran 9 tests ... OK` and `Ran 8 tests ... OK` |
+| Docs & guide | `docs check: ok` (local links, anchors, HTML balance, inline JS) |
+
+`ci-local.sh` runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. It does **not** run the plugin tests (part B) or the docs checks (part C), so run those too for a full verification. A cold run can take several minutes because of Verus and `cargo-mutants`.
 
 ### 2. Test the polyglot contract prover (`prover/`)
 
@@ -154,7 +178,72 @@ cd reference && PATH="../.tools/verus-arm64-macos:$PATH" cargo verus verify
 
 Expected Verus output: `verification results:: 14 verified, 0 errors` for `prooflab` (plus `2408 verified, 0 errors` for `vstd`).
 
-### 4. Test the Claude Code plugin
+### 4. Test the docs & interactive guide
+
+Run from the repo root (no network required):
+
+```bash
+python3 - <<'PY'
+import pathlib, re, subprocess, tempfile
+from html.parser import HTMLParser
+
+html = pathlib.Path("docs/interactive-guide.html").read_text()
+ids = set(re.findall(r'id="([^"]+)"', html))
+missing = [h for h in re.findall(r'href="#([^"]+)"', html) if h not in ids]
+assert not missing, f"missing guide anchors: {missing}"
+
+class Balance(HTMLParser):
+    void = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.errors = []
+    def handle_starttag(self, tag, attrs):
+        if tag not in self.void:
+            self.stack.append(tag)
+    def handle_endtag(self, tag):
+        if tag in self.void:
+            return
+        if tag in self.stack:
+            while self.stack and self.stack[-1] != tag:
+                self.errors.append(("unclosed", self.stack.pop()))
+            if self.stack:
+                self.stack.pop()
+        else:
+            self.errors.append(("stray", tag))
+
+parser = Balance()
+parser.feed(html)
+assert not parser.errors and not parser.stack, (parser.errors[:3], parser.stack[:3])
+
+markdown_files = [
+    "README.md", "reference/README.md", "prover/README.md",
+    "plugins/formal-verification/README.md",
+    "docs/verifying-agent-code-at-scale.md", "docs/implementation-plan.md",
+    "docs/formal-verification-whitepaper.md", "docs/linkedin-white-paper-draft.md",
+    "docs/phase3-rd-watchlist.md",
+]
+for md in markdown_files:
+    base = pathlib.Path(md).parent
+    for link in re.findall(r'\]\(([^)]+)\)', pathlib.Path(md).read_text()):
+        if link.startswith(("http", "#", "mailto:")):
+            continue
+        target = link.split("#")[0]
+        if target:
+            assert (base / target).resolve().exists(), f"{md}: broken link {link}"
+
+script = re.search(r'<script[^>]*>(.*?)</script>', html, re.S).group(1)
+with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as handle:
+    handle.write(script)
+    temp_path = handle.name
+subprocess.run(["node", "--check", temp_path], check=True)
+print("docs check: ok (local links, anchors, HTML balance, inline JS)")
+PY
+```
+
+Expected: `docs check: ok (local links, anchors, HTML balance, inline JS)` and exit code 0. This checks local Markdown links in the README/reference/prover/plugin/source docs, interactive-guide anchors and HTML tag balance, and the guide's inline JavaScript syntax via `node --check`. It does not execute the guide in a browser; open `docs/interactive-guide.html` directly to spot-check the interactive exhibits offline.
+
+### 5. Test the Claude Code plugin
 
 ```bash
 python3 -m unittest discover -s plugins/formal-verification/scripts/tests
@@ -163,7 +252,9 @@ python3 plugins/formal-verification/tests/test_plugin.py
 claude plugin validate --strict --profile directory plugins/formal-verification
 ```
 
-### Troubleshooting
+Expected: `Ran 9 tests ... OK` and `Ran 8 tests ... OK`; validation succeeds if the Claude CLI is installed.
+
+### 6. Troubleshooting
 
 - **`Z3 binary not found`**: run `bash reference/scripts/fetch-tools.sh` or pass `--z3 /path/to/z3` / set `Z3_BIN`.
 - **Verus toolchain missing**: `rustup toolchain install 1.100.1-aarch64-apple-darwin --profile minimal`.
@@ -172,7 +263,7 @@ claude plugin validate --strict --profile directory plugins/formal-verification
 - **`cargo-mutants` missing**: `brew install cargo-mutants` (on Linux, `cargo install cargo-mutants --locked`).
 - **Suspicious prover cache result**: rerun with `--no-cache` (the cache directory is trusted storage; see `prover/THREAT_MODEL.md`).
 
-### Where to read results
+### 7. Where to read results
 
 - Rust harness and Phase 0–3 measurements: [`reference/RESULTS.md`](reference/RESULTS.md) (log: `reference/RESULTS-ci.log`).
 - Polyglot contract prover measurements: [`prover/RESULTS.md`](prover/RESULTS.md).
