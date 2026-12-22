@@ -26,8 +26,8 @@ Before starting Phase 0, confirm these baseline conditions:
 
 | Phase | Horizon | Focus | Primary Risk Tiers Covered | Exit Milestone |
 | --- | --- | --- | --- | --- |
-| **Phase 0** | Weeks 1–2 | Baseline empirical loop & verifier hygiene | Tier 0–1 | `verify` skills live, commit stamps active, `observe` gate running, base-branch `REVIEW.md` enforced |
-| **Phase 1** | Weeks 3–6 | High-leverage oracles & self-improving loops | Tier 1–2 | Property + differential + mutation tests in CI, diff-triggered checklist, incident-eval benchmark online |
+| **Phase 0** | Weeks 1–2 | Baseline empirical loop, maintainability sensors & verifier hygiene | Tier 0–1 | `verify` skills live, computational sensors green with self-correction guidance, commit stamps active, `observe` gate running, base-branch `REVIEW.md` enforced |
+| **Phase 1** | Weeks 3–6 | High-leverage oracles, sensor telemetry & self-improving loops | Tier 1–2 | Property + differential + mutation tests in CI, coverage-mutation gap + sensor history reviewed, diff-triggered checklist, incident-eval benchmark online |
 | **Phase 2** | Weeks 7–12 | Selective PDD-style formal verification | Tier 2–3 | 1–2 critical modules formally verified with SPOTs, `// TRUSTED:` gate, PR-as-receipt, pruned redundant unit tests |
 | **Phase 3** | Quarter 2+ | Frontier R&D & continuous hardening | Tier 3 | DST/chaos loops on stateful systems, expanding verified TCB boundary, quarterly R&D review of Rattle/Lean/verify-rust-std |
 
@@ -53,16 +53,24 @@ Before starting Phase 0, confirm these baseline conditions:
    - Include an explicit escape hatch (reason required in commit message; allow through after 2 consecutive blocks in one session to avoid agent deadlocks).
 5. **Strict Flaky-Test Policy:**
    - Prohibit skipping tests, adding arbitrary `sleep`s, or retrying blindly. Fix root cause—or delete the test and log why in the PR.
+6. **Maintainability Sensor Baseline (Computational, In-Session + CI):**
+   - Run type checker, lint, SAST (e.g., Semgrep), dependency/layer rules, tests, and pre-commit secret scan (e.g., GitLeaks) in the agent session and again in CI.
+   - Configure AI-shortcoming static rules that are not usually on by default: maximum function arguments, file length, function length, and cyclomatic complexity. Keep the baseline clean.
+   - Put **self-correction guidance** directly in sensor messages (how to fix, when a reasoned suppression is acceptable, when a threshold raise is the exception).
+   - Require visible, reasoned suppressions (e.g., `# sensor-suppress: <rule> -- <reason>`) and treat suppressions/threshold changes as review entry points; never allow silent suppression.
+   - If a sensor sidecar/runner is used, give every sensor one default JSON output schema so adding a sensor does not require bespoke parser code.
 
 ### Owners
 - Repo code owners write and tune their own `verify` skill and `REVIEW.md`.
-- Platform / DevEx wires the `observe` commit/PR gate and verification stamp collector.
+- Platform / DevEx wires the `observe` commit/PR gate, verification stamp collector, and sensor runner.
+- Code owners tune sensor thresholds/guidance for their area and review exceptions.
 
 ### Exit Gates
 - [ ] ≥80% of agent-authored PRs carry a non-empty verification stamp (including visibility into `"none"`).
 - [ ] Local `verify` skill completes in **<2 minutes** for standard changes.
 - [ ] Zero PRs can alter the active `REVIEW.md` or gate logic used to judge that same PR.
 - [ ] `observe` mode logs reviewed for 1 week; false-positive rate **<10%** before enabling `enforce`.
+- [ ] Computational sensor baseline is green on the clean repo, runs in-session and in CI, and every suppression/threshold exception carries a visible reason.
 
 ---
 
@@ -94,12 +102,22 @@ Before starting Phase 0, confirm these baseline conditions:
    - Candidate rules require appearing in **≥2 PRs** and being detectable from a diff.
    - Challenge candidates with **3 disprover agents** + **1 human PR review** before merging to `REVIEW.md` or Semgrep.
    - Schedule a monthly 30-minute **pruning review** to delete stale rules, slow low-value tests, and unfixable flakes.
+7. **Coverage-vs-Mutation Gap + Queryable Mutation Reports:**
+   - Report mutation score alongside coverage, never coverage alone; flag files with high coverage and surviving mutants for stronger assertions.
+   - Use incremental/diff-scoped mutation runs where full runs are too expensive.
+   - Provide a context-efficient query script over mutator JSON reports (summary, per-file, changed files, hotspots) so agents do not ingest the raw report.
+8. **Sensor Telemetry, Scheduled Inferential Sensors & Pruning:**
+   - Log sensor state per run (for example append-only JSONL) and review trends: never-failing rules are candidates to prune; frequently failing rules signal a missing guide or an unrealistic threshold; always-green sensors are as suspicious as always-red ones.
+   - Schedule slower **inferential** reviews (security checklist, data-handling rules, dependency freshness, modularity/coupling review) to catch drift that accumulates over time; run important LLM reviews more than once and suppress legitimate high-coupling patterns so they do not create noise.
+   - Keep sensor execution reliable across harnesses (skill instruction, hooks, git hooks, or extension) and watch for feedback overload, false senses of security, sensor conflicts (e.g., line limits vs. function limits), and guide/sensor drift. Rebalance or prune both routinely.
 
 ### Exit Gates
 - [ ] Mutation score **≥75%** on diff-scoped Tier 2 core modules (or documented justified equivalents).
 - [ ] At least 1 active migration/parser/billing module protected by property or differential tests.
 - [ ] Incident eval baseline recorded with separate raw / post-verification / final recall numbers.
 - [ ] Revert rate trending downward or flat while agent PR throughput grows; flake rate **<2%**.
+- [ ] No unexplained high-coverage Tier 2 file with surviving mutants; mutation reports are queried by summary/changed-file/hotspot view.
+- [ ] Sensor history reviewed on a schedule; rules/sensors that never fail are pruned or justified, and frequently failing rules have an owner/action.
 
 ---
 
@@ -189,6 +207,7 @@ The same verification architecture maps cleanly across **Claude Code**, **Codex*
 | **Base-branch review rules** | CI fetches `REVIEW.md` from `origin/main` before invoking reviewer | CI fetches `REVIEW.md` / `AGENTS.md` rules from `origin/main` | CI fetches `REVIEW.md` from `origin/main`; read-only review pass |
 | **Independent adversary / cross-model check** | Second subagent/API call with isolated context; different model family for equiv. mutants | Separate read-only review task; cross-model check in CI | Separate session / subagent (if installed) or CI cross-model verification step |
 | **Commit stamp & `observe` → `enforce`** | Git `commit-msg` hook or CI check validating `Verified-By:` trailer | Same git/CI trailer check | Same git/CI trailer check |
+| **Maintainability sensor feedback** | ESLint custom formatter / dependency-rule messages; hook or git hook runs sensors | Repo sensor script + `AGENTS.md` summary; pre-commit hook | Native skill/`AGENTS.md` + Pi extension or git hook calling sensor CLI; JSON summary |
 
 ---
 
@@ -256,6 +275,8 @@ jobs:
         run: npm test # replace with stack command (pytest/Hypothesis, cargo test/proptest)
       - name: Smoke / E2E verify check
         run: ./scripts/verify-ci.sh
+      - name: Maintainability sensors (lint thresholds, dependency rules, gap report)
+        run: ./scripts/sensors.sh --json
       - name: Check Verified-By commit stamp (observe mode first)
         env:
           GATE_MODE: observe # flip to 'enforce' after FP review
@@ -284,6 +305,8 @@ Track these metrics weekly across agent-authored PRs:
 | **Stage-by-Stage Eval Recall** (`Raw → Post-Verify → Final`) | Detects whether verification drops real bugs it already caught | Identify & close largest drop-off stage |
 | **Mutation Score (Tier 2)** | Guards against weak agent-written tests & vibe verification | ≥75% empirical tests; **100%** spec-clause mutants killed |
 | **Verify Stamp Coverage (`"none"` share)** | Surfaces unverified blind spots immediately | Trend `"none"` toward <5% (all justified) |
+| **Coverage-Mutation Gap** | High coverage with surviving mutants masks weak assertions | No unexplained high-coverage Tier 2 file with survivors |
+| **Sensor State History** | Shows whether sensors catch anything and which guides need work | Review monthly; prune never-failing rules/sensors and act on frequently failing ones |
 | **Flake Rate** | Flakes train agents to retry instead of fix | <2%; delete unfixable flakes promptly |
 | **Local `verify` Latency** | Slow loops cause agents to batch and skip verification | <2 min inner loop; heavy checks in CI/pre-merge |
 | **TCB Count (`// TRUSTED:` assumptions)** | Tracks what remains unproved beneath formal proofs | Explicit, 100% tested, shrinking relative to verified LoC |
@@ -299,3 +322,5 @@ Track these metrics weekly across agent-authored PRs:
 4. **Skipping Spec Review & Mutation Checks:** Produces **vibe verification**—green proofs over vacuous specs.
 5. **Never Pruning:** Checklists, `.md` rules, and redundant tests silently balloon context and CI minutes. Delete ruthlessly once superseded.
 6. **Treating Research Previews as Production Tools:** Study Rattle's architecture and threat model; do not ship Rattle or unvetted pre-alpha verifiers into production pipelines.
+7. **Feedback Overload and False Security:** Turning on every lint rule at once surfaces a mix of noise and real issues and can push agents into over-engineered refactors. Start with a clean baseline, add rules deliberately, and keep self-correction guidance short and specific.
+8. **Sensor Conflicts and Unread History:** Rules can pull against each other (line limits vs. function limits), and exceptions/suppressions can hide drift. Watch for trade-offs, review exceptions, and use sensor-state history to prune rules that never fail and fix rules that fail constantly.

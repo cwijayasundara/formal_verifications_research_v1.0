@@ -60,8 +60,9 @@ Derived from `docs/implementation-plan.md` and whitepaper §8, and backed by the
 | Seeded boundary fuzzing | `reference/scripts/fuzz-boundary.sh` | `python3 -m prooflab.fuzz_boundary` | `node reference/ts/src/fuzzBoundary.ts` |
 | Trusted-boundary annotations + audit | `// TRUSTED:` in `src/boundary.rs` | `# TRUSTED:` in `prooflab/boundary.py` | `// TRUSTED:` in `src/boundary.ts` |
 | Cross-language parity | `bash reference/scripts/cross-language-dst.sh` verifies identical DST hashes across all three | | |
+| Maintainability sensors (demo) | Python lint/dependency rules only (`reference/scripts/sensors.py`) | | |
 
-Honest note: Python and TypeScript are verified empirically (properties, differential, fuzzing, TLA+ trace replay), not proved in-place. The pure pricing contract they mirror is proved in Rust/Verus.
+Honest note: Python and TypeScript are verified empirically (properties, differential, fuzzing, TLA+ trace replay), not proved in-place. The pure pricing contract they mirror is proved in Rust/Verus. The maintainability-sensor demo is narrow: lint/dependency checks cover Python `prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity review or durable multi-run sensor history exists yet.
 
 ## Contract/VC prover prototype (2026-12-21)
 

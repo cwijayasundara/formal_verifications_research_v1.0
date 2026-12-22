@@ -137,13 +137,15 @@ I surveyed the broader ecosystem in `docs/verifying-agent-code-at-scale.md`; Git
 | **TigerBeetle (VOPR) / OSS-Fuzz** | TigerBeetle; Google | Deterministic simulation and fuzzing | Seeded cluster simulation with injected faults; continuous coverage-guided fuzzing | Fault-injectable architecture; oracles for logic bugs |
 | **Property and mutation testing** (Hypothesis, fast-check, proptest; StrykerJS, cargo-mutants) | Open-source ecosystems | Empirical and meta-verification | Randomized invariant testing across Python/TS/Rust; injected-fault grading of tests | Property quality is agent/human-dependent; mutation compute cost |
 | **Infer / Semgrep** | Meta; Semgrep | Static analysis | Compositional separation-logic analysis at meta scale; fast source-like pattern rules for diff guardrails | Bug classes, not full functional correctness |
+| **Maintainability sensors** (ESLint thresholds + custom guidance, dependency-cruiser, GitLeaks, coupling/modularity review, sensor history) | Thoughtworks experiment; OSS ecosystems | Computational + inferential feedback loops | Tuned lint thresholds for AI failure modes, layer/dependency rules, coverage-vs-mutation gap, scheduled security/data-handling/modularity reviews, visible suppressions, and state-history pruning | Noisy metrics; false alarms on deliberate patterns; feedback overload; sensor conflicts |
 
-Four patterns recur:
+Five patterns recur:
 
 1. **Model or spec plus differential testing.** AWS Cedar is the template: a clean Lean specification plus continuous randomized differential tests tying it to production code. It works even when an end-to-end verified toolchain is out of reach.
 2. **Generation is separated from verification.** Rules live on the base branch, CI fetches them read-only, and checkers run with different tools, contexts, or model families. An author that can edit its own grader is not being verified.
 3. **Mutation testing is becoming an anti-vibe-verification gate.** Injecting bugs into specs and tests is the most direct way to catch tautological assertions and vacuous contracts.
 4. **For distributed state, deterministic simulation and chaos loops deliver outsized returns.** TigerBeetle's VOPR abstracts clock, network, disk, and RNG so failures replay from a single seed; FoundationDB and Anthropic's Claude Docs chaos loop share the philosophy. When full proofs are uneconomical, deterministic fault injection explores far more schedules than manual tests.
+5. **Sensors supplement guides and must themselves be evaluated.** Böckeler's maintainability-sensor experiment shows the practical loop: deterministic sensors (lint thresholds tuned to AI failure modes, dependency rules, coverage+mutation, SAST/secret scans) with self-correction guidance in their messages, slower inferential reviews for modularity/security/data handling, and state-history telemetry that reveals never-failing rules to prune and frequently failing rules to fix. Sensors catch internal-quality drift that functional tests and proofs miss, but they create false confidence or feedback overload if turned on without guidance and pruning.
 
 The synthesis is a risk-tiered portfolio: Tier 0–1 gets empirical checks and diff-triggered review; Tier 2 (auth, billing, migrations, parsers) gets property + differential + mutation plus selective in-place proofs and SPOTs; Tier 3 (consensus, ledgers, crypto, compilers, kernels) gets TLA+/Quint models with trace replay, DST/fuzzing, and formal threat models. The full tiering is in `docs/verifying-agent-code-at-scale.md`.
 
@@ -166,6 +168,7 @@ Before writing proofs I put the guardrails in place:
 
 - **Phase 0 hygiene:** a root `REVIEW.md` with severity tags, rules, and 12 diff-triggered items; a repo-local Pi `verify` skill and `AGENTS.md`; a `verify.sh` loop (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, tests); a commit stamp gate supporting `off`/`observe`/`enforce`, `Verified-By:` trailers, a `Verification-Skip-Reason:` for `none`, and a session escape hatch after two consecutive blocks (7 test cases, including hatch reset).
 - **Phase 1 oracles:** `proptest` properties for round-trip encoding, pricing invariants, coupon-code idempotency, reference equivalence, and coupon extremes; a deterministic 5,000-sample differential harness against the legacy oracle with an allowlist; a diff-checklist engine; a seeded-defect evaluation harness; and a `cargo-mutants` wrapper.
+- **Phase 0/1 maintainability sensors (demo, added 2026-12-22):** a deterministic stdlib-only Python sensor CLI (`reference/scripts/sensors.py`) with lint thresholds tuned to AI failure modes and self-correction guidance, reasoned visible suppressions, dependency/layer rules, a labeled synthetic coverage-vs-mutation gap fixture, cargo-mutants report querying, and sensor history/trend diagnostics. Measured in `reference/RESULTS.md`: 9 tests pass; clean Python lint/dependency baseline passes with zero findings/suppressions; synthetic gap fixture flags 1/3 files; actual cargo-mutants report reads 19 tested / 18 caught / 0 missed / 1 unviable with `src/pricing.rs` at 0 mutants.
 
 The pricing implementation is the same file that receives Verus contracts: it compiles as ordinary Rust through `vstd` (`verus!` erases specs for normal builds), and the same bytes are verified by `cargo verus verify`. That avoids the "verified copy drifted from production copy" failure mode.
 
@@ -197,7 +200,7 @@ Phase 3 adds a deterministic simulation testing (DST) simulator over the auth to
 
 ## 7. What I measured
 
-All figures come from `reference/RESULTS.md` (runs on December 20, 2026): Rust 1.99.1, Verus `0.2026.12.13.c2ee748`, `vstd = 0.0.0-2026-12-13-1030`, TLA+ tools 1.8.0 on OpenJDK 21, Node 26, Python 3.15, `cargo-mutants` 27.1.0, and `proptest` 1.12.0.
+All figures come from `reference/RESULTS.md` (core runs on December 20, 2026; Phase 3 added 2026-12-21; maintainability sensors added 2026-12-22): Rust 1.99.1, Verus `0.2026.12.13.c2ee748`, `vstd = 0.0.0-2026-12-13-1030`, TLA+ tools 1.8.0 on OpenJDK 21, Node 26, Python 3.15, `cargo-mutants` 27.1.0, and `proptest` 1.12.0.
 
 ![Figure 5. What the build measured](./figures/fig-05-measured-results.svg)
 
@@ -227,6 +230,7 @@ The four v1 misses are what formal methods are for. An exclusive `$50` cutoff an
 | Diff-checklist | 12 items; **9 triggered** on the demo changed paths; 4/4 unit tests pass |
 | PR receipt | **7 valid requirements** across Proven/Tested/Trusted/Not applicable; validator 4/4 tests |
 | Pruning | **28 → 24 tests** after deleting four example tests strictly superseded by the Verus proof; full suite green |
+| Maintainability sensors (2026-12-22) | **9 tests**; Python lint/dependency baseline pass (0 findings, 0 suppressions); synthetic coverage-mutation fixture flags **1/3** (`src/mappers.ts`, 1.0 statement coverage with 13/13 survivors); cargo-mutants report `19 tested / 18 caught / 0 missed / 1 unviable`, `src/pricing.rs` 0 mutants |
 | Phase 3 DST | Seed 42/100 steps: `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90` identical in Rust/Python/TypeScript; 200-seed × 100-step sweep: 705 write failures, 2,510 reloads, 0 violations in all three languages |
 | Phase 3 fuzzing | Rust `seed=1, iterations=10000, failures=0`; Python/TS `seed=1, iterations=2000, failures=0` |
 | Phase 3 polyglot harnesses | Python and TypeScript each **21 tests pass** (Hypothesis/fast-check 4 properties × 200 = 800 generated cases or runs; TLA+ trace replay 95 traces / 332 steps / 0 divergences) |
@@ -243,6 +247,7 @@ The layered evaluation is the most useful result for a team deciding where to sp
 ProofLab is a small demonstration harness, and the paper is more useful if its limits are as explicit as Rattle's.
 
 - **Demo scope and synthetic evidence.** The crate is not a production service; the 12 seeded defects and checklist items are synthetic or derived from public boundary patterns and decision cards, not historical incidents. The 8/12 → 12/12 result validates the method on this benchmark, not a prediction about a real codebase.
+- **Maintainability sensors are a narrow demo.** The lint/dependency checks cover Python `reference/python/prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity/coupling review was executed; and no durable multi-run real sensor history exists yet (the mechanics are tested with temporary/fixture history). Sensor suppressions and threshold changes are visible review entry points, not silent passes.
 - **No independent LLM reviewers or adversaries.** No subagent tool was available, so the PDD Kit two-reviewer/two-adversary loops and cross-model equivalent-mutant rule were not executed. SPOTs and spec mutation are automated stand-ins; no equivalent-mutant claims were made because there were zero survivors.
 - **The trusted boundary is empirical.** `decode_rule`, `parse_coupon_percent`, and the caller-supplied clock have tests, not proofs. The clock is an explicit parameter rather than hidden global state, which makes the boundary visible but does not verify it.
 - **The TLA+ model is finite, and replay is bounded.** TLC checks a model with time/expiry ≤ 4, TTL 1–2, one initial state, and fixed role history; trace replay checks paths to depth 4. The `is_usable` defects (A2–A5) were caught by tests, not replay, because the harness checks transitions and resulting state/expiry/role, not the helper.
@@ -262,7 +267,7 @@ Putting the sources and ProofLab results side by side, a consistent architecture
 
 **Intent plane.** Humans approve plain-language intent and decision cards before proof work; the spec landscape says what will be proved, trusted, or left out of scope. Meaning is not delegated to the model.
 
-**Empirical plane.** Fast verify skills, E2E flows, property/differential tests, mutation, fuzzing, and deterministic simulation ground the system in its runtime. Base-branch `REVIEW.md` rules and diff-triggered checklists keep review focused without letting authors edit their own judges.
+**Empirical plane.** Fast verify skills, E2E flows, property/differential tests, mutation, fuzzing, deterministic simulation, and maintainability sensors (lint thresholds with self-correction guidance, dependency rules, coverage-mutation gap, scheduled modularity/security reviews) ground the system in its runtime and its structure. Base-branch `REVIEW.md` rules, diff-triggered checklists, and visible suppressions/threshold exceptions keep review focused without letting authors edit their own judges.
 
 **Formal plane.** Selective in-place contracts (Verus, LemmaScript, Pulse, Dafny), design models (TLA+, Quint, Apalache), SPOTs, and spec-clause mutation prove whole input spaces where the blast radius justifies it. Proof bugs loop back; spec bugs go to the human.
 
@@ -280,7 +285,7 @@ Putting the sources and ProofLab results side by side, a consistent architecture
 6. **Anchor proofs to running systems.** Trace replay, trusted-boundary tests, E2E flows, and runtime execution remain mandatory even at the Rattle frontier.
 7. **Separate authoring from judging.** Rules and gates live on the base branch; an author cannot edit its own grader.
 8. **Validate the checker.** Use mutation and seeded/historical defect benchmarks against known-bad inputs and clean controls, and report both.
-9. **Roll out observe-first and prune continuously.** Measure false positives, cap retries, delete unfixable flakes, and prune tests superseded by proofs.
+9. **Roll out observe-first and prune continuously.** Measure false positives, cap retries, delete unfixable flakes, prune tests superseded by proofs, and use sensor-state history to retire rules/sensors that never fail while fixing frequently failing ones.
 10. **Review evidence, not proofs.** Humans sign off on intent, assumption changes, and receipts — not generated proof lines.
 
 ---
@@ -314,6 +319,7 @@ The emerging way to build trustworthy systems is a separation of powers. Humans 
 - TLA+ model + generated traces: `reference/verification/tla/AuthToken.tla`, `AuthToken.cfg`, `traces.json`, `traces.rs`; extractor `reference/scripts/tla-traces.py`
 - Evaluation corpus: `reference/evaluation/defects.json`, `reference/evaluation/checklist.json`, `reference/evaluation/layer-results.json`, `reference/evaluation/README.md`
 - Verification receipts and gates: `reference/PR_RECEIPT.md`, `reference/scripts/trust-gate.mjs`, `reference/verification/verified-sources.json`, `.github/workflows/verification.yml`
+- Maintainability sensors demo: `reference/scripts/sensors.py`, `reference/scripts/sensors.test.py`, `reference/evaluation/sensors-config.json`, `reference/evaluation/sensor-fixtures/coverage-mutation-gap.json`
 
 ### Primary external sources
 
@@ -323,6 +329,7 @@ The emerging way to build trustworthy systems is a separation of powers. Humans 
 - Anthropic companion posts: *How the Claude Code team does code review* (October 15, 2026), *Using a "chaos loop" to harden the Claude Docs launch* (November 17, 2026), *Our PRs doubled every 45 days* (December 8, 2026): https://claude.dev/blog/solving-code-review-at-anthropic/ · https://claude.dev/blog/chaos-loop-claude-docs-launch/ · https://claude.dev/blog/our-prs-doubled-every-45-days/
 - Anthropic — `anthropics/rattle` repository (Apache-2.0; created December 17, 2026; research preview, unmaintained, unaudited): https://github.com/anthropics/rattle/tree/main — including `README.md`, `rattle/docs/THREAT_MODEL.md`, `antt/README.md`, `x86-model/README.md`
 - Microsoft Research (Nik Swamy and Shuvendu K. Lahiri) — *Spotting Specification Gaps with Small Proof-Oriented Tests* (April 16, 2026): https://risemsr.github.io/blog/2026-04-16-spotting-specs/
+- Birgitta Böckeler (Thoughtworks) — *Maintainability sensors for coding agents* (May 27, 2026): https://martinfowler.com/articles/sensors-for-coding-agents.html
 - AWS Cedar verification: https://github.com/cedar-policy/cedar-spec · https://github.com/cedar-policy/cedar
 - Rust verification ecosystem: https://github.com/model-checking/kani · https://github.com/model-checking/verify-rust-std · https://github.com/verus-lang/verus · https://github.com/AeneasVerif/aeneas
 - Proof assistants and languages: https://github.com/leanprover/lean4 · https://github.com/dafny-lang/dafny · https://github.com/FStarLang/FStar · https://github.com/midspiral/lemmascript · https://github.com/Z3Prover/z3

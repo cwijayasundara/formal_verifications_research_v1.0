@@ -799,7 +799,7 @@
       </div>
       <div class="card prose">
         <p>
-          At the empirical end, linters catch structural and pattern mistakes; unit tests pin known cases; end-to-end tests drive real user flows; property-based tests generate many inputs against invariants; differential tests compare a new implementation to a legacy oracle; fuzzing and deterministic simulation explore deep state and fault schedules; mutation testing grades tests by injecting bugs. These methods are cheap for agents to generate, cheap to re-run, and grounded in the real runtime.
+          At the empirical end, linters catch structural and pattern mistakes; unit tests pin known cases; end-to-end tests drive real user flows; property-based tests generate many inputs against invariants; differential tests compare a new implementation to a legacy oracle; fuzzing and deterministic simulation explore deep state and fault schedules; mutation testing grades tests by injecting bugs. Maintainability sensors extend the same loop: lint thresholds tuned to AI failure modes (function args/length, file length, cyclomatic complexity) with self-correction guidance and reasoned suppressions, dependency/layer rules, coverage-vs-mutation gap checks, and scheduled modularity/security/data-handling reviews. These methods are cheap for agents to generate, cheap to re-run, and grounded in the real runtime.
         </p>
         <p>
           At the formal end, model checking (TLA+, Quint, Apalache) exhaustively explores a finite protocol or state-machine model and returns concrete counterexample traces. Bounded model checking (Kani and similar tools) checks bit-precise properties up to a loop or input bound. Deductive verification (Verus, LemmaScript, Pulse, Dafny, F*) proves contracts for <strong>all</strong> inputs in the stated domain. End-to-end stacks (CompCert, seL4, Rattle/AnTT) push proofs from source or IR down to machine code or a kernel model.
@@ -1149,6 +1149,7 @@
         <div class="card-flat"><strong>Verus, Z3, Rust, and vstd are trusted.</strong><p>The SHA-256 manifest guards against post-verification edits and the trust gate scans for escapes, but neither proves the toolchain sound.</p></div>
         <div class="card-flat"><strong>cargo-mutants has a macro blind spot.</strong><p>It sees <code>src/auth.rs</code>, not the <code>verus!</code> pricing body. Spec mutation and seeded defects fill that gap here; a larger Verus codebase needs a macro-aware mutation strategy.</p></div>
         <div class="card-flat"><strong>Observe mode only.</strong><p>The stamp gate tests all three modes, but CI configures <code>observe</code>, as the implementation plan requires before enforcement; false-positive rates need real team data.</p></div>
+        <div class="card-flat"><strong>Maintainability sensors are a narrow demo.</strong><p>The sensor CLI covers Python <code>reference/python/prooflab/*.py</code> only; the coverage-mutation gap fixture is labeled synthetic; no LLM inferential modularity/coupling review was run; and no durable multi-run real sensor history exists yet. Suppressions and threshold changes are visible review entry points, not silent passes.</p></div>
         <div class="card-flat"><strong>Phase 3 is a demo, not production hardening.</strong><p>ProofLab now includes a seeded DST simulator, deterministic boundary fuzzer, multi-language TCB audit, and nightly workflow across Rust, Python, and TypeScript (21 tests each for Python/TypeScript; identical DST hashes across languages; 6 trusted items / 81 trusted LoC). It is not a production distributed service, has no hosted 24/7 fuzzing or cargo-fuzz/libFuzzer, and Rattle/AnTT, verify-rust-std, and Lean/Aeneas/LemmaScript remain on the R&amp;D watchlist, not deployed.</p></div>
         <div class="card-flat"><strong>Contract prover is a Stage 1 pure-subset prototype.</strong><p><code>prover/</code> verifies only pure <code>Int</code>/<code>Bool</code> functions with module-local calls and positive literal divisors; strings, floats/JS <code>number</code>, collections, loops, recursion, imports, and effects are rejected. Z3 is a trusted oracle (no checked proof certificates), both frontends, the IR/SMT encoder, and cache are trusted, TypeScript verified code uses <code>bigint</code> with literals above 2^53−1 rejected, and a weakened contract can still prove a wrong body. An AnTT-style kernel with proof certificates remains watchlist work.</p></div>
         <div class="card-flat" style="grid-column:1/-1;"><strong>Intent still belongs to humans.</strong><p>ProofLab's decision cards were authored by me. The largest residual risk is a specification that is precise, two-sided, proved, and still wrong about what the user wanted; PDD Kit keeps that step visible rather than automating it away.</p></div>
@@ -1186,7 +1187,7 @@
             <li><strong>Anchor proofs to running systems.</strong> Trace replay, trusted-boundary tests, E2E flows, and runtime execution remain mandatory even at the Rattle frontier.</li>
             <li><strong>Separate authoring from judging.</strong> Rules and gates live on the base branch; an author cannot edit its own grader.</li>
             <li><strong>Validate the checker.</strong> Use mutation and seeded/historical defect benchmarks against known-bad inputs and clean controls, and report both.</li>
-            <li><strong>Roll out observe-first and prune continuously.</strong> Measure false positives, cap retries, delete unfixable flakes, and prune tests superseded by proofs.</li>
+            <li><strong>Roll out observe-first and prune continuously.</strong> Measure false positives, cap retries, delete unfixable flakes, prune tests superseded by proofs, and use sensor-state history to retire rules/sensors that never fail while fixing frequently failing ones.</li>
             <li><strong>Review evidence, not proofs.</strong> Humans sign off on intent, assumption changes, and receipts — not generated proof lines.</li>
           </ol>
         </div>
@@ -1299,6 +1300,7 @@
         <div><a href="https://claude.dev/blog/our-prs-doubled-every-45-days/" target="_blank" rel="noopener">Anthropic — Our PRs doubled every 45 days (Dec 8, 2026)</a></div>
         <div><a href="https://github.com/anthropics/rattle/tree/main" target="_blank" rel="noopener">anthropics/rattle — research preview, unmaintained, unaudited (Dec 17, 2026)</a></div>
         <div><a href="https://risemsr.github.io/blog/2026-04-16-spotting-specs/" target="_blank" rel="noopener">MSR — Spotting Specification Gaps with SPOTs (Apr 16, 2026)</a></div>
+        <div><a href="https://martinfowler.com/articles/sensors-for-coding-agents.html" target="_blank" rel="noopener">Böckeler — Maintainability sensors for coding agents (May 27, 2026)</a></div>
         <div><a href="https://github.com/cedar-policy/cedar-spec" target="_blank" rel="noopener">AWS Cedar — cedar-spec / cedar-lean / cedar-drt</a></div>
         <div><a href="https://github.com/verus-lang/verus" target="_blank" rel="noopener">Verus · Kani · verify-rust-std · Aeneas</a></div>
         <div><a href="https://github.com/leanprover/lean4" target="_blank" rel="noopener">Lean 4 · Dafny · F* · LemmaScript · Z3</a></div>
@@ -1307,10 +1309,10 @@
         <div><a href="https://github.com/sourcefrog/cargo-mutants" target="_blank" rel="noopener">StrykerJS · cargo-mutants</a></div>
       </div>
       <p style="margin-top:14px;">
-        Repository artifacts: <code>docs/formal-verification-whitepaper.md</code> (text) · <code>docs/verifying-agent-code-at-scale.md</code> · <code>docs/implementation-plan.md</code> · <code>reference/RESULTS.md</code> · <code>reference/README.md</code> · <code>prover/README.md</code> · <code>prover/RESULTS.md</code> · <code>prover/THREAT_MODEL.md</code> · <code>docs/phase3-rd-watchlist.md</code> · <code>plugins/formal-verification/README.md</code>.
+        Repository artifacts: <code>docs/formal-verification-whitepaper.md</code> (text) · <code>docs/verifying-agent-code-at-scale.md</code> · <code>docs/implementation-plan.md</code> · <code>reference/RESULTS.md</code> · <code>reference/README.md</code> · <code>prover/README.md</code> · <code>prover/RESULTS.md</code> · <code>prover/THREAT_MODEL.md</code> · <code>docs/phase3-rd-watchlist.md</code> · <code>reference/scripts/sensors.py</code> · <code>plugins/formal-verification/README.md</code>.
       </p>
       <p style="margin-top:8px;">
-        ProofLab and contract-prover measurements are original results from this build; seeded defects and checklist items are synthetic demonstration artifacts, not production incident data. Rattle is a research preview and must not be deployed to production; its threat-model structure and design principles are adapted with attribution in <code>prover/THREAT_MODEL.md</code>, and no Rattle code is used. This single-file guide works offline with zero external dependencies; theme and checklist progress are stored locally in your browser.
+        ProofLab and contract-prover measurements are original results from this build; seeded defects, checklist items, and the coverage-mutation gap fixture are synthetic demonstration artifacts, not production incident data. Rattle is a research preview and must not be deployed to production; its threat-model structure and design principles are adapted with attribution in <code>prover/THREAT_MODEL.md</code>, and no Rattle code is used. This single-file guide works offline with zero external dependencies; theme and checklist progress are stored locally in your browser.
       </p>
     </footer>
   </main>
@@ -1762,7 +1764,7 @@
           pi: "Native Pi skill + `AGENTS.md` + `pdd-kit --agents pi` (built-in `ast_grep`) + CI `trust-gate.mjs`."
         };
 
-        const emp = ["Fast lint, typecheck, and smoke check in CI."];
+        const emp = ["Fast lint, typecheck, and smoke check in CI.", "Maintainability sensors: tuned lint thresholds with self-correction guidance, dependency/layer rules, and coverage-vs-mutation gap checks; suppressions must carry a reason."];
         if (risk >= 1 || domain === "ui" || domain === "crud") emp.push("Repo-local `verify` skill running real app flows (browser/CDP, simulator, or API harness) + feature map.");
         if (risk >= 2 || ["auth", "billing", "parser", "migration", "systems"].includes(domain)) {
           emp.push(`Property-based tests via <strong>${pbtMap[lang]}</strong> (round-trip, invariants, idempotency, equivalence).`);
