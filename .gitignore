@@ -16,3 +16,5 @@ reference/verification/tla/AuthToken.dot
 reference/evaluation/mutants.out/
 
 reference/ts/node_modules/
+
+prover/ts/node_modules/
