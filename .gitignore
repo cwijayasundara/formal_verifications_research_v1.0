@@ -14,3 +14,5 @@ reference/scripts/__pycache__/
 reference/verification/tla/AuthToken.dot
 
 reference/evaluation/mutants.out/
+
+reference/ts/node_modules/
