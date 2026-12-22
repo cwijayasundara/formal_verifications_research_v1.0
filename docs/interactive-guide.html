@@ -286,7 +286,7 @@
     /* Metric strip */
     .metrics-strip {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 12px;
       margin-top: 24px;
     }
@@ -703,6 +703,11 @@
           <div class="metric-lbl">Proof escapes with 2 trusted boundaries tested</div>
           <div class="metric-src">trust gate · 6/6 tests</div>
         </div>
+        <div class="metric">
+          <div class="metric-val" style="color:var(--ok);">3/3 × 2</div>
+          <div class="metric-lbl">Pricing functions proved in Python &amp; TypeScript (contract prover)</div>
+          <div class="metric-src">43 prover tests · Z3 · 2026-12-21</div>
+        </div>
       </div>
     </section>
 
@@ -722,7 +727,7 @@
           The failure mode is not bad code. It is evidence that is green on the wrong thing. GitHub Next's PDD Kit names four interlocking failures: <strong>plans aren't binding</strong>, <strong>tests check what was built</strong> rather than what was meant, <strong>line-by-line review doesn't scale</strong>, and <strong>“vibe verification”</strong> produces vacuous or one-sided proofs for code that still fails the user. A proof that “only the right password gets a token” is satisfied by a login that denies everyone. A shipping-fee check at <code>$49.99</code> and <code>$50.01</code> misses the <code>$50.00</code> boundary. The checkmark is not the guarantee. The specification is.
         </p>
         <p>
-          I studied the primary sources — PDD Kit, Anthropic's Claude Code verification material, and Rattle — then implemented the adoption roadmap in this repository as a runnable harness, <strong>ProofLab</strong>. It applies Phases 0–2 of the implementation plan to two modules: a pricing/coupon/shipping core verified in place with Verus contracts, and an auth token state machine model-checked in TLA+ and replayed against Rust. Every number below is reproducible from <code>reference/RESULTS.md</code>.
+          I studied the primary sources — PDD Kit, Anthropic's Claude Code verification material, and Rattle — then implemented the adoption roadmap in this repository as a runnable harness, <strong>ProofLab</strong>. It applies Phases 0–3 of the implementation plan to two modules: a pricing/coupon/shipping core verified in place with Verus contracts, and an auth token state machine model-checked in TLA+ and replayed against Rust, Python, and TypeScript — plus seeded DST/fuzzing, a multi-language TCB audit, and an agent-friendly contract prover for a pure Python/TypeScript subset (<code>prover/</code>, SMT-LIB2 → Z3). Every number below is reproducible from <code>reference/RESULTS.md</code> and <code>prover/RESULTS.md</code>.
         </p>
 
         <div class="takeaways">
@@ -736,13 +741,16 @@
           </div>
           <div class="takeaway trs">
             <strong>Keep the trusted computing base small, explicit, and empirically tested.</strong>
-            ProofLab names exactly two <code>// TRUSTED:</code> parsing wrappers and one caller-supplied clock; each wrapper has a passing test; the trust gate reports <code>1 verified source, 2 trusted boundaries, 0 escapes</code>; five seeded violation fixtures (escapes in verified or verification sources, missing justification, missing test mapping, stale hash) fail the gate. A receipt records every requirement as <strong>Proven</strong>, <strong>Tested</strong>, <strong>Trusted</strong>, or <strong>Not applicable</strong>, and four example tests superseded by proofs were pruned (28 → 24 tests, all green).
+            ProofLab names exactly two <code>// TRUSTED:</code> parsing wrappers in Rust (mirrored by two each in Python and TypeScript; TCB audit: 6 trusted items / 81 trusted LoC) and one caller-supplied clock; each wrapper has a passing test; the trust gate reports <code>1 verified source, 2 trusted boundaries, 0 escapes</code>; five seeded violation fixtures (escapes in verified or verification sources, missing justification, missing test mapping, stale hash) fail the gate. A receipt records every requirement as <strong>Proven</strong>, <strong>Tested</strong>, <strong>Trusted</strong>, or <strong>Not applicable</strong>, and four example tests superseded by proofs were pruned (28 → 24 tests after pruning; 32 Rust tests after Phase 3, plus 21 each for Python and TypeScript, all green).
           </div>
           <div class="takeaway accent">
             <strong>Formal verification is selective infrastructure, not a repo-wide rewrite.</strong>
             It belongs on Tier 2–3 surfaces: auth and permissions, pricing and billing, parsers, and state machines. Rattle's research preview shows AI-assisted proof can reach real systems performance — verified zlib, a ray tracer, and an x86/Linux model — while showing why production adoption is still premature and why every proof needs a threat model. The practical architecture is a separation of powers: humans own intent, empirical tests ground reality, formal methods remove input-space blind spots, a small explicit TCB names what remains unproved, and an evidence gate makes the result reviewable.
           </div>
         </div>
+        <p>
+          A later Phase 3 pass added seeded DST, deterministic boundary fuzzing, a multi-language TCB audit, and Rust/Python/TypeScript parity harnesses (identical DST hashes across languages; 6 trusted items / 81 trusted LoC). A Stage 1 polyglot contract prover (<code>prover/</code>, 43 tests) then proved the pure Python and TypeScript pricing functions <strong>3/3 each</strong> via SMT-LIB2 → Z3, with opaque-by-default calls and controlled unfolding, declaration-level caching, deterministic JSON counterexamples, and a Rattle-adapted threat model; its scope is a pure Int/Bool subset with Z3 as a trusted oracle (no checked proof certificates yet).
+        </p>
         <p class="small-note">The rest of this paper covers the specification crisis, what formal verification guarantees, PDD Kit, Rattle, the industry landscape, my ProofLab build, the measurements, the gaps, and the emerging architecture.</p>
       </div>
     </section>
@@ -996,7 +1004,7 @@
           <span class="section-kicker">06 · My build</span>
           <h2>ProofLab, from empirical baseline to formal gate</h2>
           <p class="section-desc">
-            I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated <code>docs/implementation-plan.md</code> as the specification and implemented Phases 0–2 as a small Rust crate plus scripts under <code>reference/</code>: <strong>ProofLab</strong>.
+            I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated <code>docs/implementation-plan.md</code> as the specification and implemented Phases 0–3 as a small Rust crate plus scripts under <code>reference/</code>: <strong>ProofLab</strong>, with Python and TypeScript parity harnesses and a polyglot contract prover under <code>prover/</code>.
           </p>
         </div>
       </div>
@@ -1012,6 +1020,12 @@
         </p>
         <p>
           Then the formal layer: <strong>Verus in-place contracts</strong> on <code>apply_coupon</code>, <code>shipping_fee</code>, and <code>order_total</code>; <strong>seven SPOTs</strong> covering both sides of the 4999/5000 cutoff, coupon-before-cutoff at 5000/10%, 5000/0%, 100% coupon, floor rounding (101 at 10% = 90), and 0% identity; a <strong>TLA+ auth model</strong> with named actions, finite bounds, a <code>terminal_seen</code> history variable to catch resurrection, and invariants <code>TypeOK</code>, <code>TerminalNeverUsable</code>, <code>IssuedNeverUsable</code>, <code>NoResurrection</code>, and <code>RoleNeverChanges</code>; <strong>trace replay</strong> over deterministic TLC state-graph paths up to depth 4; <strong>spec-clause mutation</strong> (6 Verus contract flips, 3 TLA+ model mutations) that never hides a survivor; and a <strong>trust gate</strong> scanning escapes, <code>// TRUSTED:</code> justifications and test mappings, and verified-source hashes, plus a validated PR receipt and CI workflow.
+        </p>
+        <p>
+          <strong>v3: continuous hardening and polyglot parity (Phase 3).</strong> A seeded deterministic simulation testing (DST) simulator wraps the auth token state machine with an injectable logical clock, SplitMix64 RNG, in-memory disk with injected write failures and crash/reload, and per-step usability/terminal-state invariants. A deterministic seeded boundary fuzzer targets the <code>TRUSTED</code> parsers with shrinking and seed replay. A multi-language <code>tcb-audit</code> counts trusted items and trusted LoC into <code>reference/verification/tcb-report.json</code>, and a nightly workflow (<code>.github/workflows/phase3-nightly.yml</code>) runs enlarged budgets. Python and TypeScript harnesses mirror pricing, auth, boundary parsing, property/differential tests, and TLA+ trace replay against the same model and traces. Measured: Rust 32 tests, Python 21, TypeScript 21; Hypothesis/fast-check 800 generated cases/runs each; seed 42/100 steps gives identical <code>trace_hash=e4c23079b3050775</code> / <code>final_digest=3972e90693deaa90</code> in all three languages; 200-seed sweep gives 705 write failures, 2,510 reloads, 0 violations; boundary fuzz 0 failures; TCB audit 6 trusted items / 81 trusted LoC / 1,815 source LoC (ratio 0.044628). This is a demo over an in-repo token service and parsers, not production hardening; the nightly schedule was not run locally and there is no hosted 24/7 fuzzing or <code>cargo-fuzz</code>/libFuzzer.
+        </p>
+        <p>
+          <strong>v4: Stage 1 agent-friendly contract prover for Python/TypeScript (<code>prover/</code>, 2026-12-21).</strong> Because Python has no in-place proof backend here and TypeScript's LemmaScript is a tech preview, <code>prover/</code> verifies pure <code>Int</code>/<code>Bool</code> functions in a defined subset: <code>requires</code>/<code>ensures</code> contracts, immutable locals, conditionals, module-local calls, and positive-literal floor division. Python <code>ast</code> and TypeScript compiler API frontends emit one canonical JSON IR; the SMT encoder ground-instantiates callee contracts (opaque by default) or bodies (<code>--unfold</code>); Z3 returns <code>unsat</code>/<code>sat</code>/<code>unknown</code>; <code>sat</code> yields parameter counterexamples; unsupported constructs yield diagnostics and are never reported proved. Reused from Rattle/AnTT design (attributed; no Rattle code vendored, installed, or executed): no mutable goal state, opaque-by-default with controlled unfolding, declaration-level content-hash caching, and a threat model naming Z3 as an unverified oracle, both frontends, the IR/SMT encoder, cache, and specs as trusted, with no claims about time, memory, side channels, strings/floats/collections/JS <code>number</code>, or proof certificates. Measured: 43 tests pass; Python and TypeScript pricing 3/3 proved each with identical canonical IR; 3 seeded defects per language caught with concrete counterexamples (<code>total=5000</code>; <code>subtotal=100, percent=0</code>; <code>subtotal=2, percent=23</code>); cache miss → hit; opaque caller fails while <code>--unfold</code> caller proves on a contract-only fixture; a weakened contract can still prove a wrong body (spec quality stays human-owned). TypeScript verified code uses <code>bigint</code>; literals above 2^53−1 are rejected.
         </p>
         <p>
           No independent LLM reviewer or adversary agents were run: this environment has no subagent tool, and I will not claim multi-agent review that did not happen. SPOTs, spec mutation, and the trust gate are the automated stand-ins; the two-reviewer/two-adversary loop remains a documented gap.
@@ -1032,7 +1046,7 @@
           <span class="section-kicker">07 · What I measured</span>
           <h2>The layered comparison: 8/12 → 12/12</h2>
           <p class="section-desc">
-            All figures come from <code>reference/RESULTS.md</code> (runs on December 20, 2026): Rust 1.99.1, Verus <code>0.2026.12.13.c2ee748</code>, TLA+ tools 1.8.0 on OpenJDK 21, Node 26, Python 3.15, <code>cargo-mutants</code> 27.1.0, and <code>proptest</code> 1.12.0.
+            All figures come from <code>reference/RESULTS.md</code> (runs on December 20–21, 2026) and <code>prover/RESULTS.md</code> (2026-12-21): Rust 1.99.1, Verus <code>0.2026.12.13.c2ee748</code>, TLA+ tools 1.8.0 on OpenJDK 21, Node 26.13.0, Python 3.15.2, <code>cargo-mutants</code> 27.1.0, <code>proptest</code> 1.12.0, <code>hypothesis</code> 6.177.1, <code>fast-check</code> 5.0.1, TypeScript 5.9.3 for the prover frontend (7.1.2 for the parity harness), and Z3 4.16.0.
           </p>
         </div>
       </div>
@@ -1094,6 +1108,27 @@
         <p>
           The layered evaluation is the most useful result for a team deciding where to spend effort. Formal verification did not replace the property, differential, and auth tests; it closed specific gaps they left open and made the spec itself testable. The empirical layer caught four defects the formal model did not directly cover; the formal layer caught four the empirical suite missed.
         </p>
+        <div class="grid-2" style="margin-top:16px;">
+          <div class="card-flat">
+            <strong>Phase 3 — continuous hardening (2026-12-21)</strong>
+            <ul class="clean-list">
+              <li><strong>Tests:</strong> Rust 32, Python 21, TypeScript 21; Hypothesis/fast-check 800 generated cases/runs each; TLA+ replay 95 traces / 332 steps in all three languages.</li>
+              <li><strong>DST:</strong> seed 42/100 identical <code>trace_hash=e4c23079b3050775</code> / <code>final_digest=3972e90693deaa90</code> in Rust/Python/TypeScript; 200×100 sweep: 705 write failures, 2,510 reloads, 0 violations.</li>
+              <li><strong>Fuzzing:</strong> 0 failures (Rust 10,000 iterations; Python/TypeScript 2,000 each); TCB audit 6 trusted items / 81 trusted LoC / 1,815 source LoC (ratio 0.044628), 6/6 tests.</li>
+              <li><strong>Scope:</strong> in-repo token-service demo; nightly workflow configured with enlarged budgets (not run on schedule locally); no hosted 24/7 OSS-Fuzz or <code>cargo-fuzz</code>/libFuzzer.</li>
+            </ul>
+          </div>
+          <div class="card-flat">
+            <strong>Polyglot contract prover (<code>prover/</code>, 2026-12-21)</strong>
+            <ul class="clean-list">
+              <li><strong>Tests:</strong> 43 pass; Python and TypeScript pricing examples <strong>3/3 proved</strong> each; canonical IR parity identical.</li>
+              <li><strong>Seeded defects:</strong> 3 per language caught with counterexamples (<code>total=5000</code>; <code>subtotal=100, percent=0</code>; <code>subtotal=2, percent=23</code>).</li>
+              <li><strong>Agent-friendly:</strong> opaque-by-default calls with <code>--unfold</code>, declaration-level cache (miss → hit), deterministic JSON diagnostics and counterexamples.</li>
+              <li><strong>Rattle reuse:</strong> threat-model structure/terminology and design principles adapted from <code>anthropics/rattle</code> (Apache-2.0); no Rattle code vendored or executed; Rattle stays on the watchlist.</li>
+              <li><strong>Limits:</strong> pure Int/Bool subset, module-local calls, positive literal divisors, Z3 trusted oracle without checked proof certificates; weakened-contract spec gap demonstrated.</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1115,6 +1150,7 @@
         <div class="card-flat"><strong>cargo-mutants has a macro blind spot.</strong><p>It sees <code>src/auth.rs</code>, not the <code>verus!</code> pricing body. Spec mutation and seeded defects fill that gap here; a larger Verus codebase needs a macro-aware mutation strategy.</p></div>
         <div class="card-flat"><strong>Observe mode only.</strong><p>The stamp gate tests all three modes, but CI configures <code>observe</code>, as the implementation plan requires before enforcement; false-positive rates need real team data.</p></div>
         <div class="card-flat"><strong>Phase 3 is a demo, not production hardening.</strong><p>ProofLab now includes a seeded DST simulator, deterministic boundary fuzzer, multi-language TCB audit, and nightly workflow across Rust, Python, and TypeScript (21 tests each for Python/TypeScript; identical DST hashes across languages; 6 trusted items / 81 trusted LoC). It is not a production distributed service, has no hosted 24/7 fuzzing or cargo-fuzz/libFuzzer, and Rattle/AnTT, verify-rust-std, and Lean/Aeneas/LemmaScript remain on the R&amp;D watchlist, not deployed.</p></div>
+        <div class="card-flat"><strong>Contract prover is a Stage 1 pure-subset prototype.</strong><p><code>prover/</code> verifies only pure <code>Int</code>/<code>Bool</code> functions with module-local calls and positive literal divisors; strings, floats/JS <code>number</code>, collections, loops, recursion, imports, and effects are rejected. Z3 is a trusted oracle (no checked proof certificates), both frontends, the IR/SMT encoder, and cache are trusted, TypeScript verified code uses <code>bigint</code> with literals above 2^53−1 rejected, and a weakened contract can still prove a wrong body. An AnTT-style kernel with proof certificates remains watchlist work.</p></div>
         <div class="card-flat" style="grid-column:1/-1;"><strong>Intent still belongs to humans.</strong><p>ProofLab's decision cards were authored by me. The largest residual risk is a specification that is precise, two-sided, proved, and still wrong about what the user wanted; PDD Kit keeps that step visible rather than automating it away.</p></div>
       </div>
     </section>
@@ -1243,7 +1279,7 @@
           PDD Kit, Cedar, and the wider ecosystem point to the constructive answer: make intent explicit, make specifications two-sided, prove what matters, test the trusted boundary, and turn the result into a receipt a human can review. Rattle shows where the frontier could go — verified code down to machine bytes — and why every guarantee must ship with a threat model, explicit holes, and a reminder to run the program.
         </p>
         <p>
-          ProofLab was small, but it measured the difference. The empirical suite caught 8 of 12 seeded defects; the formal layer caught the boundary and state-transition gaps it missed, bringing the combined result to 12 of 12, with 9 of 9 spec mutants killed, 49 distinct TLC states without violation, 95 traces replayed without divergence, and a trust gate naming exactly two external assumptions and zero escapes. It also showed where work remains: the <code>verus!</code> mutation blind spot, the finite model, the unproved parsers and clock, and the human decision cards no solver can write for you.
+          ProofLab was small, but it measured the difference. The empirical suite caught 8 of 12 seeded defects; the formal layer caught the boundary and state-transition gaps it missed, bringing the combined result to 12 of 12, with 9 of 9 spec mutants killed, 49 distinct TLC states without violation, 95 traces replayed without divergence, and a trust gate naming exactly two external assumptions and zero escapes. A later Phase 3 pass added cross-language DST/fuzzing and a 6-item TCB audit; the Stage 1 contract prover then proved the pure Python and TypeScript pricing functions 3/3 each via SMT-LIB2 → Z3 and caught the same seeded defects with counterexamples, while naming its narrow subset and trusted Z3 oracle as limits. It also showed where work remains: the <code>verus!</code> mutation blind spot, the finite model, the unproved parsers and clock, the prover's trusted oracle, and the human decision cards no solver can write for you.
         </p>
         <p>
           The emerging way to build trustworthy systems is a separation of powers. Humans define intent. Empirical tests ground reality. Formal methods quantify over the model. An explicit, tested trust boundary names what remains unproved. A receipt makes the claim reviewable. The proofs we ship should be as strong as the claims we make — and nothing like as hollow as a green checkmark.
@@ -1271,10 +1307,10 @@
         <div><a href="https://github.com/sourcefrog/cargo-mutants" target="_blank" rel="noopener">StrykerJS · cargo-mutants</a></div>
       </div>
       <p style="margin-top:14px;">
-        Repository artifacts: <code>docs/formal-verification-whitepaper.md</code> (text) · <code>docs/verifying-agent-code-at-scale.md</code> · <code>docs/implementation-plan.md</code> · <code>reference/RESULTS.md</code> · <code>reference/README.md</code> · <code>plugins/formal-verification/README.md</code>.
+        Repository artifacts: <code>docs/formal-verification-whitepaper.md</code> (text) · <code>docs/verifying-agent-code-at-scale.md</code> · <code>docs/implementation-plan.md</code> · <code>reference/RESULTS.md</code> · <code>reference/README.md</code> · <code>prover/README.md</code> · <code>prover/RESULTS.md</code> · <code>prover/THREAT_MODEL.md</code> · <code>docs/phase3-rd-watchlist.md</code> · <code>plugins/formal-verification/README.md</code>.
       </p>
       <p style="margin-top:8px;">
-        ProofLab measurements are original results from this build; seeded defects and checklist items are synthetic demonstration artifacts, not production incident data. Rattle is a research preview and must not be deployed to production. This single-file guide works offline with zero external dependencies; theme and checklist progress are stored locally in your browser.
+        ProofLab and contract-prover measurements are original results from this build; seeded defects and checklist items are synthetic demonstration artifacts, not production incident data. Rattle is a research preview and must not be deployed to production; its threat-model structure and design principles are adapted with attribution in <code>prover/THREAT_MODEL.md</code>, and no Rattle code is used. This single-file guide works offline with zero external dependencies; theme and checklist progress are stored locally in your browser.
       </p>
     </footer>
   </main>
@@ -1546,7 +1582,7 @@
           ]
         },
         prooflab: {
-          banner: `<div class="callout ok"><strong>ProofLab — measured on 2026-12-20</strong> — Phase 0–2 artifacts applied to a pricing core (Verus) and an auth token state machine (TLA+/TLC + trace replay). Verdicts are computed by <code>proof_pack.py</code>, not by a model.</div>`,
+          banner: `<div class="callout ok"><strong>ProofLab — measured 2026-12-20 / 21</strong> — Phases 0–2 applied to a pricing core (Verus) and an auth token state machine (TLA+/TLC + trace replay); Phase 3 adds DST, seeded fuzzing, TCB audit, and Rust/Python/TypeScript parity; <code>prover/</code> (43 tests, SMT-LIB2 → Z3) proves the pure Python/TypeScript pricing functions 3/3 each with a Rattle-adapted threat model. Verdicts are computed by <code>proof_pack.py</code>, not by a model.</div>`,
           viewBox: "0 0 760 360",
           nodes: [
             { id: "f1", label: "Intent Artifact", sub: "Decision Cards · DC-*", x: 24, y: 38, w: 150, h: 66, fill: "var(--bg-subtle)", stroke: "var(--border-strong)", kind: "Human Gate",
