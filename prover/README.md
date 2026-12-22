@@ -14,7 +14,7 @@ This is the pragmatic Stage 1 slice described in `docs/superpowers/specs/2026-12
 
 ## Verified subset
 
-- **Types**: `Int` (mathematical integers) and `Bool`. Python uses `int`/`bool`; TypeScript uses `bigint`/`boolean` (JS `number` rejected).
+- **Types**: `Int` (mathematical integers) and `Bool`. Python uses `int`/`bool`; TypeScript uses `bigint`/`boolean` (JS `number` rejected; `bigint` literals above `2^53-1` are rejected because IR integers are JSON numbers in this stage).
 - **Expressions**: integer/bool literals, variables, `+ - * // %` (floor semantics; divisor must be a positive integer literal), comparisons, `and/or/not` (Python) or `&&/||/!` (TS), `if/else` expressions or `?:`, `floorDiv`/`floorMod` builtins, calls to other functions in the same file, fresh immutable local bindings, final `return`.
 - **Contracts**: Python decorators `@requires("...")` / `@ensures("...")` (from `proverlib.contracts`, no-ops at runtime); TypeScript leading comments `//@ requires: ...` and `//@ ensures: ...`; postconditions use `result`.
 - **Rejected** (stable codes): imports, loops, recursion/cycles, mutation/reassignment, try/except, classes/objects, strings, floats/`number`, attributes/subscripts, lambdas/comprehensions, async, malformed contracts (`unsupported_import`, `unsupported_statement`, `unsupported_expression`, `unsupported_type`, `unsupported_recursion`, `unsupported_divisor`, `missing_contract`, `malformed_contract`, `invalid_ir`, `unbound_variable`, `frontend_error`, `no_functions`).

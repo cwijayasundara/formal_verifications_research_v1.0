@@ -32,7 +32,7 @@ Assuming the trusted base below is correct, for a function checked in the verifi
 
 ## Assumptions
 
-- Inputs are mathematical integers/booleans within declared `requires`; Python has arbitrary precision, TypeScript verified code uses `bigint` only.
+- Inputs are mathematical integers/booleans within declared `requires`; Python has arbitrary precision, TypeScript verified code uses `bigint` only. TypeScript `bigint` literals above `2^53-1` are rejected (the IR encodes integer literals as JSON numbers).
 - Functions are pure, non-recursive, module-local, and use only the supported statements/expressions.
 - Division/modulo divisor is a positive integer literal; no overflow/representation concerns exist in the modeled integer semantics.
 - The Z3 binary is the pinned one from `reference/scripts/fetch-tools.sh` (Verus toolchain); `Z3_BIN`/`--z3` overrides are trusted.
