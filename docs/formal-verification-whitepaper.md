@@ -151,7 +151,7 @@ The synthesis is a risk-tiered portfolio: Tier 0–1 gets empirical checks and d
 
 ## 6. My build: ProofLab, from empirical baseline to formal gate
 
-I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated `docs/implementation-plan.md` as the specification, created the `formal-verification-whitepaper` branch, and implemented Phases 0–2 as a small Rust crate plus scripts under `reference/`: **ProofLab**.
+I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated `docs/implementation-plan.md` as the specification, created the `formal-verification-whitepaper` branch, and implemented Phases 0–3 as a small Rust crate plus scripts under `reference/`: **ProofLab** (with Phase 3 extended to Python and TypeScript parity harnesses).
 
 The demo has two deliberately different modules, matching the plan's Tier 2/3 recommendation:
 
@@ -186,6 +186,10 @@ Then the formal layer:
 6. **Trust gate and receipt:** `trust-gate.mjs` scans verified sources for `assume(`, `admit(`, `sorry`, `axiom`, `external_body`, and `unsafe`; requires each `// TRUSTED:` comment to have a justification and a `// TRUSTED-TEST:` mapping to an existing test; and checks a SHA-256 manifest recorded after Verus succeeds. The PR receipt records seven requirements, the spec mutation score, escape count, and new trusted assumptions, enforced by `check-receipt.mjs` and CI.
 
 No independent LLM reviewer or adversary agents were run: this environment has no subagent tool, and I will not claim multi-agent review that did not happen. SPOTs, spec mutation, and the trust gate are the automated stand-ins; the two-reviewer/two-adversary loop remains a documented gap.
+
+### v3: continuous hardening and polyglot parity (Phase 3)
+
+Phase 3 adds a deterministic simulation testing (DST) simulator over the auth token state machine: an injectable logical clock, SplitMix64 RNG, in-memory disk with injected write failures and crash/reload, and per-step usability/terminal-state invariants. A single integer seed replays a run, and the same seed produces identical `trace_hash` and `final_digest` in Rust, Python, and TypeScript. A deterministic seeded boundary fuzzer targets the `TRUSTED` parsers with input shrinking and seed replay, a `tcb-audit` script counts trusted annotations and trusted LoC across the three languages into a checked-in report, and a nightly workflow runs enlarged budgets. The Python and TypeScript harnesses mirror pricing, auth, boundary parsing, property/differential tests, and TLA+ trace replay against the same model and traces; neither has an in-place proof backend in this environment (TypeScript's LemmaScript is a tech preview and Python has none), so their formal artifact is model-based trace replay plus mirrored contracts of the Verus-proved pricing core. The R&D watchlist (Rattle/AnTT, `verify-rust-std`, Lean/Aeneas/LemmaScript) is documented in `docs/phase3-rd-watchlist.md`; no toolchain was graduated.
 
 ![Figure 4. ProofLab reference architecture and trust boundary](./figures/fig-04-prooflab-architecture.svg)
 
@@ -223,6 +227,10 @@ The four v1 misses are what formal methods are for. An exclusive `$50` cutoff an
 | Diff-checklist | 12 items; **9 triggered** on the demo changed paths; 4/4 unit tests pass |
 | PR receipt | **7 valid requirements** across Proven/Tested/Trusted/Not applicable; validator 4/4 tests |
 | Pruning | **28 → 24 tests** after deleting four example tests strictly superseded by the Verus proof; full suite green |
+| Phase 3 DST | Seed 42/100 steps: `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90` identical in Rust/Python/TypeScript; 200-seed × 100-step sweep: 705 write failures, 2,510 reloads, 0 violations in all three languages |
+| Phase 3 fuzzing | Rust `seed=1, iterations=10000, failures=0`; Python/TS `seed=1, iterations=2000, failures=0` |
+| Phase 3 polyglot harnesses | Python and TypeScript each **21 tests pass** (Hypothesis/fast-check 4 properties × 200 = 800 generated cases or runs; TLA+ trace replay 95 traces / 332 steps / 0 divergences) |
+| Phase 3 TCB audit | **6 trusted items** (2 per language), 81 trusted LoC, 1,815 source LoC, ratio 0.044628; 6/6 audit tests pass |
 
 Two honest details matter. `cargo-mutants` generated no mutants for `pricing.rs` — a tooling limitation, not evidence that the pricing tests are strong: the `verus!` macro body is outside what it parses, so pricing mutation comes from the spec-mutation harness and seeded-defect evaluation. And the Verus count of 14 includes three pricing functions, seven SPOTs, and supporting definitions; the claim that matters is zero errors plus the contracts and SPOTs. The spec-mutation matrix shows those contracts constrain behavior: flipping the cutoff to strict `>`, changing the factor to `101 - percent`, weakening the postcondition to `<=`, dropping preconditions, claiming shipping is always zero, or swapping fee branches all fail verification; allowing refresh from revoked, expiring into active, or escalating role on refresh all produce TLC counterexamples.
 
@@ -241,7 +249,7 @@ ProofLab is a small demonstration harness, and the paper is more useful if its l
 - **Verus, Z3, Rust, and `vstd` are trusted.** The SHA-256 manifest guards against post-verification edits and the trust gate scans for escapes, but neither proves the toolchain sound.
 - **`cargo-mutants` has a macro blind spot.** It sees `src/auth.rs`, not the `verus!` pricing body. Spec mutation and seeded defects fill that gap here; a larger Verus codebase needs a macro-aware mutation strategy.
 - **Observe mode only.** The stamp gate tests all three modes, but CI configures `observe`, as the implementation plan requires before enforcement; false-positive rates need real team data.
-- **Phase 3 is not built.** DST, continuous fuzzing, TCB-surface tracking, and Rattle/AnTT experiments are grounded in the sourced research, not code here.
+- **Phase 3 is a demo, not production hardening.** DST and seeded fuzzing run against an in-repo token-service simulation and boundary parsers, not a production distributed/storage service; there is no nightly-toolchain `cargo-fuzz`/libFuzzer or hosted 24/7 OSS-Fuzz deployment, and no Rattle/AnTT experiments were run. The nightly workflow is configured but was not executed on a schedule from the local environment. Python/TypeScript harnesses have no in-place proof backend here; TCB tracking has one snapshot, so the trend gate needs future audits. Rattle/AnTT, `verify-rust-std`, and Lean 4/Aeneas/LemmaScript remain on the watchlist in `docs/phase3-rd-watchlist.md`.
 - **Intent still belongs to humans.** ProofLab's decision cards were authored by me. The largest residual risk is a specification that is precise, two-sided, proved, and still wrong about what the user wanted; PDD Kit keeps that step visible rather than automating it away.
 
 ---

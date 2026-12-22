@@ -31,7 +31,7 @@ Tool binaries live in git-ignored `.tools/`; `reference/scripts/fetch-tools.sh` 
 
 ### Test suite (after pruning, Task 9)
 
-`cargo test` passes **24 tests** across six integration binaries:
+`cargo test` passes **32 tests** across eight integration binaries (24 after Phase 1 pruning + 8 Phase 3 DST/fuzz tests):
 
 | Binary | Tests | Notes |
 | --- | --- | --- |
@@ -41,6 +41,8 @@ Tool binaries live in git-ignored `.tools/`; `reference/scripts/fetch-tools.sh` 
 | `trace_replay` | 1 | Replays 95 TLA+-generated traces / 332 steps |
 | `trusted_boundary` | 3 | Empirical tests for the two `// TRUSTED:` wrappers |
 | `unit_baseline` | 3 | Retained end-to-end order tests; 4 superseded example tests pruned |
+| `dst` | 3 | Phase 3: seed replay determinism, 200-seed sweep with faults, divergence |
+| `fuzz_boundary` | 5 | Phase 3: 10,000-iteration bounded fuzz + known-case/determinism tests |
 
 ### Property-based tests
 
@@ -163,11 +165,69 @@ Results:
 - Trusted wrappers (`// TRUSTED:`): `decode_rule`, `parse_coupon_percent` in `src/boundary.rs`, each mapped to a passing empirical test in `tests/trusted_boundary.rs`.
 - Receipt: `receipt valid: 7 requirements`; statuses Proven/Tested/Trusted/Not applicable; Spec Mutation Score 9/9 killed; Proof Escapes 0; New trusted assumptions 2.
 
+## Phase 3 — Frontier R&D & continuous hardening
+
+All numbers below were produced by running the commands on 2026-12-21.
+
+### Deterministic simulation testing (DST) and seed replay
+
+Commands:
+- `bash reference/scripts/dst-replay.sh --seed 42 --steps 100`
+- `bash reference/scripts/dst-replay.sh --sweep 0 200 --steps 100`
+- Python: `.tools/py-venv/bin/python -m prooflab.dst_replay ...` (same args)
+- TypeScript: `node reference/ts/src/dstReplay.ts ...` (same args)
+
+| Check | Result |
+| --- | --- |
+| Seed replay (`seed=42, steps=100`) | `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90 write_failures=0 reloads=18 violations=0` in Rust, Python, and TypeScript |
+| Seed sweep (`200 seeds × 100 steps`) | `write_failures=705 reloads=2510 violations=0` in Rust, Python, and TypeScript |
+| Cross-language parity | `bash reference/scripts/cross-language-dst.sh` → `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90 (rust=python=ts)` |
+
+The simulator wraps the auth token state machine with an injectable logical clock, SplitMix64 RNG, in-memory disk with injected write failures and crash/reload, and checks usability and terminal-state non-resurrection invariants every step. It is an in-repo demo service, not a distributed system.
+
+### Deterministic boundary fuzzing
+
+| Language | Command | Result |
+| --- | --- | --- |
+| Rust | `bash reference/scripts/fuzz-boundary.sh --seed 1 --iterations 10000` | `seed=1 iterations=10000 failures=0` |
+| Python | `verify-py.sh` property/fuzz test (`FUZZ_ITERATIONS` default 2000) | `seed=1 iterations=2000 failures=0` |
+| TypeScript | `verify-ts.sh` fuzz test (`FUZZ_ITERATIONS` default 2000) | `seed=1 iterations=2000 failures=0` |
+
+Targets are the `TRUSTED` boundary parsers (`decode_rule`, `parse_coupon_percent`, `normalize_coupon_code`) in each language; failures shrink the input and report the seed. No `cargo-fuzz`/libFuzzer integration: the installed toolchain has no nightly and `cargo-fuzz` is not installed.
+
+### Python and TypeScript parity harnesses
+
+| Harness | Command | Result |
+| --- | --- | --- |
+| Python | `bash reference/scripts/verify-py.sh` | **21 tests pass**; Hypothesis 4 properties × 200 derandomized examples = **800 generated cases**; TLA+ trace replay **95 traces / 332 steps / 0 divergences**; DST sweep (200×100) and boundary fuzz (2,000) clean |
+| TypeScript | `bash reference/scripts/verify-ts.sh` | `tsc --noEmit` clean; **21 tests pass**; fast-check 4 properties × 200 runs (seed 42) = **800 runs**; TLA+ trace replay **95 traces / 332 steps / 0 divergences**; DST sweep (200×100) and boundary fuzz (2,000) clean |
+
+In-place proofs: Python has no PDD in-place backend; TypeScript's LemmaScript is a tech preview and not installed. Both harnesses are empirical + trusted-boundary + TLA+ trace replay, and mirror the contract formula proved in Rust/Verus.
+
+### TCB surface audit
+
+Commands:
+- `node --test reference/scripts/tcb-audit.test.mjs` → **6/6 passed**
+- `node reference/scripts/tcb-audit.mjs --write` / `--check` → report current
+
+| Language | Trusted items | Trusted LoC | Source LoC | Ratio |
+| --- | --- | --- | --- | --- |
+| Rust | 2 | 29 | 708 | 0.04096 |
+| Python | 2 | 23 | 491 | 0.046843 |
+| TypeScript | 2 | 29 | 616 | 0.047078 |
+| **Total** | **6** | **81** | **1,815** | **0.044628** |
+
+Definitions and per-item details live in `reference/verification/tcb-report.json`. One snapshot exists; the quarterly process (`--write` + commit) records the trend.
+
+### Nightly hardening workflow
+
+`.github/workflows/phase3-nightly.yml` runs on a daily schedule with enlarged budgets (`DST_SWEEP=2000`, `DST_STEPS=200`, `FUZZ_ITERATIONS=100000`, Rust DST sweep `0 2000` steps 200 and fuzz 100,000), plus cross-language parity and the TCB report check. The schedule has not been executed in this local environment; the workflow file is the configured nightly path.
+
 ## Local CI aggregation
 
 Command: `bash reference/scripts/ci-local.sh`
 
-Runs stamp tests, `verify.sh`, checklist/receipt/trust-gate tests, trust gate, receipt check, TLC, spec mutation (Verus + TLA+), seeded layered evaluation, code mutation, and Verus verification. Exit 0; full log in git-ignored `reference/RESULTS-ci.log`. The CI workflow at `.github/workflows/verification.yml` mirrors the empirical and formal/trust jobs and pins the tool downloads.
+Runs stamp tests, `verify.sh`, Python/TypeScript harnesses, DST replay/sweep, boundary fuzz, cross-language parity, checklist/receipt/trust-gate/tcb-audit tests, trust gate, TCB report check, receipt check, TLC, spec mutation (Verus + TLA+), seeded layered evaluation, code mutation, and Verus verification. Exit 0; full log in git-ignored `reference/RESULTS-ci.log`. The CI workflow at `.github/workflows/verification.yml` mirrors the empirical and formal/trust jobs and pins the tool downloads; `.github/workflows/phase3-nightly.yml` runs the enlarged Phase 3 budgets.
 
 ## Honest limitations
 
@@ -178,4 +238,4 @@ Runs stamp tests, `verify.sh`, checklist/receipt/trust-gate tests, trust gate, r
 - **Verus TCB and toolchain.** Trust in Verus, Z3, Rust/rustc, `vstd`, and the pinned toolchain is assumed; the manifest only guards against edits to the verified source after verification.
 - **cargo-mutants macro blind spot.** `cargo-mutants` produced no mutants for `src/pricing.rs` because of the `verus!` macro; spec mutation and seeded defects cover that module. The one auth mutant that did not compile was classified unviable.
 - **Observe mode only.** The stamp gate ran in tests in all modes; the PR/commit gate is configured in `observe` mode in CI as required by Observe-Before-Enforce. Org-level exit gates in `docs/implementation-plan.md` are not claimed.
-- **Phase 3 is not built.** DST/chaos, continuous fuzzing, 24/7 OSS-Fuzz, and Rattle/AnTT experiments are discussed in the white paper from the sourced research only.
+- **Phase 3 is a demo, not production hardening.** DST runs against an in-repo token-service simulation built on the auth state machine, and fuzzing is a deterministic seeded in-repo fuzzer for the boundary parsers — no production distributed/storage service, no nightly toolchain/`cargo-fuzz` or hosted 24/7 OSS-Fuzz deployment, and no Rattle/AnTT experiments. The nightly workflow is configured but was not run on a schedule from this local environment. Python/TypeScript have no in-place proof backend here (LemmaScript is a tech preview, not installed); their formal artifact is TLA+ trace replay plus mirrored verified-core contracts. TCB tracking has one snapshot, so the trend gate needs future audits.
