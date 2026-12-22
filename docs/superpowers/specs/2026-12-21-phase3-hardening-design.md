@@ -1,7 +1,7 @@
 # ProofLab Phase 3 — Frontier R&D & Continuous Hardening (Design)
 
 **Date:** 2026-12-21
-**Status:** Proposed (awaiting human approval)
+**Status:** Approved (with Python/TypeScript addendum)
 **Scope:** ProofLab reference implementation (`reference/`) + watchlist doc + truthful claim updates
 
 ## Intent & Why
@@ -126,6 +126,56 @@ Run after implementation and record observed output in RESULTS.md:
 4. `bash reference/scripts/fuzz-boundary.sh --iterations 20000` — budget + pass result.
 5. `bash reference/scripts/ci-local.sh` — full local CI including Verus, TLC, spec/code mutation, eval layers, trust gate, receipt check.
 6. `bash reference/scripts/trust-gate.mjs` — must still pass with no new `TRUSTED` items.
+
+## Addendum (approved): Python & TypeScript parity harness
+
+**Scope change:** the user approved the design above and required the same verification techniques be implemented for Python and TypeScript, not only Rust. The original non-goal "No Python/TS code is added to the repo" is replaced by this addendum.
+
+### New directory layout
+
+- `reference/python/` — Python 3.15 package `prooflab` mirroring the Rust demo modules: `pricing.py`, `pricing_legacy.py`, `auth.py`, `boundary.py`, `rng.py`, `dst.py`, `fuzz.py`, plus CLIs `dst_replay.py`, `fuzz_boundary.py`; `requirements.txt` pins `hypothesis==6.177.1`; tests under `python/tests/`.
+- `reference/ts/` — Node 26 native-TypeScript package mirroring the same modules: `src/pricing.ts`, `src/pricingLegacy.ts`, `src/auth.ts`, `src/boundary.ts`, `src/rng.ts`, `src/dst.ts`, `src/fuzz.ts`, `src/dstReplay.ts`, `src/fuzzBoundary.ts`; `package.json` pins `fast-check@5.0.1` plus `typescript` and `@types/node` (exact resolved versions, `package-lock.json` committed); `tsconfig.json` (`strict`, `noEmit`, `erasableSyntaxOnly`); tests under `ts/test/` using `node:test`.
+- Both implement the same semantics as the Rust modules so cross-language behavior is comparable.
+
+### Layers per language
+
+| Layer | Python | TypeScript |
+|---|---|---|
+| Property tests | Hypothesis (`derandomize=True`, 200 examples), four property classes | fast-check (seeded/deterministic), four property classes |
+| Differential vs legacy oracle | `pricing_legacy.py` + allowlist property | `pricingLegacy.ts` + allowlist property |
+| TLA+ trace replay | replay `verification/tla/traces.json` against `auth.py` | replay `verification/tla/traces.json` against `auth.ts` |
+| In-place proof | none (documented; Python has no backend) — pure pricing contract is the proven Rust/Verus spec, mirrored by property tests | none (LemmaScript is a tech preview and not installed) — same trusted-boundary treatment |
+| DST | seeded simulator over auth state machine, injectable clock/rng/disk + faults, replay CLI | same |
+| Boundary fuzzing | seeded deterministic fuzzer for `boundary.py` parsers | same |
+| TCB annotations | `# TRUSTED:` / `# TRUSTED-TEST:` in `boundary.py` | `// TRUSTED:` / `// TRUSTED-TEST:` in `boundary.ts` |
+
+### Cross-language DST parity
+
+All three DST implementations use the same SplitMix64 PRNG, the same operation mix, and the same canonical byte encoding for `trace_hash` (FNV-1a 64) and `final_digest`, so the same `(seed, steps)` must produce identical `trace_hash` and `final_digest` in Rust, Python, and TypeScript. A script `reference/scripts/cross-language-dst.sh` runs the three replay CLIs with a fixed seed and fails if the hashes differ.
+
+### Dependencies and setup
+
+- Python: `.tools/py-venv` created by `reference/scripts/verify-py.sh` if missing (`python3 -m venv`), then `pip install -r reference/python/requirements.txt`. `.tools/` is already git-ignored.
+- TypeScript: `reference/ts/node_modules/` added to `.gitignore`; `verify-ts.sh` runs `npm ci` if `node_modules` is missing, then `tsc --noEmit` and `node --test`.
+- No new Rust crate dependencies.
+
+### TCB audit extension
+
+The `tcb-audit.mjs` report scans all three languages (`src/**/*.rs`, `python/prooflab/**/*.py`, `ts/src/**/*.ts`): per-item `{language, file, line, justification, test, trustedLoc}` and per-language + total totals `{trustedItems, trustedLoc, sourceLoc, trustedRatio}`. `trustedLoc` for Python is the indentation-delimited function after the annotation; for Rust/TS it is the brace-matched function after the annotation. `sourceLoc` is non-blank lines in scanned sources. Test target existence is checked with a language-neutral function regex (`fn|def|function`). Existing `trust-gate.mjs` scope is unchanged (Rust proof escapes); tcb-audit validates annotations across all three languages.
+
+### Scripts, CI, and nightly budgets
+
+- New scripts: `verify-py.sh`, `verify-ts.sh`, `cross-language-dst.sh`; Rust `dst-replay.sh`, `fuzz-boundary.sh` as above.
+- Environment budgets: Python/TS tests read `DST_SWEEP` (default 200), `DST_STEPS` (default 100), `FUZZ_ITERATIONS` (default 2000); Rust tests use fixed bounded defaults (200 seeds × 100 steps, 10,000 fuzz iterations). Nightly workflow raises budgets (`DST_SWEEP=2000`, `DST_STEPS=200`, `FUZZ_ITERATIONS=100000`).
+- `ci-local.sh` and `.github/workflows/verification.yml` gain `verify-py.sh`, `verify-ts.sh`, `tcb-audit` tests + `--check`, and `cross-language-dst.sh`; `.github/workflows/phase3-nightly.yml` runs larger budgets for all three languages.
+- `verification/tcb-report.json` includes the Python and TypeScript sources once they exist.
+
+### Documentation updates (in addition to original D6)
+
+- `reference/RESULTS.md` records measured Python/TS test counts, Hypothesis/fast-check example counts, trace-replay step totals, DST/fuzz results, cross-language hash parity, and TCB totals per language.
+- `docs/phase3-rd-watchlist.md` cross-language applicability table cites the actual Python/TS harness paths.
+- `docs/formal-verification-whitepaper.md` and the interactive-guide card mention the three-language ProofLab coverage.
+- Verification adds `bash reference/scripts/verify-py.sh`, `bash reference/scripts/verify-ts.sh`, `bash reference/scripts/cross-language-dst.sh`, `node --test reference/scripts/tcb-audit.test.mjs`, `node reference/scripts/tcb-audit.mjs --check` to the mandatory run list and `ci-local.sh`.
 
 ## Left to the Builder
 
