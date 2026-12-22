@@ -14,6 +14,7 @@ A research package, formal-verification white paper, runnable reference harness 
 ## What is here
 
 - `reference/` — ProofLab: a Rust crate with in-place Verus contracts and SPOTs for pricing, a TLA+/TLC-checked auth token state machine with trace replay, property/differential/mutation checks, trust gate, seeded-defect benchmark, PR receipt, and verification scripts — plus Phase 3 DST, seeded boundary fuzzing, TCB audit, and Python/TypeScript parity harnesses.
+- `prover/` — an agent-friendly contract/VC prover for a pure Python + TypeScript subset: shared JSON IR, Python `ast` and TypeScript compiler API frontends, SMT-LIB2 → Z3, opaque-by-default calls with `--unfold`, declaration-level cache, deterministic JSON diagnostics, and a Rattle-adapted `THREAT_MODEL.md`.
 - `plugins/formal-verification/` — a Claude Code plugin implementing the intent-first formal verification workflow: 9 commands, 6 specialist agents, deterministic evidence and verdict scripts (`PROVEN` / `PARTLY PROVEN` / `NOT PROVEN`), references, tests, and a local marketplace manifest at `.claude-plugin/marketplace.json`.
 - `docs/` — white paper, interactive guide, sourced research synthesis, implementation plan, SVG figures, and Superpowers design/plan notes.
 - VS Code / tooling and CI guardrails: `REVIEW.md`, `AGENTS.md`, `.github/workflows/verification.yml`.
@@ -27,6 +28,7 @@ A research package, formal-verification white paper, runnable reference harness 
 - Code mutation (`cargo-mutants`): 19 tested, **18 caught**, 1 unviable, 0 missed (pricing 0 mutants due `verus!` macro blind spot, reported honestly).
 - Trust gate: 1 verified source, 2 trusted boundaries, 0 escapes; tests pruned 28 → 24 after proofs superseded examples.
 - Phase 3: Rust 32 tests; Python **21 tests** and TypeScript **21 tests** (Hypothesis/fast-check 800 generated cases/runs each; TLA+ trace replay 95 traces / 332 steps); DST seed 42/100 steps identical `trace_hash=e4c23079b3050775` / `final_digest=3972e90693deaa90` in Rust/Python/TS; 200-seed sweep 705 write failures, 2,510 reloads, 0 violations; boundary fuzz 0 failures (Rust 10k, Python/TS 2k iterations); TCB report 6 trusted items / 81 trusted LoC / 1,815 source LoC (ratio 0.044628). Honest scope: demo token service and parsers, no hosted 24/7 fuzzing, no in-place proof backend for Python/TS (`docs/phase3-rd-watchlist.md`).
+- Polyglot contract prover (`prover/`): **43 tests**; Python and TypeScript pricing examples **3/3 proved** each with identical canonical IR parity; 3 seeded defects per language caught with counterexamples; cache and opaque/unfold behavior tested. Honest scope: pure Int/Bool subset, Z3 trusted oracle (no proof certificates), `prover/THREAT_MODEL.md` (`prover/RESULTS.md`).
 
 All figures are reproducible from [`reference/RESULTS.md`](reference/RESULTS.md). Seeded defects/checklist items are synthetic demonstration artifacts, not production incident data.
 
@@ -46,6 +48,7 @@ bash reference/scripts/verify-py.sh
 bash reference/scripts/verify-ts.sh
 bash reference/scripts/cross-language-dst.sh
 node reference/scripts/tcb-audit.mjs --check
+bash prover/scripts/verify-prover.sh
 bash reference/scripts/ci-local.sh
 python3 -m unittest discover -s plugins/formal-verification/scripts/tests
 python3 plugins/formal-verification/tests/test_plugin.py

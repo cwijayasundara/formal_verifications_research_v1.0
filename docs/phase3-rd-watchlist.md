@@ -63,6 +63,10 @@ Derived from `docs/implementation-plan.md` and whitepaper §8, and backed by the
 
 Honest note: Python and TypeScript are verified empirically (properties, differential, fuzzing, TLA+ trace replay), not proved in-place. The pure pricing contract they mirror is proved in Rust/Verus.
 
+## Contract/VC prover prototype (2026-12-21)
+
+`prover/` implements the pragmatic Stage 1 slice for pure Python/TypeScript decision logic: a shared JSON IR, Python `ast` + TypeScript compiler API frontends, SMT-LIB2 → Z3 checks, opaque-by-default calls with controlled `--unfold`, a declaration-level content-hash cache, deterministic JSON diagnostics, and a Rattle-adapted `prover/THREAT_MODEL.md` (design/terminology reused; no Rattle code vendored, linked, installed, or executed). Measured results are in `prover/RESULTS.md` (43 tests; clean pricing 3/3 proved in both languages with identical canonical IR; seeded defects caught with counterexamples). Limits: pure Int/Bool subset, module-local calls, positive literal divisors, Z3 trusted oracle with no checked proof certificates, and no in-place proof of arbitrary Python/TS — an AnTT-style kernel/frontend with certificates remains watchlist work.
+
 ## Phase 3 exit-gate status
 
 | Exit gate (`docs/implementation-plan.md` §Phase 3) | Status | Evidence |
