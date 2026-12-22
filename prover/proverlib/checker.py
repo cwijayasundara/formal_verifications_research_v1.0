@@ -1,6 +1,18 @@
-"""Module checking: validation, SMT query generation, Z3 invocation."""
+"""Module checking: validation, SMT query generation, Z3 invocation, caching."""
 
-from proverlib.ir import Diagnostic, function_decl_hash, validate_module
+from proverlib.cache import Cache, default_cache_dir
+from proverlib.ir import (
+    PROVER_VERSION,
+    Diagnostic,
+    body_hash,
+    canonical_json,
+    contract_hash,
+    function_decl_hash,
+    iter_calls,
+    reachable_callees,
+    sha256_hex,
+    validate_module,
+)
 from proverlib.smt import build_query
 from proverlib.z3_runner import run_z3
 
@@ -10,6 +22,62 @@ STATUS_MAP = {
     "unknown": "unknown",
     "error": "error",
 }
+
+
+def _callee_names_in(exprs: list[dict]) -> set[str]:
+    names: set[str] = set()
+    for expr in exprs:
+        for call in iter_calls(expr):
+            names.add(call["name"])
+    return names
+
+
+def _deps_from_exprs(
+    exprs: list[dict],
+    functions_by_name: dict[str, dict],
+    unfold_set: set[str],
+    seen: set[str],
+) -> dict:
+    entries: dict[str, dict] = {}
+    for cname in sorted(_callee_names_in(exprs)):
+        if cname not in functions_by_name or cname in seen:
+            continue
+        callee = functions_by_name[cname]
+        entry: dict = {"contract": contract_hash(callee)}
+        spec_exprs = [*callee["requires"], *callee["ensures"]]
+        spec_deps = _deps_from_exprs(spec_exprs, functions_by_name, unfold_set, seen | {cname})
+        if spec_deps:
+            entry["spec_deps"] = spec_deps
+        if cname in unfold_set:
+            entry["body"] = body_hash(callee)
+            body_deps = _deps_from_exprs([callee["body"]], functions_by_name, unfold_set, seen | {cname})
+            if body_deps:
+                entry["body_deps"] = body_deps
+        entries[cname] = entry
+    return entries
+
+
+def cache_key(fn: dict, functions_by_name: dict[str, dict], unfold_names) -> str:
+    unfold_set = set(unfold_names)
+    payload = {
+        "version": PROVER_VERSION,
+        "function": {
+            "name": fn["name"],
+            "params": fn["params"],
+            "return_type": fn["return_type"],
+            "requires": fn["requires"],
+            "ensures": fn["ensures"],
+            "body": fn["body"],
+        },
+        "deps": _deps_from_exprs(
+            [fn["body"], *fn["requires"], *fn["ensures"]],
+            functions_by_name,
+            unfold_set,
+            {fn["name"]},
+        ),
+        "unfold": sorted(unfold_set & reachable_callees(fn, functions_by_name)),
+    }
+    return sha256_hex(canonical_json(payload))
 
 
 def check_functions(
@@ -23,8 +91,7 @@ def check_functions(
 ) -> tuple[list[dict], list[dict]]:
     """Check all functions in a module.
 
-    Returns (results, diagnostics). `results` are deterministic dicts per plan
-    schema; `use_cache`/`cache_dir` are extended in the caching task.
+    Returns (results, diagnostics). Results are deterministic dicts.
     """
     unfold_set = set(unfold)
     diags_out: list[dict] = []
@@ -41,6 +108,8 @@ def check_functions(
     for fn in functions:
         functions_by_name.setdefault(fn["name"], fn)
 
+    cache = Cache(cache_dir or default_cache_dir()) if use_cache else None
+
     results: list[dict] = []
     seen: set[str] = set()
     ordered = sorted(
@@ -56,14 +125,25 @@ def check_functions(
             "name": name,
             "file": fn.get("file", ""),
             "line": fn.get("line", 0),
+            "status": "error",
             "hash": function_decl_hash(fn) if name in functions_by_name else "",
-            "unfolded": [],
+            "unfolded": sorted(unfold_set & reachable_callees(fn, functions_by_name)),
             "cache": "miss",
             "diagnostics": [],
             "counterexample": None,
         }
         if name in invalid_names:
             continue
+
+        key = cache_key(fn, functions_by_name, unfold_set) if cache else None
+        if cache is not None and key is not None:
+            cached = cache.get(key)
+            if cached is not None and cached.get("record", {}).get("status") == "proved":
+                base["status"] = "proved"
+                base["cache"] = "hit"
+                results.append(base)
+                continue
+
         try:
             query = build_query(fn, functions_by_name, unfold_set)
             base["unfolded"] = query.unfolded
@@ -87,6 +167,8 @@ def check_functions(
                         "function": name,
                     }
                 ]
+            if status == "proved" and cache is not None and key is not None:
+                cache.put(key, {"status": "proved"})
         except Exception as exc:  # solver/tool failure must never look like proved
             base["status"] = "error"
             base["diagnostics"] = [
