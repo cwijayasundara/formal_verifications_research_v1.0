@@ -13,7 +13,7 @@ from proverlib.ir import (
     sha256_hex,
     validate_module,
 )
-from proverlib.smt import build_query
+from proverlib.smt import build_query, call_obligations
 from proverlib.z3_runner import run_z3
 
 STATUS_MAP = {
@@ -145,16 +145,33 @@ def check_functions(
                 continue
 
         try:
-            query = build_query(fn, functions_by_name, unfold_set)
+            # Call-site preconditions first, then the postcondition. The first
+            # check that is not proved decides the function's status.
+            violated = None
+            for obligation in [*call_obligations(fn, functions_by_name), None]:
+                query = build_query(fn, functions_by_name, unfold_set, obligation)
+                outcome = run_z3(
+                    query.script,
+                    query.params,
+                    z3_path=z3_path,
+                    timeout_s=timeout_s,
+                )
+                status = STATUS_MAP.get(outcome.status, "error")
+                if status != "proved":
+                    violated = obligation
+                    break
             base["unfolded"] = query.unfolded
-            outcome = run_z3(
-                query.script,
-                query.params,
-                z3_path=z3_path,
-                timeout_s=timeout_s,
-            )
-            status = STATUS_MAP.get(outcome.status, "error")
             base["status"] = status
+            if status == "counterexample" and violated is not None:
+                base["diagnostics"] = [
+                    {
+                        "code": "precondition_violation",
+                        "message": f"call to {violated.callee} may not satisfy its requires clause",
+                        "file": fn.get("file", ""),
+                        "line": fn.get("line", 0),
+                        "function": name,
+                    }
+                ]
             if status == "counterexample":
                 base["counterexample"] = outcome.values
             if status in ("error", "unknown") and outcome.message:

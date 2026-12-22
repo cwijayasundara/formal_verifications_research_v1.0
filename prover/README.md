@@ -8,6 +8,7 @@ This is the pragmatic Stage 1 slice described in `docs/superpowers/specs/2026-12
 
 - **No mutable goal state**: declarative contracts, stateless JSON-in/JSON-out checking, deterministic diagnostics.
 - **Opaque-by-default with controlled unfolding**: callers use callee contracts; `--unfold name` exposes callee bodies.
+- **Preconditions are checked at call sites**: each call the body can execute must satisfy the callee's `requires` under the conditions on the path to it (`if`/`?:` branches, short-circuit `and`/`or`). A failure is a `counterexample` with a `precondition_violation` diagnostic. Calls that appear only inside contracts are not executed and carry no obligation.
 - **Declaration-level cache**: content-hash keys include the function, callee contracts, and only the unfolded bodies; changing an unrelated function keeps cached proofs, changing a callee contract invalidates callers, and changing a callee body does not invalidate an opaque caller.
 - **Deterministic output**: sorted results/diagnostics, stable JSON keys, no timestamps.
 - **Honest outcomes**: `unknown`/`error`/`unsupported` are distinct from `proved`; weakened contracts are the human's responsibility (see threat model).
@@ -16,7 +17,7 @@ This is the pragmatic Stage 1 slice described in `docs/superpowers/specs/2026-12
 
 - **Types**: `Int` (mathematical integers) and `Bool`. Python uses `int`/`bool`; TypeScript uses `bigint`/`boolean` (JS `number` rejected; `bigint` literals above `2^53-1` are rejected because IR integers are JSON numbers in this stage).
 - **Expressions**: integer/bool literals, variables, `+ - * // %` (floor semantics; divisor must be a positive integer literal), comparisons, `and/or/not` (Python) or `&&/||/!` (TS), `if/else` expressions or `?:`, `floorDiv`/`floorMod` builtins, calls to other functions in the same file, fresh immutable local bindings, final `return`.
-- **Contracts**: Python decorators `@requires("...")` / `@ensures("...")` (from `proverlib.contracts`, no-ops at runtime); TypeScript leading comments `//@ requires: ...` and `//@ ensures: ...`; postconditions use `result`.
+- **Contracts**: Python decorators `@requires("...")` / `@ensures("...")` (from `proverlib.contracts`, no-ops at runtime); TypeScript leading comments `//@ requires: ...` and `//@ ensures: ...`; postconditions use `result`. TypeScript contract comments go on their own lines directly above the function; a contract-like comment that is misspelled, misplaced, or in another comment style (`//@ ensure:`, `// @ensures:`, `/*@ ... */`) is reported as `malformed_contract`, never ignored.
 - **Rejected** (stable codes): imports, loops, recursion/cycles, mutation/reassignment, try/except, classes/objects, strings, floats/`number`, attributes/subscripts, lambdas/comprehensions, async, malformed contracts (`unsupported_import`, `unsupported_statement`, `unsupported_expression`, `unsupported_type`, `unsupported_recursion`, `unsupported_divisor`, `missing_contract`, `malformed_contract`, `invalid_ir`, `unbound_variable`, `frontend_error`, `no_functions`).
 
 ## Layout
@@ -28,7 +29,7 @@ prover/
   ts/dump_ir.mjs         TypeScript compiler API frontend (typescript 5.9.3 pinned)
   examples/python/       pricing.py (proved) + buggy_pricing.py (seeded defects)
   examples/ts/           pricing.ts (proved) + buggy_pricing.ts (seeded defects)
-  tests/                 unittest suite (43 tests)
+  tests/                 unittest suite (62 tests)
   scripts/verify-prover.sh
   THREAT_MODEL.md        Rattle-adapted threat model
   RESULTS.md             measured results
@@ -54,7 +55,7 @@ bash prover/scripts/verify-prover.sh
 
 ## Measured results
 
-See [`RESULTS.md`](./RESULTS.md): 43 prover tests pass; Python and TypeScript pricing examples prove 3/3 functions each; the 3 seeded defects per language are caught with concrete counterexamples; cache and opaque/unfold behavior are covered by tests.
+See [`RESULTS.md`](./RESULTS.md): 62 prover tests pass; Python and TypeScript pricing examples prove 3/3 functions each; the 3 seeded defects per language are caught with concrete counterexamples; cache and opaque/unfold behavior are covered by tests.
 
 ## Limits
 

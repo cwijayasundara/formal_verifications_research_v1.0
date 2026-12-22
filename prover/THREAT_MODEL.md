@@ -11,6 +11,8 @@ Assuming the trusted base below is correct, for a function checked in the verifi
 - For every mathematical-integer / boolean parameter value satisfying all declared `requires` clauses, the pure body expression satisfies all declared `ensures` clauses (with `result` bound to the body value).
 - The subset has no loops, recursion, exceptions, mutation, globals, or I/O, so a verified result is a statement about total expressions on mathematical integers/booleans; no runtime exceptions exist inside the subset semantics.
 - Calls to other module functions are **opaque by default**: the caller is proved using each callee's declared contract. This assume-guarantee step is sound only if each callee is itself proved (or accepted as trusted) under the same contract; the module report shows callee statuses separately.
+- Every call the body can execute satisfies the callee's `requires` clauses. Calls that appear only inside contract expressions are not executed and are not checked; outside the callee's precondition they are unconstrained terms.
+- In TypeScript, a comment that looks like a contract but is not a valid one directly above a function is a `malformed_contract` error. The detection is a pattern match on contract-like comments, so prose that does not resemble a contract is still ignored.
 - Unsupported constructs (`unsupported_*` diagnostics), solver `unknown`, timeouts, errors, and missing preconditions/ensures are **never** reported as `proved`.
 
 ## What is trusted

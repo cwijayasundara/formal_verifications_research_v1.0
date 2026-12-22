@@ -146,6 +146,57 @@ function convertExpr(node, sourceFile = sf, lineOverride = null) {
   failExpr(`unsupported expression: ${ts.SyntaxKind[node.kind]}`);
 }
 
+const CONTRACT_RE = /^\/\/@[ \t]*(requires|ensures)[ \t]*:[ \t]*(\S.*?)[ \t]*$/;
+const MALFORMED_COMMENT =
+  "unrecognized contract comment; expected `//@ requires: <expr>` or `//@ ensures: <expr>`";
+const MISPLACED_COMMENT = "contract comments must be on their own lines directly above a function";
+
+// True for comments that look like an attempted contract, including near misses
+// such as `//@ ensure:` or `// @ensures:`. TypeScript directives are not contracts.
+function looksLikeContract(comment) {
+  const isBlock = comment.startsWith("/*");
+  const lines = isBlock ? comment.slice(2, -2).split(/\r?\n/) : [comment.replace(/^\/+/, "")];
+  return lines.some((raw, index) => {
+    if (/^\s*@ts-/.test(raw)) return false;
+    if (index === 0 && raw.startsWith("@")) return true;
+    const body = isBlock ? raw.replace(/^[\s*]+/, "") : raw.trim();
+    return (
+      /^@\s*[A-Za-z]+\s*:/.test(body) ||
+      /^@\s*(requires?|ensures?)\b/i.test(body) ||
+      /^(requires?|ensures?)\s*:/i.test(body)
+    );
+  });
+}
+
+function collectContractComments() {
+  const byPos = new Map();
+  const visit = (node) => {
+    if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode) return;
+    const children = node.getChildren(sf);
+    if (children.length > 0) {
+      children.forEach(visit);
+      return;
+    }
+    const ranges = [
+      ...(ts.getLeadingCommentRanges(text, node.getFullStart()) || []),
+      ...(ts.getTrailingCommentRanges(text, node.end) || []),
+    ];
+    for (const range of ranges) byPos.set(range.pos, range.end);
+  };
+  visit(sf);
+  return [...byPos]
+    .sort((a, b) => a[0] - b[0])
+    .map(([pos, end]) => ({
+      pos,
+      text: text.slice(pos, end),
+      line: sf.getLineAndCharacterOfPosition(pos).line + 1,
+      owned: false,
+    }))
+    .filter((comment) => looksLikeContract(comment.text));
+}
+
+const contractComments = collectContractComments();
+
 function parseContractExpr(exprText, line) {
   const wrapped = `(${exprText});`;
   const csf = ts.createSourceFile("contract.ts", wrapped, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -245,23 +296,29 @@ function parseFunction(node) {
 
   const requires = [];
   const ensures = [];
-  const trivia = text.slice(node.getFullStart(), node.getStart(sf));
-  const commentRe = /^[ \t]*\/\/@[ \t]*(requires|ensures)[ \t]*:[ \t]*(.+?)[ \t]*$/gm;
-  let match;
-  while ((match = commentRe.exec(trivia)) !== null) {
-    const kind = match[1];
-    const exprText = match[2];
-    const line = sf.getLineAndCharacterOfPosition(node.getFullStart() + match.index).line + 1;
+  // Contracts are whole-line comments above the function. Every other
+  // contract-like comment attached to it is an error, never a silent no-op.
+  const leading = new Set((ts.getLeadingCommentRanges(text, node.getFullStart()) || []).map((r) => r.pos));
+  for (const comment of contractComments) {
+    if (comment.pos < node.getFullStart() || comment.pos >= node.end) continue;
+    comment.owned = true;
+    const line = comment.line;
+    const match = CONTRACT_RE.exec(comment.text);
+    if (!match) {
+      add("malformed_contract", MALFORMED_COMMENT, line);
+      continue;
+    }
+    if (!leading.has(comment.pos)) {
+      add("malformed_contract", MISPLACED_COMMENT, line);
+      continue;
+    }
     try {
-      const expr = parseContractExpr(exprText, line);
-      if (kind === "requires") requires.push(expr);
+      const expr = parseContractExpr(match[2], line);
+      if (match[1] === "requires") requires.push(expr);
       else ensures.push(expr);
     } catch (err) {
-      if (err instanceof Unsupported) {
-        add(kind === "requires" || kind === "ensures" ? "malformed_contract" : err.code, err.message, err.line || line);
-      } else {
-        throw err;
-      }
+      if (!(err instanceof Unsupported)) throw err;
+      add("malformed_contract", err.message, err.line || line);
     }
   }
 
@@ -355,6 +412,17 @@ for (const stmt of sf.statements) {
     file: display,
     line: lineOf(stmt),
   });
+}
+
+for (const comment of contractComments) {
+  if (!comment.owned) {
+    diagnostics.push({
+      code: "malformed_contract",
+      message: CONTRACT_RE.test(comment.text) ? MISPLACED_COMMENT : MALFORMED_COMMENT,
+      file: display,
+      line: comment.line,
+    });
+  }
 }
 
 if (functions.length === 0 && diagnostics.length === 0) {

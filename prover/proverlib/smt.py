@@ -3,7 +3,8 @@
 Encoding is quantifier-free: callee contracts (and, when explicitly unfolded,
 callee bodies) are ground-instantiated per call term. Opaque-by-default means a
 caller proof uses only contract instantiations for callees not in the unfold
-set.
+set. Each executed call in a body also yields a precondition obligation: the
+callee's `requires` must hold under the conditions on the path to that call.
 """
 
 from dataclasses import dataclass
@@ -32,6 +33,13 @@ class SmtQuery:
     script: str
     params: list[str]
     unfolded: list[str]
+
+
+@dataclass
+class CallObligation:
+    callee: str
+    path: list[dict]
+    goal: dict
 
 
 def substitute(expr: dict, mapping: dict[str, dict]) -> dict:
@@ -155,14 +163,66 @@ def _collect_calls(expr: dict) -> dict[str, dict]:
     return out
 
 
-def build_query(fn: dict, functions_by_name: dict, unfold_names: set[str]) -> SmtQuery:
+def call_obligations(fn: dict, functions_by_name: dict) -> list[CallObligation]:
+    """Precondition obligations for every call the body can execute.
+
+    Walks the body before lets are inlined, because a local binding is evaluated
+    where it is written even if it is unused or only used behind a later guard.
+    """
+    out: dict[str, CallObligation] = {}
+
+    def walk(expr: dict, path: list[dict], env: dict[str, dict]) -> None:
+        kind = expr["kind"]
+        if kind == "let":
+            walk(expr["value"], path, env)
+            walk(expr["body"], path, {**env, expr["name"]: substitute(inline_lets(expr["value"]), env)})
+        elif kind == "ite":
+            walk(expr["cond"], path, env)
+            cond = substitute(inline_lets(expr["cond"]), env)
+            walk(expr["then"], [*path, cond], env)
+            walk(expr["else"], [*path, {"kind": "un", "op": "not", "arg": cond}], env)
+        elif kind == "bin":
+            walk(expr["left"], path, env)
+            right_path = path
+            if expr["op"] in ("and", "or"):  # both languages short-circuit
+                left = substitute(inline_lets(expr["left"]), env)
+                guard = left if expr["op"] == "and" else {"kind": "un", "op": "not", "arg": left}
+                right_path = [*path, guard]
+            walk(expr["right"], right_path, env)
+        elif kind == "un":
+            walk(expr["arg"], path, env)
+        elif kind == "call":
+            for arg in expr["args"]:
+                walk(arg, path, env)
+            callee = functions_by_name[expr["name"]]
+            if callee["requires"]:
+                args = [substitute(inline_lets(a), env) for a in expr["args"]]
+                mapping = {p["name"]: a for p, a in zip(callee["params"], args)}
+                goal = conjunction([substitute(inline_lets(r), mapping) for r in callee["requires"]])
+                key = canonical_json([expr["name"], path, goal])
+                out.setdefault(key, CallObligation(expr["name"], path, goal))
+
+    walk(fn["body"], [], {})
+    return list(out.values())
+
+
+def build_query(
+    fn: dict,
+    functions_by_name: dict,
+    unfold_names: set[str],
+    obligation: CallObligation | None = None,
+) -> SmtQuery:
+    """Encode the postcondition check, or one call obligation if given."""
     unfold_names = set(unfold_names)
     reachable = reachable_callees(fn, functions_by_name)
     unfolded = sorted(reachable & unfold_names)
 
     body_flat = inline_lets(fn["body"])
     requires = [inline_lets(r) for r in fn["requires"]]
-    post_subst = [substitute(inline_lets(e), {"result": body_flat}) for e in fn["ensures"]]
+    if obligation is None:
+        path, goals = [], [substitute(inline_lets(e), {"result": body_flat}) for e in fn["ensures"]]
+    else:
+        path, goals = obligation.path, [obligation.goal]
 
     declarations: dict[str, str] = {}
     assertions: list[str] = []
@@ -175,7 +235,7 @@ def build_query(fn: dict, functions_by_name: dict, unfold_names: set[str]) -> Sm
             if key not in processed and key not in pending:
                 pending[key] = call
 
-    for expr in [body_flat, *requires, *post_subst]:
+    for expr in [body_flat, *requires, *path, *goals]:
         enqueue_expr(expr)
 
     while pending:
@@ -224,10 +284,10 @@ def build_query(fn: dict, functions_by_name: dict, unfold_names: set[str]) -> Sm
     lines = ["(set-option :produce-models true)"]
     lines.extend(declarations[k] for k in sorted(declarations))
     lines.extend(decl for _, decl in consts)
-    for req in requires:
-        lines.append(f"(assert {encode_expr(req)})")
+    for assumption in [*requires, *path]:
+        lines.append(f"(assert {encode_expr(assumption)})")
     lines.extend(assertions)
-    lines.append(f"(assert (not {encode_expr(conjunction(post_subst))}))")
+    lines.append(f"(assert (not {encode_expr(conjunction(goals))}))")
     lines.append("(check-sat)")
     script = "\n".join(lines) + "\n"
     return SmtQuery(script=script, params=[p["name"] for p in fn["params"]], unfolded=unfolded)

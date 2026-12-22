@@ -1,12 +1,12 @@
 # Polyglot Contract Prover — Measured Results
 
-Environment: macOS arm64, Python 3.15.2 (`.tools/py-venv`), Node 26.13.0, TypeScript 5.9.3 (`prover/ts`), Z3 4.16.0 at `.tools/verus-arm64-macos/z3`. Measured on 2026-12-21.
+Environment: macOS arm64, Python 3.15.2 (`.tools/py-venv`), Node 26.13.0, TypeScript 5.9.3 (`prover/ts`), Z3 4.16.0 at `.tools/verus-arm64-macos/z3`. Measured on 2026-12-21; the test suite and call-site checks were re-measured on 2026-12-22 (prover version 0.2.0).
 
 ## Test suite and verification script
 
 Command: `bash prover/scripts/verify-prover.sh`
 
-- **43 prover tests pass** (`unittest`, deterministic): Python frontend, TypeScript frontend, SMT encoding/Z3 checking, cache/opacity, CLI, evaluation fixtures.
+- **62 prover tests pass** (`unittest`, deterministic; 43 on 2026-12-21 before the call-site precondition and contract-comment checks): Python frontend, TypeScript frontend, SMT encoding/Z3 checking, cache/opacity, CLI, evaluation fixtures.
 - Clean examples exit 0: Python `pricing.py` **3/3 proved**; TypeScript `pricing.ts` **3/3 proved**.
 - Buggy examples exit 1: Python `buggy_pricing.py` **3 counterexamples**; TypeScript `buggy_pricing.ts` **3 counterexamples**.
 
@@ -31,6 +31,12 @@ Summary for each buggy file: `proved=0 counterexample=3 diagnostics=0`.
 - Cache demo (`prover/examples/python/pricing.py --json --cache-dir <dir>` twice): run 1 `cache=miss` ×3, run 2 `cache=hit` ×3, both `proved=3`.
 - `prover/tests/test_cache_opacity.py` covers: unrelated function changes keep cached callers; callee contract changes invalidate callers (opaque and unfolded); callee body changes do not change the opaque caller key but do change the unfolded caller key; counterexamples are not cached; corrupt cache entry is ignored.
 - `prover/tests/test_evaluation.py::test_opaque_vs_unfold_changes_proof`: with callee contract `ensures result >= 0`, body `return 5`, caller contract `ensures result == 5`: opaque check gives caller `counterexample`; with `--unfold callee` the caller is `proved`.
+
+## Call-site preconditions and contract comments (2026-12-22)
+
+- `prover/tests/test_preconditions.py`: a caller that breaks a callee's `requires` gets `counterexample` plus `precondition_violation`, even when its own postcondition holds. Covers guards, short-circuit operators, unused and nested calls, unfolding, caching, and TypeScript.
+- `prover/tests/test_ts_contract_comments.py`: 12 near-miss comment forms (for example `//@ ensure:` and `// @ensures:`) and misplaced contracts are reported as `malformed_contract`; a contract inside a block comment is not active.
+- Before 0.2.0, a broken precondition gave no diagnostic and a misspelled TypeScript contract comment was silently ignored.
 
 ## Spec-quality evidence
 

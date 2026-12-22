@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 IR_SCHEMA = "prooflab.prover.ir.v1"
 REPORT_SCHEMA = "prooflab.prover.report.v1"
-PROVER_VERSION = "0.1.0"
+PROVER_VERSION = "0.2.0"
 
 VALID_TYPES = {"Int", "Bool"}
 VALID_BIN_OPS = {"+", "-", "*", "//", "%", "<", "<=", ">", ">=", "==", "!=", "and", "or"}
