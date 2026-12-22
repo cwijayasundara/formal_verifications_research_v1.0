@@ -21,7 +21,7 @@ Two complementary classes of verification solve different halves of this problem
 2. **Formal Verification** constructs a mathematical proof that code (or a model of its protocol) satisfies a precise specification for **every possible input** within its stated assumptions. **Limit:** a proof only guarantees the *specification*; if the spec is weak, incomplete, or disconnected from reality—what GitHub Next calls **"vibe verification"**—a green proof checkmark creates dangerous false confidence.
 
 **Core Thesis:** At scale, teams should **not** treat empirical and formal verification as competing alternatives. High-trust agentic engineering treats verification as a **layered, adversarial, risk-tiered system**:
-- Use **empirical verification everywhere** (fast local checks, end-to-end `verify` skills, property-based tests, differential tests, mutation checks, and incident-driven evals) to unlock parallel agent execution while keeping verifiers honest.
+- Use **empirical verification everywhere** (fast local checks, end-to-end `verify` skills, property-based tests, differential tests, mutation checks, and incident-driven evals) to unlock parallel agent execution while keeping verifiers honest. Maintainability sensors—lint thresholds tuned to AI failure modes, dependency rules, coupling/modularity reviews, and coverage-versus-mutation checks—extend the same loop to internal quality; they need self-correction guidance, visible suppressions, and failure-history telemetry so dead rules are pruned.
 - Apply **formal verification selectively** where failure cost is highest (auth, permissions, payments, state machines, parsers, cryptography wrappers, compilers/kernels) using intent-first specification loops, explicit trusted computing bases (TCBs), and automated trust gates.
 - Keep **Rattle-style end-to-end verified systems** firmly on the **R&D horizon** today—study the architecture, borrow the threat-modeling rigor, and do not deploy unmaintained research previews to production.
 
@@ -127,11 +127,92 @@ The Claude Code team treats its verification layer as a first-class engineering 
   - Pattern mining: recurring issues seen in **≥2 PRs** and detectable from a diff get challenged by **3 disprover agents**, then approved by a human PR before becoming a rule.
   - Replay evaluation: replay **3 bug finders** against incident PRs; if ≥2 catch it on a small diff, consider adding a rule to `REVIEW.md`.
   - **Strict Flaky-Test Policy:** Agents are forbidden from skipping flaky tests, adding sleeps, or retrying blindly. Either fix the root cause or **delete the test and document why**.
-  - **Routine Pruning:** Test suites, verification steps, and `.md` rule files grow monotonically unless actively pruned.
+  - **Test-Suite Failure Modes to Avoid:** Flaky tests train the agent to re-run rather than fix the code; slow tests reduce how often agents test across batches and make pinpointing failures harder; heavier tests belong before commit rather than in the tightest inner loop.
+- **Tune Recall to the Overfitting Point:** Improve recall until the next gain would overfit the evaluation rather than catch real bugs, then stop.
+- **A Check That Pulls In a Reviewer Must Say Why:** The check should explain the reason to the reviewer instead of making them reconstruct it from the diff.
+- **Keep a Fixed Eval Set Separate from Tuning:** Track merged reverts, maintainer rejections, and a size-matched clean control; score only findings that correctly describe the known bug, use clean changes as controls against over-flagging, and split tuning examples from the fixed held-out test set.
+- **Routine Pruning:** Test suites, verification steps, and `.md` rule files grow monotonically unless actively pruned.
 
 ---
 
-## 4. Deep Dive: GitHub Next & Microsoft Research's PDD Kit
+## 4. Deep Dive: Maintainability Sensors for Coding Agents
+
+Primary source: [*Maintainability sensors for coding agents*](https://martinfowler.com/articles/sensors-for-coding-agents.html) (Birgitta Böckeler, Thoughtworks, May 27, 2026). This is the pragmatic companion to harness engineering: an agent harness is a system of **guides and sensors** that raises the probability of good outputs and enables self-correction before human review. Guides tell the agent what to do; sensors run alongside the agent, in the pipeline, on a schedule, or in production, and give it evidence to correct itself.
+
+### Why Maintainability Is an Empirical-Verification Concern
+
+Maintainability is *internal quality*: how easy and low-risk it is to change the codebase over time. Böckeler's warning signs are concrete—the number of files touched for a small adjustment grows, or changes start breaking things that used to work. Internal quality affects agents the same way it affects humans: a tangled codebase sends an agent to the wrong place, produces inconsistencies because it did not notice a duplicate, or forces it to load more context than the task should need. Functional tests and proofs do not cover this dimension, so empirical verification needs sensors that observe structure, coupling, regression strength, and sensor health.
+
+### Sensor Types and Cadences
+
+The experiment rebuilt an internal analytics dashboard (TypeScript, Next.js, React) with AI and almost no markdown guidance, to see what sensor feedback alone could do. Sensors split along two axes:
+
+| Dimension | Categories | Examples from the experiment |
+| --- | --- | --- |
+| Mechanism | **Computational** (deterministic tool) vs. **Inferential** (LLM review against a prompt/checklist) | Type checker, ESLint, Semgrep/SAST, dependency-cruiser, tests + coverage, incremental mutation, GitLeaks pre-commit (computational); security review, data-handling review, modularity review (inferential); dependency freshness and coupling review (computational + inferential) |
+| Cadence | **In-session** (fast feedback alongside the agent), **after integration / CI** (same computational checks on clean infrastructure), **repeated/scheduled** (drift detection), **production** | ESLint/typechecker/dependency rules/tests/mutation in-session and CI; security, data-handling, dependency-freshness, and modularity reviews on a slower cadence |
+
+### Static Analysis Tuned to AI Failure Modes
+
+Basic linting targets file- and function-level maintainability risk. The rules that most directly address common AI shortcomings—**maximum function arguments, file length, function length, and cyclomatic complexity**—were not active in ESLint's default preset and had to be configured. The cost-benefit balance has shifted: agents make custom rules and scripts much cheaper to write, and the benefit rises because agents produce hygiene mistakes humans would rarely make. Two cautions from the experiment: activating a new rule set always surfaced a mix of irrelevant and important issues, and too many rules can cause **feedback overload** and a spiral of over-engineered refactoring. Static analysis also cannot judge semantic quality, so it can create a false sense of security.
+
+### Self-Correction Guidance and Exception Hygiene
+
+A sensor should give the agent enough context to *self-correct*, not just fail. Böckeler built a custom ESLint formatter that rewrote warnings into guidance—for example, telling the agent to make a judgment call on `no-explicit-any` and, if it keeps the type, suppress it with a visible reason:
+
+```ts
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- (give reason why)
+```
+
+That turns warning management from silent suppression into a reviewable list. For thresholds, the agent was told it could slightly increase a limit when a refactor seemed unnecessary—preserving the constraint for future regressions instead of forcing a binary suppress-or-comply choice. Observations:
+
+- Missing guidance mattered: the agent frequently increased the cyclomatic-complexity threshold until the prompt explicitly said a threshold raise was the absolute exception.
+- Rules can conflict: `max-lines` and `max-lines-per-function` drove useful decomposition, but in React they also pushed complexity into long component property chains.
+- Per-area semantics matter: `no-console` means "use the logger component" in the backend but "do not log directly" (or use a different logger) in the frontend.
+- Exceptions (suppressions, raised thresholds) are a good starting point for code review, and warnings only stay useful if the baseline is kept clean.
+
+### Dependency Rules and Cross-File Structure
+
+Basic linting is mostly intra-file. For architecture, the experiment used deterministic **dependency rules** (`dependency-cruiser`) to enforce a layered module structure—for example, API clients must not import the orchestration services layer—and expanded each error message to recap the whole layering concept so the agent could self-correct. The agent violated the rules a handful of times after they were introduced and then fixed them from feedback; a rule requiring every new file to live in the predefined folder structure caught folders created outside the layout. This proved a useful replacement for describing structure in markdown, with a clear limit: these tools only express what can be derived from imports, filenames, and folders.
+
+### Coupling Data, Modularity Review, and the Limits of Metrics
+
+Coupling metrics (incoming/outgoing imports and calls per file, dependency-structure matrices) were extracted with a custom CLI. Visualizations were tedious for a human to interpret; a grounded markdown report from the CLI was more digestible, but the LLM's interpretation of raw coupling was lackluster and produced false alarms on deliberate patterns—a dependency-injection factory and a shared frontend/backend schema it called a "god module." Legitimate high-coupling hubs need suppression/context. Coupling data is more useful as **risk triage** (spot files with large impact radii before review) and for prioritizing where an AI reviewer spends tokens.
+
+A fully inferential **modularity review** using Vlad Khononov's *Modularity Skills* prompts proved much more fruitful. It found duplicate route code, semantic duplication across pages calling the backend differently, repeated request parameters spread across 40+ files, and authentication code misplaced inside a wiring factory—while correctly interpreting the legitimate hubs. Running the analysis twice surfaced additional issues the first run missed, a reminder that important LLM reviews benefit from repetition. The review acted as "garbage collection" for technical debt the agent accumulated without human review or coupling expertise. Open questions: how to scope the review to changed files in a commit, and how to keep the prompt and its judgment consistent.
+
+### Test Suite as a Regression Sensor: Coverage vs. Mutation
+
+Tests are the ultimate specification of wanted behavior and the primary regression sensor; when a pre-existing test fails, the agent must decide "did I break something accidentally, or is this an intentional behavior change?" Two risks arise when agents generate tests without review: **coverage is not a sufficient indicator of test effectiveness**, and tests may encode faulty behavior (a correctness question outside this experiment). The sensor toolbox has different costs and strengths: coverage ($) shows executed lines; property-based testing ($) generates input combinations from invariants; fuzz testing ($$) checks input resilience; mutation testing ($$) injects small code faults to find missing assertions.
+
+Böckeler's sharpest example: a `mappers.ts` helper had **100% statement coverage and 75% branch coverage** but no unit tests, and Stryker reported **13 surviving mutants**. Coverage was high because a large acceptance test called the functions—execution is not verification of impact. Mutation testing revealed the gap, and a custom CLI query script over Stryker's large JSON report kept results out of the agent's context window and enabled per-file, changed-files, and hotspot views. Mutation is compute-heavy, so it ran incrementally/manually rather than continuously. AI helped analyze mutation hotspots and build a prioritized plan for strengthening assertions; acceptance/approved-scenario tests can raise coverage while remaining assertion-light, which is exactly the gap mutation exposes.
+
+### Sensor Operations, Telemetry, and Harness Integration
+
+Treat the sensor layer as a system that must itself be maintained:
+
+- **Log sensor state history on every check.** Trends answer whether sensors fail less often over time (guides/models improving), which sensors never fail (probably unnecessary), and which rules fail frequently (guides need strengthening). "Always green" is as suspicious as "always red."
+- **Harness integration is reliability-limited.** A skill/`AGENTS.md` instruction to check sensors is easiest but was unreliable—agents often forgot or ran tools directly. Hooks, git hooks/pre-commit, and a custom Pi extension can force the check, but frequency and distraction need monitoring.
+- **Adding a sensor needs a standard schema.** Per-sensor parsers were fragile; moving to a default JSON schema that wrappers produce lets the runner display and summarize new sensors without bespoke code.
+- **Performance and sandboxability matter.** Slow stacks make sensors distracting and resource-heavy; tooling should be easy to place inside agent sandboxes.
+- **Balance guides and sensors, and prune.** Once sensors are trusted, some markdown guidance can be deleted; guides and sensors must stay consistent, and both need routine pruning.
+- **Sensor conflicts need watching.** Rules can pull against each other (the line-length/function-length tradeoff is one example), and unresolved tension can push complexity elsewhere.
+- **Humans remain in the loop.** Sensors improved review and trust without removing human judgment; inappropriate metrics still need semantic interpretation and trade-off decisions.
+
+### Mapping Sensors into the Layered Framework
+
+| Sensor class | Default cadence | Layer / role |
+| --- | --- | --- |
+| Type checker, lint thresholds, AI-shortcoming rules | In-session + CI | Tier 0–1 empirical hygiene; self-correction guidance, reasoned suppressions |
+| Dependency/layer rules, new-file placement | In-session + CI | Tier 1–2 architecture guardrail; deterministic and cheap |
+| Coverage + mutation gap, mutation reports | Pre-merge/incremental | Tier 1–2 meta-verification; exposes weak assertions and coverage illusions |
+| Coupling metrics + impact triage | On demand / scheduled | Review triage and reviewer token prioritization; noisy without semantic context |
+| Modularity, security, data-handling reviews | Scheduled (inferential) | Periodic "garbage collection" for drift; repeat runs and suppress legitimate patterns |
+| Sensor state history/trends | Persistent governance | Decide which rules to strengthen, prune, or retire; pair with guide pruning |
+
+---
+
+## 5. Deep Dive: GitHub Next & Microsoft Research's PDD Kit
 
 Primary sources: [PDD Kit project page](https://githubnext.com/projects/pdd-kit/) (published Nov 2026; team: Alex Lavaee, Matthai Philipose, Maggie Appleton, Krzysztof Cieślak) and [`githubnext/pdd-kit`](https://github.com/githubnext/pdd-kit) (MIT License, created Dec 9, 2026, ~375 stars, actively updated).
 
@@ -185,7 +266,7 @@ PDD Kit integrates via a shared core (`pdd-kit` CLI + `ast_grep` + pinned backen
 
 ---
 
-## 5. Deep Dive: Anthropic's Rattle (End-to-End Formally Verified Systems)
+## 6. Deep Dive: Anthropic's Rattle (End-to-End Formally Verified Systems)
 
 Primary source: [`anthropics/rattle`](https://github.com/anthropics/rattle) (Apache-2.0, created Dec 17, 2026, ~25,122 stars / ~1,901 forks).
 
@@ -222,7 +303,7 @@ One of Rattle's greatest contributions to engineering culture is how transparent
 
 ---
 
-## 6. Industry-Wide Landscape Research
+## 7. Industry-Wide Landscape Research
 
 Across cloud infrastructure, compilers, distributed databases, security, and everyday product engineering, organizations converge on hybrid verification pipelines. GitHub metrics below were verified via GitHub API on **2026-12-20**.
 
@@ -260,18 +341,18 @@ Across cloud infrastructure, compilers, distributed databases, security, and eve
 
 ---
 
-## 7. Unified Framework: Risk-Tiered Verification at Scale
+## 8. Unified Framework: Risk-Tiered Verification at Scale
 
 Do **not** try to formally verify 100% of a product repository. Match verification investment to **blast radius × reversibility × state complexity**:
 
 | Tier | Example Surfaces | Empirical Layer (Mandatory) | Formal / Meta Layer | Review Mode |
 | --- | --- | --- | --- | --- |
-| **Tier 0: Low Risk** | Docs, internal scripts, simple UI styling, non-critical glue | Lint, type check, basic smoke / `verify` skill | None | Automated green CI + spot check / commit stamp |
-| **Tier 1: Standard Product** | CRUD endpoints, UI flows, analytics pipelines, background jobs | Fast unit + E2E user flows + diff-triggered checklist + base-branch `REVIEW.md` | Optional Semgrep guardrails; mutation testing on core logic | Agent review + observe/enforce commit gate; human on 3-round failure |
-| **Tier 2: High Risk** | Auth/RBAC, billing/pricing, migrations, parsers/serializers, rate limiters, retries | E2E + **property-based tests** + **differential tests** (migrations) + **mutation testing** | **PDD-style in-place proofs** (`Verus`, `LemmaScript`, `Pulse`, `Kani`) + SPOTs + `// TRUSTED:` gate | Human reviews **intent & spec + PR receipt**, not every line |
+| **Tier 0: Low Risk** | Docs, internal scripts, simple UI styling, non-critical glue | Type check, lint thresholds with self-correction guidance, dependency/placement rules, basic smoke / `verify` skill | None | Automated green CI + spot check / commit stamp |
+| **Tier 1: Standard Product** | CRUD endpoints, UI flows, analytics pipelines, background jobs | Fast unit + E2E user flows + dependency rules + coverage-vs-mutation gap + diff-triggered checklist + base-branch `REVIEW.md` | Optional Semgrep guardrails; incremental mutation on core logic; sensor history telemetry | Agent review + observe/enforce commit gate; human on 3-round failure |
+| **Tier 2: High Risk** | Auth/RBAC, billing/pricing, migrations, parsers/serializers, rate limiters, retries | E2E + **property-based tests** + **differential tests** (migrations) + **mutation testing** + scheduled modularity/security/data-handling reviews | **PDD-style in-place proofs** (`Verus`, `LemmaScript`, `Pulse`, `Kani`) + SPOTs + `// TRUSTED:` gate | Human reviews **intent & spec + PR receipt**, not every line |
 | **Tier 3: Critical / Core Infra** | Distributed consensus, financial ledgers, crypto wrappers, compilers, kernels, sandboxes | DST / Chaos loops + continuous fuzzing (`OSS-Fuzz`) + hardware/env validation | **TLA+/Apalache/Quint** model + trace replay + **Lean/Verus/Kani/F\*** proofs (R&D track: Rattle/AnTT) | Formal threat model + external audit + human sign-off on TCB & axioms |
 
-### The Seven Non-Negotiable Principles
+### The Eight Non-Negotiable Principles
 
 1. **Separate Authoring from Judging:** Verification rules, `REVIEW.md`, and CI gates must live outside the PR's writable scope (base branch).
 2. **Ground Specs in Intent, Not Code:** Review plain-language intent artifacts, decision cards, and concrete SPOTs before authorizing proofs.
@@ -279,11 +360,12 @@ Do **not** try to formally verify 100% of a product repository. Match verificati
 4. **Make Assumptions Explicit & Small:** Name every unproved dependency with `// TRUSTED:` (or axiom audits), test each wrapper empirically, and fail CI on unjustified assumptions.
 5. **Run Real Systems:** Formal models prove *abstract claims*, never hardware bugs, OOMs, or stack overflows (as Rattle itself warns). Always pair proofs with runtime execution.
 6. **Roll Out via `observe` → `enforce`:** Stamp commits (`"none"` included), observe false positives first, cap automated retries (e.g., 3 rounds), and provide documented escape hatches.
-7. **Evaluate & Prune Continuously:** Track revert rates, stage-by-stage recall, and flake rates. Delete unfixable flaky tests and prune redundant rules/unit tests once superseded by stronger checks.
+7. **Evaluate & Prune Continuously:** Track revert rates, stage-by-stage recall, flake rates, and sensor-state history. Delete unfixable flaky tests, prune redundant rules/unit tests once superseded by stronger checks, and retire rules/sensors that never fail.
+8. **Give Sensors Actionable Feedback and Keep Exceptions Visible:** Put self-correction guidance in lint/rule messages, require a reason for suppressions and threshold raises, and review exceptions as a signal of process friction.
 
 ---
 
-## 8. Verified Source Index
+## 9. Verified Source Index
 
 1. **GitHub Next — PDD Kit Project Page (Nov 2026):** https://githubnext.com/projects/pdd-kit/
 2. **GitHub Next / Microsoft Research — `githubnext/pdd-kit` Repository:** https://github.com/githubnext/pdd-kit (incl. `README.md`, `packages/core/docs/proof-backends.md`, `packages/core/docs/spec-quality.md`)
@@ -299,3 +381,4 @@ Do **not** try to formally verify 100% of a product repository. Match verificati
 9. **Proof Assistants & Languages:** https://github.com/leanprover/lean4 · https://github.com/dafny-lang/dafny · https://github.com/FStarLang/FStar · https://github.com/midspiral/lemmascript · https://github.com/Z3Prover/z3
 10. **Model Checking & Simulation:** https://github.com/tlaplus/tlaplus · https://github.com/apalache-mc/apalache · https://github.com/informalsystems/quint · https://github.com/tigerbeetle/tigerbeetle
 11. **Static Analysis, Fuzzing, Property & Mutation Testing:** https://github.com/facebook/infer · https://github.com/semgrep/semgrep · https://github.com/google/oss-fuzz · https://github.com/HypothesisWorks/hypothesis · https://github.com/dubzzz/fast-check · https://github.com/proptest-rs/proptest · https://github.com/stryker-mutator/stryker-js · https://github.com/sourcefrog/cargo-mutants
+12. **Birgitta Böckeler (Thoughtworks) — *Maintainability sensors for coding agents* (May 27, 2026):** https://martinfowler.com/articles/sensors-for-coding-agents.html
