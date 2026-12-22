@@ -29,6 +29,8 @@ jobs:
         run: |
           bash reference/scripts/verify-py.sh
           bash reference/scripts/verify-ts.sh
+      - name: Polyglot contract prover
+        run: bash prover/scripts/verify-prover.sh
       - name: DST replay, boundary fuzz, cross-language parity
         run: |
           bash reference/scripts/dst-replay.sh --seed 42 --steps 100
