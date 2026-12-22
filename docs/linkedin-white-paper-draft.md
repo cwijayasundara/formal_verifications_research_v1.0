@@ -22,7 +22,7 @@ In a seeded benchmark of 12 realistic defects, the empirical layer caught **8 of
 
 ProofLab shipped 7 SPOTs, 3 in-place Verus contracts, a TLA+ model checking 49 distinct states to depth 9 with zero invariant violations, 95 replayed traces over 332 steps with zero divergences, and **9 of 9 spec-clause mutants killed** (6 Verus contract flips, 3 TLA+ model mutants). On code mutation, `cargo-mutants` killed 18 of 18 viable auth mutants (one unviable) and generated zero mutants for the `verus!`-annotated pricing file — an honest tooling blind spot, not a win.
 
-**Keep the trusted computing base small, explicit, and empirically tested.** ProofLab names exactly two `// TRUSTED:` parsing wrappers and one caller-supplied clock; each wrapper has a passing test; the trust gate reports `1 verified source, 2 trusted boundaries, 0 escapes`; five seeded violation fixtures (escapes in verified or verification sources, missing justification, missing test mapping, stale hash) fail the gate. A receipt records every requirement as **Proven**, **Tested**, **Trusted**, or **Not applicable**, and four example tests superseded by proofs were pruned (28 → 24 tests, all green).
+**Keep the trusted computing base small, explicit, and empirically tested.** ProofLab names exactly two `// TRUSTED:` parsing wrappers in Rust (mirrored by two each in Python and TypeScript) and one caller-supplied clock; each wrapper has a passing test; the trust gate reports `1 verified source, 2 trusted boundaries, 0 escapes`; five seeded violation fixtures (escapes in verified or verification sources, missing justification, missing test mapping, stale hash) fail the gate. A receipt records every requirement as **Proven**, **Tested**, **Trusted**, or **Not applicable**, and four example tests superseded by proofs were pruned (28 → 24 tests, all green).
 
 **Formal verification is selective infrastructure, not a repo-wide rewrite.** It belongs on Tier 2–3 surfaces: auth and permissions, pricing and billing, parsers, and state machines. Rattle's research preview shows AI-assisted proof can reach real systems performance — verified zlib, a ray tracer, and an x86/Linux model — while showing why production adoption is still premature and why every proof needs a threat model. The practical architecture is a separation of powers: humans own intent, empirical tests ground reality, formal methods remove input-space blind spots, a small explicit TCB names what remains unproved, and an evidence gate makes the result reviewable.
 
@@ -110,7 +110,7 @@ The synthesis is a risk-tiered portfolio: **Tier 0–1** gets empirical checks a
 
 ## 6. My build: ProofLab, from empirical baseline to formal gate
 
-I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated `docs/implementation-plan.md` as the specification and implemented Phases 0–2 as a small Rust crate plus scripts under `reference/`: **ProofLab**.
+I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated `docs/implementation-plan.md` as the specification and implemented Phases 0–3 as a small Rust crate plus scripts under `reference/`: **ProofLab**, with Python and TypeScript parity harnesses for the Phase 3 hardening layer.
 
 The demo has two deliberately different modules, matching the plan's Tier 2/3 recommendation:
 
@@ -180,7 +180,7 @@ The layered evaluation is the most useful result for a team deciding where to sp
 - **Verus, Z3, Rust, and `vstd` are trusted.** The SHA-256 manifest guards against post-verification edits and the trust gate scans for escapes, but neither proves the toolchain sound.
 - **`cargo-mutants` has a macro blind spot.** It sees `src/auth.rs`, not the `verus!` pricing body. Spec mutation and seeded defects fill that gap here; a larger Verus codebase needs a macro-aware mutation strategy.
 - **Observe mode only.** The stamp gate tests all three modes, but CI configures `observe`, as the implementation plan requires before enforcement; false-positive rates need real team data.
-- **Phase 3 is not built.** DST, continuous fuzzing, TCB-surface tracking, and Rattle/AnTT experiments are grounded in the sourced research, not code here.
+- **Phase 3 is a demo, not production hardening.** ProofLab includes seeded DST and boundary fuzzing over an in-repo token service and parsers, a multi-language TCB audit report, and a configured nightly workflow; it is not a production distributed service, has no hosted 24/7 OSS-Fuzz or cargo-fuzz/libFuzzer, and no Rattle/AnTT experiments were run. Python/TypeScript harnesses have no in-place proof backend here (empirical + TLA+ trace replay only), and Rattle/AnTT, `verify-rust-std`, and Lean 4/Aeneas/LemmaScript remain on the R&D watchlist (`docs/phase3-rd-watchlist.md`).
 - **Intent still belongs to humans.** ProofLab's decision cards were authored by me. The largest residual risk is a specification that is precise, two-sided, proved, and still wrong about what the user wanted; PDD Kit keeps that step visible rather than automating it away.
 
 ---
