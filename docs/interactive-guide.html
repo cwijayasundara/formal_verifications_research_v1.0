@@ -579,6 +579,51 @@
       transition: width 0.25s ease;
     }
 
+    /* Maintainability Sensor Console */
+    .sensor-console { display: grid; grid-template-columns: 195px 1fr; gap: 14px; }
+    @media (max-width: 760px) { .sensor-console { grid-template-columns: 1fr; } }
+    .sensor-scenarios { display: flex; flex-direction: column; gap: 8px; }
+    .sensor-scenario {
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-elev);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .sensor-scenario:hover { border-color: var(--accent); background: var(--bg-subtle); }
+    .sensor-scenario.active { border-color: var(--empirical); background: var(--empirical-soft); }
+    .sensor-result { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--bg-elev); }
+    .sensor-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .sensor-pill {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .sensor-pill.pass { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+    .sensor-pill.fail { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+    .sensor-detail { font-size: 13px; color: var(--ink-2); margin-top: 6px; line-height: 1.55; }
+    .sensor-guidance {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      margin-top: 6px;
+      border-left: 2px solid var(--border);
+      padding-left: 9px;
+      line-height: 1.5;
+    }
+    .sensor-bars { display: flex; align-items: flex-end; gap: 8px; height: 52px; margin-top: 8px; }
+    .sensor-bar { width: 26px; border-radius: 5px 5px 0 0; background: var(--empirical); }
+    .sensor-bar.fail { background: var(--danger); }
+    .sensor-history { margin-top: 10px; }
+
     /* List styling */
     .clean-list { margin: 8px 0 0; padding-left: 18px; }
     .clean-list li { margin-bottom: 6px; font-size: 13.5px; color: var(--ink-2); }
@@ -674,6 +719,7 @@
         <span class="pill emp">● Empirical tests sample inputs</span>
         <span class="pill frm">● Formal proofs quantify over all valid inputs</span>
         <span class="pill trs">● Explicit TCB &amp; spec mutation</span>
+        <span class="pill emp">● Sensors: guidance, visible suppressions &amp; history</span>
         <span class="pill">● Script-computed verdicts · Offline, zero CDNs</span>
       </div>
 
@@ -727,7 +773,7 @@
           The failure mode is not bad code. It is evidence that is green on the wrong thing. GitHub Next's PDD Kit names four interlocking failures: <strong>plans aren't binding</strong>, <strong>tests check what was built</strong> rather than what was meant, <strong>line-by-line review doesn't scale</strong>, and <strong>“vibe verification”</strong> produces vacuous or one-sided proofs for code that still fails the user. A proof that “only the right password gets a token” is satisfied by a login that denies everyone. A shipping-fee check at <code>$49.99</code> and <code>$50.01</code> misses the <code>$50.00</code> boundary. The checkmark is not the guarantee. The specification is.
         </p>
         <p>
-          I studied the primary sources — PDD Kit, Anthropic's Claude Code verification material, and Rattle — then implemented the adoption roadmap in this repository as a runnable harness, <strong>ProofLab</strong>. It applies Phases 0–3 of the implementation plan to two modules: a pricing/coupon/shipping core verified in place with Verus contracts, and an auth token state machine model-checked in TLA+ and replayed against Rust, Python, and TypeScript — plus seeded DST/fuzzing, a multi-language TCB audit, and an agent-friendly contract prover for a pure Python/TypeScript subset (<code>prover/</code>, SMT-LIB2 → Z3). Every number below is reproducible from <code>reference/RESULTS.md</code> and <code>prover/RESULTS.md</code>.
+          I studied the primary sources — PDD Kit, Anthropic's Claude Code verification material, Rattle, and Thoughtworks' maintainability-sensor research — then implemented the adoption roadmap in this repository as a runnable harness, <strong>ProofLab</strong>. It applies Phases 0–3 of the implementation plan to two modules: a pricing/coupon/shipping core verified in place with Verus contracts, and an auth token state machine model-checked in TLA+ and replayed against Rust, Python, and TypeScript — plus seeded DST/fuzzing, a multi-language TCB audit, and an agent-friendly contract prover for a pure Python/TypeScript subset (<code>prover/</code>, SMT-LIB2 → Z3). Every number below is reproducible from <code>reference/RESULTS.md</code> and <code>prover/RESULTS.md</code>.
         </p>
 
         <div class="takeaways">
@@ -750,6 +796,9 @@
         </div>
         <p>
           A later Phase 3 pass added seeded DST, deterministic boundary fuzzing, a multi-language TCB audit, and Rust/Python/TypeScript parity harnesses (identical DST hashes across languages; 6 trusted items / 81 trusted LoC). A Stage 1 polyglot contract prover (<code>prover/</code>, 43 tests) then proved the pure Python and TypeScript pricing functions <strong>3/3 each</strong> via SMT-LIB2 → Z3, with opaque-by-default calls and controlled unfolding, declaration-level caching, deterministic JSON counterexamples, and a Rattle-adapted threat model; its scope is a pure Int/Bool subset with Z3 as a trusted oracle (no checked proof certificates yet).
+        </p>
+        <p>
+          A 2026-12-22 addendum adds a runnable <strong>maintainability-sensor demo</strong> (<code>reference/scripts/sensors.py</code>): lint thresholds tuned to AI failure modes with self-correction guidance and reasoned visible suppressions, dependency/layer rules, a labeled synthetic coverage-vs-mutation gap fixture, context-efficient cargo-mutants report querying, and sensor state history/trends. Measured: <strong>9 tests</strong>; clean Python lint/dependency baseline passes with <strong>0 findings, 0 suppressions</strong>; the synthetic gap fixture flags <strong>1/3</strong> files (<code>src/mappers.ts</code>: 1.0 statement / 0.75 branch coverage with 13/13 survivors); the actual cargo-mutants report reads <strong>19 tested / 18 caught / 0 missed / 1 unviable</strong> with <code>src/pricing.rs</code> at 0 mutants. Scope is explicit: Python lint/deps only, synthetic gap fixture, no LLM inferential review, and no durable multi-run real sensor history yet.
         </p>
         <p class="small-note">The rest of this paper covers the specification crisis, what formal verification guarantees, PDD Kit, Rattle, the industry landscape, my ProofLab build, the measurements, the gaps, and the emerging architecture.</p>
       </div>
@@ -799,7 +848,7 @@
       </div>
       <div class="card prose">
         <p>
-          At the empirical end, linters catch structural and pattern mistakes; unit tests pin known cases; end-to-end tests drive real user flows; property-based tests generate many inputs against invariants; differential tests compare a new implementation to a legacy oracle; fuzzing and deterministic simulation explore deep state and fault schedules; mutation testing grades tests by injecting bugs. Maintainability sensors extend the same loop: lint thresholds tuned to AI failure modes (function args/length, file length, cyclomatic complexity) with self-correction guidance and reasoned suppressions, dependency/layer rules, coverage-vs-mutation gap checks, and scheduled modularity/security/data-handling reviews. These methods are cheap for agents to generate, cheap to re-run, and grounded in the real runtime.
+          At the empirical end, linters catch structural and pattern mistakes; unit tests pin known cases; end-to-end tests drive real user flows; property-based tests generate many inputs against invariants; differential tests compare a new implementation to a legacy oracle; fuzzing and deterministic simulation explore deep state and fault schedules; mutation testing grades tests by injecting bugs. Maintainability sensors extend the same loop: lint thresholds tuned to AI failure modes (function args/length, file length, cyclomatic complexity) with self-correction guidance and reasoned suppressions, dependency/layer rules, coverage-vs-mutation gap checks, and scheduled modularity/security/data-handling reviews. These methods are cheap for agents to generate, cheap to re-run, and grounded in the real runtime. Keep the loop itself honest: tune evaluation recall only until the next gain would overfit; split tuning examples from a fixed held-out test set and keep a size-matched clean control; a check that pulls in a reviewer must say why; and treat flaky, slow, or pre-commit-heavy tests as feedback failures rather than something to retry.
         </p>
         <p>
           At the formal end, model checking (TLA+, Quint, Apalache) exhaustively explores a finite protocol or state-machine model and returns concrete counterexample traces. Bounded model checking (Kani and similar tools) checks bit-precise properties up to a loop or input bound. Deductive verification (Verus, LemmaScript, Pulse, Dafny, F*) proves contracts for <strong>all</strong> inputs in the stated domain. End-to-end stacks (CompCert, seL4, Rattle/AnTT) push proofs from source or IR down to machine code or a kernel model.
@@ -857,6 +906,17 @@
             </div>
           </div>
           <div class="card-flat" id="spectrumInspector" style="display:flex;flex-direction:column;justify-content:space-between;"></div>
+        </div>
+      </div>
+
+      <div class="exhibit-head" id="sensorConsole">
+        <h3>Interactive exhibit · Maintainability sensor console</h3>
+        <p>Pick a scenario to see how a sensor, its self-correction guidance, visible suppressions, coverage-vs-mutation gap, and state history behave. Grounded in the ProofLab sensor demo (<code>reference/scripts/sensors.py</code>); gap and history scenarios are labeled synthetic mechanics demos, not production measurements.</p>
+      </div>
+      <div class="card">
+        <div class="sensor-console">
+          <div class="sensor-scenarios" id="sensorScenarios" role="tablist" aria-label="Sensor scenarios"></div>
+          <div id="sensorOutput" aria-live="polite"></div>
         </div>
       </div>
     </section>
@@ -938,7 +998,7 @@
       <div class="section-head">
         <div>
           <span class="section-kicker">05 · The industry landscape converges on hybrid verification</span>
-          <h2>Different tools, four recurring patterns</h2>
+          <h2>Different tools, five recurring patterns</h2>
           <p class="section-desc">
             I surveyed the broader ecosystem in <code>docs/verifying-agent-code-at-scale.md</code>; GitHub metrics below were verified via the GitHub API on December 20, 2026. The tools are numerous, but the successful patterns are consistent.
           </p>
@@ -962,9 +1022,13 @@
             <strong>4 · Deterministic simulation and chaos loops deliver outsized returns for distributed state.</strong>
             <p>TigerBeetle's VOPR abstracts clock, network, disk, and RNG so failures replay from a single seed; FoundationDB and Anthropic's Claude Docs chaos loop share the philosophy. When full proofs are uneconomical, deterministic fault injection explores far more schedules than manual tests.</p>
           </div>
+          <div class="card-flat">
+            <strong>5 · Sensors supplement guides — and must themselves be evaluated.</strong>
+            <p>Maintainability sensors (lint thresholds tuned to AI failure modes, dependency rules, coverage+mutation, SAST/secret scans) carry self-correction guidance in their messages; slower inferential reviews catch security/data-handling/modularity drift; state-history telemetry exposes never-failing rules to prune and frequently failing rules to fix. Böckeler's experiment shows both the leverage and the limits: noisy coupling metrics, false alarms on deliberate patterns, feedback overload, and sensor conflicts.</p>
+          </div>
         </div>
         <p style="margin-top:16px;">
-          The synthesis is a risk-tiered portfolio: <strong>Tier 0–1</strong> gets empirical checks and diff-triggered review; <strong>Tier 2</strong> (auth, billing, migrations, parsers) gets property + differential + mutation plus selective in-place proofs and SPOTs; <strong>Tier 3</strong> (consensus, ledgers, crypto, compilers, kernels) gets TLA+/Quint models with trace replay, DST/fuzzing, and formal threat models. The full tiering is in <code>docs/verifying-agent-code-at-scale.md</code>.
+          The synthesis is a risk-tiered portfolio: <strong>Tier 0–1</strong> gets empirical checks, maintainability sensors with self-correction guidance, and diff-triggered review; <strong>Tier 2</strong> (auth, billing, migrations, parsers) gets property + differential + mutation + coverage-mutation gap checks plus selective in-place proofs and SPOTs; <strong>Tier 3</strong> (consensus, ledgers, crypto, compilers, kernels) gets TLA+/Quint models with trace replay, DST/fuzzing, and formal threat models. The full tiering is in <code>docs/verifying-agent-code-at-scale.md</code>.
         </p>
       </div>
 
@@ -1004,7 +1068,7 @@
           <span class="section-kicker">06 · My build</span>
           <h2>ProofLab, from empirical baseline to formal gate</h2>
           <p class="section-desc">
-            I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated <code>docs/implementation-plan.md</code> as the specification and implemented Phases 0–3 as a small Rust crate plus scripts under <code>reference/</code>: <strong>ProofLab</strong>, with Python and TypeScript parity harnesses and a polyglot contract prover under <code>prover/</code>.
+            I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated <code>docs/implementation-plan.md</code> as the specification and implemented Phases 0–3 as a small Rust crate plus scripts under <code>reference/</code>: <strong>ProofLab</strong>, with Python and TypeScript parity harnesses, a polyglot contract prover under <code>prover/</code>, and a deterministic maintainability-sensor demo.
           </p>
         </div>
       </div>
@@ -1028,6 +1092,9 @@
           <strong>v4: Stage 1 agent-friendly contract prover for Python/TypeScript (<code>prover/</code>, 2026-12-21).</strong> Because Python has no in-place proof backend here and TypeScript's LemmaScript is a tech preview, <code>prover/</code> verifies pure <code>Int</code>/<code>Bool</code> functions in a defined subset: <code>requires</code>/<code>ensures</code> contracts, immutable locals, conditionals, module-local calls, and positive-literal floor division. Python <code>ast</code> and TypeScript compiler API frontends emit one canonical JSON IR; the SMT encoder ground-instantiates callee contracts (opaque by default) or bodies (<code>--unfold</code>); Z3 returns <code>unsat</code>/<code>sat</code>/<code>unknown</code>; <code>sat</code> yields parameter counterexamples; unsupported constructs yield diagnostics and are never reported proved. Reused from Rattle/AnTT design (attributed; no Rattle code vendored, installed, or executed): no mutable goal state, opaque-by-default with controlled unfolding, declaration-level content-hash caching, and a threat model naming Z3 as an unverified oracle, both frontends, the IR/SMT encoder, cache, and specs as trusted, with no claims about time, memory, side channels, strings/floats/collections/JS <code>number</code>, or proof certificates. Measured: 43 tests pass; Python and TypeScript pricing 3/3 proved each with identical canonical IR; 3 seeded defects per language caught with concrete counterexamples (<code>total=5000</code>; <code>subtotal=100, percent=0</code>; <code>subtotal=2, percent=23</code>); cache miss → hit; opaque caller fails while <code>--unfold</code> caller proves on a contract-only fixture; a weakened contract can still prove a wrong body (spec quality stays human-owned). TypeScript verified code uses <code>bigint</code>; literals above 2^53−1 are rejected.
         </p>
         <p>
+          <strong>v5: maintainability sensors (2026-12-22).</strong> <code>reference/scripts/sensors.py</code> adds a deterministic, stdlib-only sensor loop: lint thresholds (file/function length, args, cyclomatic complexity) with self-correction guidance and reasoned, visible suppressions; dependency/layer rules; a labeled synthetic coverage-vs-mutation gap report; a context-efficient cargo-mutants report query; and sensor state history/trend diagnostics. Measured: 9 tests pass; clean Python lint/dependency baseline passes with 0 findings and 0 suppressions; the synthetic fixture flags 1/3 files (<code>src/mappers.ts</code>: 1.0 statement, 0.75 branch coverage, 13/13 survivors); the actual cargo-mutants report reads 19 tested / 18 caught / 0 missed / 1 unviable with <code>src/pricing.rs</code> at 0 mutants. Scope is narrow: Python lint/deps only, synthetic gap fixture, no LLM inferential modularity review, and no durable multi-run real sensor history yet.
+        </p>
+        <p>
           No independent LLM reviewer or adversary agents were run: this environment has no subagent tool, and I will not claim multi-agent review that did not happen. SPOTs, spec mutation, and the trust gate are the automated stand-ins; the two-reviewer/two-adversary loop remains a documented gap.
         </p>
       </div>
@@ -1046,7 +1113,7 @@
           <span class="section-kicker">07 · What I measured</span>
           <h2>The layered comparison: 8/12 → 12/12</h2>
           <p class="section-desc">
-            All figures come from <code>reference/RESULTS.md</code> (runs on December 20–21, 2026) and <code>prover/RESULTS.md</code> (2026-12-21): Rust 1.99.1, Verus <code>0.2026.12.13.c2ee748</code>, TLA+ tools 1.8.0 on OpenJDK 21, Node 26.13.0, Python 3.15.2, <code>cargo-mutants</code> 27.1.0, <code>proptest</code> 1.12.0, <code>hypothesis</code> 6.177.1, <code>fast-check</code> 5.0.1, TypeScript 5.9.3 for the prover frontend (7.1.2 for the parity harness), and Z3 4.16.0.
+            All figures come from <code>reference/RESULTS.md</code> (core runs on December 20, 2026; Phase 3 added 2026-12-21; maintainability sensors added 2026-12-22) and <code>prover/RESULTS.md</code> (2026-12-21): Rust 1.99.1, Verus <code>0.2026.12.13.c2ee748</code>, TLA+ tools 1.8.0 on OpenJDK 21, Node 26.13.0, Python 3.15.2, <code>cargo-mutants</code> 27.1.0, <code>proptest</code> 1.12.0, <code>hypothesis</code> 6.177.1, <code>fast-check</code> 5.0.1, TypeScript 5.9.3 for the prover frontend (7.1.2 for the parity harness), and Z3 4.16.0.
           </p>
         </div>
       </div>
@@ -1128,6 +1195,16 @@
               <li><strong>Limits:</strong> pure Int/Bool subset, module-local calls, positive literal divisors, Z3 trusted oracle without checked proof certificates; weakened-contract spec gap demonstrated.</li>
             </ul>
           </div>
+        </div>
+        <div class="card-flat" style="margin-top:16px;">
+          <strong>Maintainability sensors (demo, 2026-12-22)</strong>
+          <ul class="clean-list">
+            <li><strong>Tests:</strong> 9 pass; clean Python lint/dependency baseline <strong>pass</strong> with 0 findings and 0 suppressions.</li>
+            <li><strong>Synthetic coverage-mutation gap fixture:</strong> flagged 1/3 (<code>src/mappers.ts</code>: 1.0 statement / 0.75 branch coverage, 13/13 survivors); labeled synthetic, modeled on the sensors research, not a ProofLab measurement.</li>
+            <li><strong>Actual cargo-mutants report:</strong> <code>tested=19 caught=18 missed=0 timeout=0 unviable=1</code>; <code>src/pricing.rs</code> generated 0 mutants (Verus macro blind spot).</li>
+            <li><strong>History/trend mechanics:</strong> tested with temporary/fixture history (<code>none</code> / <code>worse</code> / <code>better</code>; never-failed vs. frequently-failing flags); no durable multi-run real sensor history exists yet.</li>
+            <li><strong>Scope:</strong> Python lint/deps only; no LLM inferential modularity review; suppressions and threshold raises are visible review entry points.</li>
+          </ul>
         </div>
       </div>
     </section>
@@ -1290,7 +1367,7 @@
 
     <!-- SOURCES -->
     <footer id="sources">
-      <strong>Sources &amp; code (external facts fetched Dec 20, 2026)</strong>
+      <strong>Sources &amp; code (external facts fetched Dec 20–22, 2026)</strong>
       <div class="source-grid">
         <div><a href="https://githubnext.com/projects/pdd-kit/" target="_blank" rel="noopener">GitHub Next — PDD Kit Project Page (Nov 2026)</a></div>
         <div><a href="https://github.com/githubnext/pdd-kit" target="_blank" rel="noopener">githubnext/pdd-kit (MIT, created Dec 9, 2026; research prototype)</a></div>
@@ -1312,7 +1389,7 @@
         Repository artifacts: <code>docs/formal-verification-whitepaper.md</code> (text) · <code>docs/verifying-agent-code-at-scale.md</code> · <code>docs/implementation-plan.md</code> · <code>reference/RESULTS.md</code> · <code>reference/README.md</code> · <code>prover/README.md</code> · <code>prover/RESULTS.md</code> · <code>prover/THREAT_MODEL.md</code> · <code>docs/phase3-rd-watchlist.md</code> · <code>reference/scripts/sensors.py</code> · <code>plugins/formal-verification/README.md</code>.
       </p>
       <p style="margin-top:8px;">
-        ProofLab and contract-prover measurements are original results from this build; seeded defects, checklist items, and the coverage-mutation gap fixture are synthetic demonstration artifacts, not production incident data. Rattle is a research preview and must not be deployed to production; its threat-model structure and design principles are adapted with attribution in <code>prover/THREAT_MODEL.md</code>, and no Rattle code is used. This single-file guide works offline with zero external dependencies; theme and checklist progress are stored locally in your browser.
+        ProofLab and contract-prover measurements are original results from this build; seeded defects, checklist items, the coverage-mutation gap fixture, and the sensor-console history scenario are synthetic demonstration artifacts, not production incident data or durable sensor history. Rattle is a research preview and must not be deployed to production; its threat-model structure and design principles are adapted with attribution in <code>prover/THREAT_MODEL.md</code>, and no Rattle code is used. This single-file guide works offline with zero external dependencies; theme and checklist progress are stored locally in your browser.
       </p>
     </footer>
   </main>
@@ -1497,6 +1574,132 @@
       renderSpectrumFilters();
       renderSpectrumNodes();
       renderSpectrumInspector();
+
+      /* ========== SENSOR CONSOLE ========== */
+      const sensorScenarios = [
+        {
+          id: "clean",
+          label: "Clean baseline",
+          title: "Clean baseline · ProofLab Python modules",
+          overall: "pass",
+          summary: "`python3 reference/scripts/sensors.py run --json` · exit 0",
+          rows: [
+            { sensor: "Lint thresholds", status: "pass", detail: "0 findings · 0 suppressions · limits: 200 file lines / 120 function lines / 6 args / 35 cyclomatic", guidance: "Current max in `python/prooflab`: 183 / 110 / 4 / 30." },
+            { sensor: "Dependency rules", status: "pass", detail: "`core-no-simulation`: core modules do not import simulation or CLI layers" }
+          ],
+          guidance: "Guidance lives inside every finding message, not just a red check. Baseline stays clean so new noise is visible."
+        },
+        {
+          id: "lint",
+          label: "Lint + guidance",
+          title: "Lint violation with self-correction guidance",
+          overall: "fail",
+          summary: "Finding: `max-args` exceeded threshold",
+          rows: [
+            { sensor: "Lint thresholds", status: "fail", detail: "`bad(a, b, c)` → 3 args (threshold 2)", guidance: "Group related parameters into an object or reduce the surface. If you keep the signature, add `# sensor-suppress: max-args -- <reason>` and state why." }
+          ],
+          guidance: "A sensor should give the agent enough context to self-correct, not merely fail. Threshold raises are reviewable exceptions, not silent escapes."
+        },
+        {
+          id: "suppression",
+          label: "Suppression hygiene",
+          title: "Reasoned suppression vs. missing reason",
+          overall: "fail",
+          summary: "Visible suppressions are listed; unexplained ones still fail",
+          rows: [
+            { sensor: "Reasoned suppression", status: "pass", detail: "`# sensor-suppress: max-args -- documented exception` → 1 visible suppression", guidance: "The finding remains visible in output so exceptions are review entry points." },
+            { sensor: "Missing reason", status: "fail", detail: "`# sensor-suppress: max-args` → `suppress-reason` finding plus the original `max-args` finding", guidance: "A sensor suppression must document why: use `# sensor-suppress: <rule> -- <reason>`. Unexplained suppressions are findings." }
+          ],
+          guidance: "Reasoned exceptions preserve the constraint for future regressions; silent suppression is not allowed."
+        },
+        {
+          id: "dependency",
+          label: "Dependency rule",
+          title: "Dependency/layer violation with layer guidance",
+          overall: "fail",
+          summary: "`auth.py` imports `prooflab.dst`",
+          rows: [
+            { sensor: "core-no-simulation", status: "fail", detail: "Core module `auth.py` imports forbidden `prooflab.dst`", guidance: "Core modules must not import simulation/orchestration layers. [Layers: core (rng, pricing, auth, boundary) ← simulation (dst, fuzz) ← CLIs (dst_replay, fuzz_boundary)]" }
+          ],
+          guidance: "The error message recaps the architecture so the agent can fix the direction, not just the line. Deterministic rules cover what imports/filenames/folders can express."
+        },
+        {
+          id: "gap",
+          label: "Coverage illusion",
+          title: "High coverage with surviving mutants (synthetic fixture)",
+          overall: "fail",
+          summary: "Labeled synthetic fixture modeled on the maintainability-sensors research — not a ProofLab measurement",
+          rows: [
+            { sensor: "Statement coverage", status: "pass", detail: "`src/mappers.ts`: 100% statement · 75% branch coverage", guidance: "Coverage only shows lines executed, not that their effect was verified." },
+            { sensor: "Mutation gap", status: "fail", detail: "13 / 13 mutants survived at high coverage → flagged GAP", guidance: "Strengthen assertions or add tests for the surviving behavior; acceptance tests can raise coverage while staying assertion-light." },
+            { sensor: "Other files", status: "pass", detail: "`src/routes.ts`: 100% / 0 survivors · `src/legacy.ts`: 40% / 3 survivors (not a high-coverage gap)" }
+          ],
+          guidance: "Mutation testing is the sensor that exposes coverage illusions; keep mutation reports queryable (summary / changed files / hotspots) so agents do not ingest raw JSON."
+        },
+        {
+          id: "history",
+          label: "Sensor history",
+          title: "Sensor history & pruning (synthetic mechanics demo)",
+          overall: "pass",
+          summary: "Four-run synthetic history fixture exercising trend logic; no durable real sensor history exists yet",
+          rows: [
+            { sensor: "lint", status: "fail", detail: "runs=4 · failures=2 · failRate=0.5 → frequently failing: improve guide or rule", guidance: "Frequent failures point to a missing guide or an unrealistic threshold." },
+            { sensor: "dependencies", status: "pass", detail: "runs=4 · failures=0 → never failed: candidate to prune", guidance: "Never-failing rules add cost without evidence; review and prune." }
+          ],
+          history: [
+            { run: 1, lint: "pass" },
+            { run: 2, lint: "fail" },
+            { run: 3, lint: "pass" },
+            { run: 4, lint: "fail" }
+          ],
+          guidance: "Log sensor state on every check. Always-green is as suspicious as always-red: review history, prune dead rules, strengthen guides where rules keep firing."
+        }
+      ];
+      let activeSensor = "clean";
+      function renderSensorConsole() {
+        const sc = sensorScenarios.find(s => s.id === activeSensor) || sensorScenarios[0];
+        const scenariosEl = document.getElementById("sensorScenarios");
+        const outEl = document.getElementById("sensorOutput");
+        if (!scenariosEl || !outEl) return;
+        scenariosEl.innerHTML = sensorScenarios.map(s =>
+          `<button type="button" role="tab" aria-selected="${s.id === activeSensor}" class="sensor-scenario ${s.id === activeSensor ? "active" : ""}" data-sensor="${s.id}">${s.label}</button>`
+        ).join("");
+        const rows = sc.rows.map(r => `
+          <div class="sensor-result">
+            <div class="sensor-head">
+              <span><strong>${fmt(r.sensor)}</strong></span>
+              <span class="sensor-pill ${r.status}">${r.status}</span>
+            </div>
+            <div class="sensor-detail">${fmt(r.detail)}</div>
+            ${r.guidance ? `<div class="sensor-guidance">${fmt(r.guidance)}</div>` : ""}
+          </div>
+        `).join("");
+        const bars = sc.history ? `
+          <div class="sensor-history">
+            <div class="small-note" style="margin:0 0 4px !important;">Synthetic 4-run history fixture · lint state per run</div>
+            <div class="sensor-bars">
+              ${sc.history.map(h => `<div class="sensor-bar ${h.lint}" style="height:${h.lint === "fail" ? "46px" : "28px"}" title="Run ${h.run}: lint ${h.lint}"></div>`).join("")}
+            </div>
+          </div>
+        ` : "";
+        outEl.innerHTML = `
+          <div class="sensor-head" style="margin-bottom:6px;">
+            <strong>${fmt(sc.title)}</strong>
+            <span class="sensor-pill ${sc.overall}">${sc.overall}</span>
+          </div>
+          <div class="small-note" style="margin:0 0 4px !important;">${fmt(sc.summary)}</div>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">${rows}</div>
+          ${bars}
+          <div class="callout ${sc.overall === "pass" ? "info" : "danger"}" style="margin:12px 0 0;">${fmt(sc.guidance)}</div>
+        `;
+        scenariosEl.querySelectorAll("[data-sensor]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeSensor = btn.getAttribute("data-sensor");
+            renderSensorConsole();
+          });
+        });
+      }
+      renderSensorConsole();
 
       /* ========== 3. INTERACTIVE ARCHITECTURE DIAGRAMS ========== */
       const architectures = {
@@ -1766,6 +1969,8 @@
 
         const emp = ["Fast lint, typecheck, and smoke check in CI.", "Maintainability sensors: tuned lint thresholds with self-correction guidance, dependency/layer rules, and coverage-vs-mutation gap checks; suppressions must carry a reason."];
         if (risk >= 1 || domain === "ui" || domain === "crud") emp.push("Repo-local `verify` skill running real app flows (browser/CDP, simulator, or API harness) + feature map.");
+        if (risk >= 1) emp.push("Dependency/layer rules with layer guidance in error messages; keep the computational sensor baseline green.");
+        if (risk >= 2) emp.push("Coverage-vs-mutation gap report + context-efficient mutation report query on changed files; schedule inferential modularity/security reviews.");
         if (risk >= 2 || ["auth", "billing", "parser", "migration", "systems"].includes(domain)) {
           emp.push(`Property-based tests via <strong>${pbtMap[lang]}</strong> (round-trip, invariants, idempotency, equivalence).`);
           emp.push(`Diff-scoped mutation checks via <strong>${mutMap[lang]}</strong> to kill weak agent tests.`);
@@ -1889,33 +2094,39 @@
         {
           id: "p0",
           label: "Phase 0 · Wks 1–2",
-          title: "Baseline Empirical Loop & Verifier Hygiene",
-          goal: "Give every agent fast, trustworthy empirical feedback before opening a PR—and keep checks out of reach of the diff.",
+          title: "Baseline Empirical Loop, Maintainability Sensors & Verifier Hygiene",
+          goal: "Give every agent fast, trustworthy empirical feedback before opening a PR, keep checks out of reach of the diff, and put self-correction guidance into sensor output.",
           owner: "Repo Code Owners + Platform/DevEx",
-          metrics: ["≥80% PRs carry Verified-By stamp", "Local verify skill < 2 min", "Observe false-positive rate < 10%"],
+          metrics: ["≥80% PRs carry Verified-By stamp", "Local verify skill < 2 min", "Observe false-positive rate < 10%", "Clean sensor baseline · 0 unexplained suppressions"],
           items: [
             "Ship repo-local `verify` skill (real app/API/browser smoke flow + feature map)",
             "Pin `REVIEW.md` and gate scripts to `origin/main` (read-only to PRs)",
             "Enable bounded retry cap (3 failed rounds → escalate to human)",
             "Add `Verified-By:` commit stamps (explicitly allowing `none` for visibility)",
             "Start commit/PR gate in `observe` mode before flipping to `enforce`",
-            "Adopt strict flaky-test policy (fix root cause or delete—never skip/sleep)"
+            "Adopt strict flaky-test policy (fix root cause or delete—never skip/sleep)",
+            "Configure AI-shortcoming lint thresholds (file/function length, args, cyclomatic complexity) with self-correction guidance",
+            "Require reasoned visible suppressions (`# sensor-suppress: <rule> -- <reason>`) and review exceptions",
+            "Add dependency/layer rules and pre-commit secret scan; keep computational sensor baseline green"
           ]
         },
         {
           id: "p1",
           label: "Phase 1 · Wks 3–6",
-          title: "High-Leverage Oracles & Feedback Loops",
-          goal: "Break single-example agent bias with property, differential, and mutation checks plus an incident-driven eval harness.",
+          title: "High-Leverage Oracles, Sensor Telemetry & Feedback Loops",
+          goal: "Break single-example agent bias with property, differential, and mutation checks, expose coverage illusions, and use sensor history to improve guides and rules.",
           owner: "Service Teams + Verification Lead",
-          metrics: ["Tier 2 mutation score ≥ 75%", "Flake rate < 2%", "3-stage recall baseline live"],
+          metrics: ["Tier 2 mutation score ≥ 75%", "Flake rate < 2%", "3-stage recall baseline live", "No unexplained high-coverage survivors"],
           items: [
             "Add property-based tests (fast-check / Hypothesis / proptest) to Tier 2 logic",
             "Add differential testing harness + approved-diff allowlist for migrations",
             "Enable diff-scoped mutation testing (StrykerJS / cargo-mutants)",
             "Build 10–15 item diff-triggered reliability checklist from real past outages",
             "Stand up held-out historical incident eval tracking Raw → Post-Verify → Final recall",
-            "Require ≥2 PRs + 3 disprover agents + human review before promoting new rules"
+            "Require ≥2 PRs + 3 disprover agents + human review before promoting new rules",
+            "Report coverage-vs-mutation gap and add context-efficient mutation report queries (summary / changed files / hotspots)",
+            "Log sensor state history: prune never-failing rules and fix frequently failing rules",
+            "Schedule inferential security, data-handling, and modularity reviews; repeat important runs and suppress legitimate high-coupling patterns"
           ]
         },
         {
