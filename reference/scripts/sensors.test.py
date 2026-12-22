@@ -34,6 +34,7 @@ def test_config(**overrides):
             "max-cyclomatic": "simplify branching",
             "suppress-reason": "suppression requires -- <reason>",
             "dependency-rules": "follow the layered module structure",
+            "coverage-mutation-gap": "high coverage with surviving mutants means assertions are weak",
         },
         "dependency_rules": [
             {
@@ -173,6 +174,86 @@ class SensorsTests(unittest.TestCase):
             "never failed: candidate to prune",
             summary["sensors"]["dependencies"]["flags"],
         )
+
+    def test_gap_report_flags_high_coverage_with_survivors(self):
+        report = self.mod.gap_report(
+            self.mod.DEFAULT_GAP_FIXTURE, self.mod.load_config()
+        )
+        self.assertTrue(report["synthetic"])
+        self.assertEqual(report["flagged"], ["src/mappers.ts"])
+        self.assertTrue(report["guidance"])
+        by_file = {entry["file"]: entry for entry in report["files"]}
+        self.assertTrue(by_file["src/mappers.ts"]["gap"])
+        self.assertFalse(by_file["src/routes.ts"]["gap"])
+        self.assertFalse(by_file["src/legacy.ts"]["gap"])
+
+    def test_mutation_report_parses_cargo_mutants_outcomes(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        outcomes = pathlib.Path(tmp.name) / "outcomes.json"
+        outcomes.write_text(
+            json.dumps(
+                {
+                    "outcomes": [
+                        {"scenario": "Baseline", "summary": "Success"},
+                        {
+                            "scenario": {"Mutant": {
+                                "name": "replace == with !=",
+                                "file": "src/auth.rs",
+                                "function": {"function_name": "Token::issue"},
+                                "span": {"start": {"line": 38, "column": 16}},
+                            }},
+                            "summary": "CaughtMutant",
+                        },
+                        {
+                            "scenario": {"Mutant": {
+                                "name": "replace true with false",
+                                "file": "src/auth.rs",
+                                "function": {"function_name": "Token::is_usable"},
+                                "span": {"start": {"line": 105, "column": 9}},
+                            }},
+                            "summary": "MissedMutant",
+                        },
+                        {
+                            "scenario": {"Mutant": {
+                                "name": "unviable replacement",
+                                "file": "src/auth.rs",
+                                "function": {"function_name": "Token::activate"},
+                                "span": {"start": {"line": 52, "column": 9}},
+                            }},
+                            "summary": "Unviable",
+                        },
+                    ]
+                }
+            )
+        )
+        report = self.mod.mutation_report(outcomes, test_config())
+        self.assertEqual(report["files"]["src/auth.rs"],
+                         {"tested": 3, "caught": 1, "missed": 1, "timeout": 0, "unviable": 1})
+        self.assertEqual(report["missedHotspots"], [{
+            "file": "src/auth.rs",
+            "line": 105,
+            "function": "Token::is_usable",
+            "name": "replace true with false",
+        }])
+        self.assertEqual(report["zeroMutantFiles"], ["src/pricing.rs"])
+
+    def test_cli_gap_json_exits_zero_and_mutation_report_missing_exits_one(self):
+        proc = subprocess.run(
+            [sys.executable, str(HERE / "sensors.py"), "gap", "--json"],
+            cwd=REPO, text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["flagged"], ["src/mappers.ts"])
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        missing = subprocess.run(
+            [sys.executable, str(HERE / "sensors.py"), "mutation-report",
+             "--outcomes", str(pathlib.Path(tmp.name) / "missing.json")],
+            cwd=REPO, text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(missing.returncode, 1)
 
     def test_cli_run_json_exit_code(self):
         proc = subprocess.run(

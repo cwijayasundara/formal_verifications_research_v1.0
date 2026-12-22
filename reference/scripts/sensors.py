@@ -308,6 +308,85 @@ def run_sensors(root, config, history_path=None):
     }
 
 
+def gap_report(fixture_path=None, config=None):
+    config = config or load_config()
+    path = pathlib.Path(fixture_path) if fixture_path else DEFAULT_GAP_FIXTURE
+    data = json.loads(path.read_text())
+    gap_cfg = config.get("coverage_gap", {})
+    min_cov = gap_cfg.get("min_statement_coverage", 0.8)
+    min_surv = gap_cfg.get("min_survivors", 1)
+    files = []
+    flagged = []
+    for entry in data.get("files", []):
+        gap = entry["statement_coverage"] >= min_cov and entry["mutants_survived"] >= min_surv
+        row = {
+            "file": entry["file"],
+            "statementCoverage": entry["statement_coverage"],
+            "branchCoverage": entry["branch_coverage"],
+            "mutantsTotal": entry["mutants_total"],
+            "mutantsSurvived": entry["mutants_survived"],
+            "gap": gap,
+        }
+        files.append(row)
+        if gap:
+            flagged.append(entry["file"])
+    return {
+        "synthetic": bool(data.get("synthetic", False)),
+        "thresholds": {"minStatementCoverage": min_cov, "minSurvivors": min_surv},
+        "files": files,
+        "flagged": flagged,
+        "guidance": config.get("guidance", {}).get("coverage-mutation-gap", ""),
+    }
+
+
+def mutation_report(outcomes_path=None, config=None):
+    config = config or load_config()
+    path = pathlib.Path(outcomes_path) if outcomes_path else DEFAULT_MUTATION_OUTCOMES
+    data = json.loads(path.read_text())
+    entries = data.get("outcomes", [])
+    total = {"tested": 0, "caught": 0, "missed": 0, "timeout": 0, "unviable": 0}
+    files = {}
+    hotspots = []
+    for entry in entries:
+        scenario = entry.get("scenario")
+        if not isinstance(scenario, dict) or "Mutant" not in scenario:
+            continue
+        mutant = scenario["Mutant"]
+        file = mutant.get("file", "unknown")
+        summary = entry.get("summary", "")
+        if summary == "CaughtMutant":
+            bucket = "caught"
+        elif summary == "Unviable":
+            bucket = "unviable"
+        elif summary == "Timeout":
+            bucket = "timeout"
+        else:
+            bucket = "missed"
+        total["tested"] += 1
+        total[bucket] += 1
+        row = files.setdefault(
+            file, {"tested": 0, "caught": 0, "missed": 0, "timeout": 0, "unviable": 0}
+        )
+        row["tested"] += 1
+        row[bucket] += 1
+        if bucket == "missed":
+            hotspots.append(
+                {
+                    "file": file,
+                    "line": mutant.get("span", {}).get("start", {}).get("line"),
+                    "function": mutant.get("function", {}).get("function_name"),
+                    "name": mutant.get("name", ""),
+                }
+            )
+    zero = [f for f in config.get("mutation_files", []) if f not in files]
+    return {
+        "total": total,
+        "files": files,
+        "missedHotspots": hotspots,
+        "zeroMutantFiles": zero,
+    }
+
+
 def trends(history_path):
     entries = _read_history(history_path)
     names = sorted({name for entry in entries for name in entry["states"]})
@@ -364,6 +443,52 @@ def cmd_run(args):
     return 1 if any(s["status"] == "fail" for s in result["sensors"].values()) else 0
 
 
+def cmd_gap(args):
+    report = gap_report(args.fixture, load_config(args.config))
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        label = "synthetic fixture" if report["synthetic"] else "coverage data"
+        print(f"coverage-mutation gap ({label}): flagged={len(report['flagged'])}/{len(report['files'])}")
+        for row in report["files"]:
+            mark = "GAP" if row["gap"] else "ok"
+            print(
+                f"  {row['file']}: statement={row['statementCoverage']} "
+                f"branch={row['branchCoverage']} survivors={row['mutantsSurvived']}/{row['mutantsTotal']} {mark}"
+            )
+        if report["flagged"] and report["guidance"]:
+            print(f"guidance: {report['guidance']}")
+    return 0
+
+
+def cmd_mutation_report(args):
+    try:
+        report = mutation_report(args.outcomes, load_config(args.config))
+    except (OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
+        print(f"mutation-report: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        t = report["total"]
+        print(
+            f"mutation report: tested={t['tested']} caught={t['caught']} missed={t['missed']} "
+            f"timeout={t['timeout']} unviable={t['unviable']}"
+        )
+        for file, row in sorted(report["files"].items()):
+            print(
+                f"  {file}: tested={row['tested']} caught={row['caught']} missed={row['missed']} "
+                f"timeout={row['timeout']} unviable={row['unviable']}"
+            )
+        for file in report["zeroMutantFiles"]:
+            print(f"  {file}: 0 mutants generated (mutator blind spot or no file)")
+        for hotspot in report["missedHotspots"]:
+            print(
+                f"  missed: {hotspot['file']}:{hotspot['line']} {hotspot['function']} — {hotspot['name']}"
+            )
+    return 0
+
+
 def cmd_trends(args):
     summary = trends(args.history)
     if args.json:
@@ -386,6 +511,18 @@ def build_parser():
     run.add_argument("--json", action="store_true")
     run.add_argument("--history", default=None)
     run.set_defaults(func=cmd_run)
+
+    gap = sub.add_parser("gap", help="report high-coverage files with surviving mutants")
+    gap.add_argument("--fixture", default=None)
+    gap.add_argument("--config", default=None)
+    gap.add_argument("--json", action="store_true")
+    gap.set_defaults(func=cmd_gap)
+
+    mr = sub.add_parser("mutation-report", help="summarize cargo-mutants outcomes")
+    mr.add_argument("--outcomes", default=None)
+    mr.add_argument("--config", default=None)
+    mr.add_argument("--json", action="store_true")
+    mr.set_defaults(func=cmd_mutation_report)
 
     tr = sub.add_parser("trends", help="summarize sensor state history")
     tr.add_argument("--history", required=True)
