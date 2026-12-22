@@ -22,6 +22,8 @@ Give an agent fast, trustworthy empirical feedback close to the code it exercise
    - Observable behavior: usable iff `active` and `now < expires_at`; revoked/expired terminal; role/id/issued_at immutable across refresh.
 4. **Trusted boundary** (`reference/src/boundary.rs`):
    - String parsing/normalization outside the verified arithmetic core. Each `// TRUSTED:` wrapper has an empirical test named by `// TRUSTED-TEST:`.
+5. **Maintainability sensors** (`reference/scripts/sensors.py`, `reference/python/prooflab/*.py`):
+   - Deterministic lint thresholds (file/function size, args, cyclomatic complexity) with self-correction guidance and reasoned `# sensor-suppress: <rule> -- <reason>` suppressions; dependency/layer rules; coverage-mutation gap report (synthetic fixture); cargo-mutants report; sensor history/trend diagnostics. Scope is Python lint/deps only; no LLM inferential review.
 
 ## Commands
 
@@ -39,6 +41,10 @@ bash reference/scripts/run-tlc.sh
 # Gates and evaluation
 node reference/scripts/trust-gate.mjs
 python3 reference/scripts/mutate-spec.py --backend all
+python3 reference/scripts/sensors.test.py
+python3 reference/scripts/sensors.py run
+python3 reference/scripts/sensors.py gap
+python3 reference/scripts/sensors.py mutation-report
 ```
 
 ## Bounded Retry & Escalation Protocol

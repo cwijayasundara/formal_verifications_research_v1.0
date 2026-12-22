@@ -50,6 +50,11 @@ jobs:
         run: |
           node --test reference/scripts/diff-checklist.test.mjs \
             reference/scripts/check-receipt.test.mjs
+      - name: Maintainability sensors (lint, dependencies, synthetic gap fixture)
+        run: |
+          python3 reference/scripts/sensors.test.py
+          python3 reference/scripts/sensors.py run --json
+          python3 reference/scripts/sensors.py gap --json
 
   formal-and-trust:
     runs-on: ubuntu-latest
@@ -91,6 +96,8 @@ jobs:
         run: cargo install cargo-mutants --locked
       - name: Code mutation check
         run: bash reference/scripts/mutate-code.sh
+      - name: Sensor mutation report
+        run: python3 reference/scripts/sensors.py mutation-report
       - name: Trust gate and receipt validation
         run: |
           node --test reference/scripts/trust-gate.test.mjs

@@ -102,6 +102,27 @@ Command: `bash reference/scripts/mutate-code.sh` (installs `cargo-mutants` 27.1.
 
 Removed example tests strictly superseded by the Verus contracts + SPOTs: `coupon_ten_percent_of_1000_is_900`, `coupon_rounds_down`, `shipping_free_at_exactly_5000`, `shipping_costs_500_below_5000`. Retained: `order_total_*` (2), `max_subtotal_constant_is_bounded`, plus all property, differential, auth, trace-replay, and trusted-boundary tests. Suite green after pruning (`verify.sh` exit 0).
 
+### Maintainability sensors (demo; added 2026-12-22)
+
+Commands:
+- `python3 reference/scripts/sensors.test.py` → **9/9 passed**
+- `python3 reference/scripts/sensors.py run --json` → exit 0
+- `python3 reference/scripts/sensors.py gap --json` → report only (synthetic fixture)
+- `python3 reference/scripts/sensors.py mutation-report` → reads actual cargo-mutants `outcomes.json`
+- `python3 reference/scripts/sensors.py run --history <tmp> && sensors.py trends --history <tmp>`
+
+| Sensor check | Result |
+| --- | --- |
+| Lint thresholds (`reference/python/prooflab/*.py`) | **pass**, 0 findings, 0 suppressions; thresholds 200 file lines / 120 function lines / 6 args / 35 cyclomatic (current max: 183 / 110 / 4 / 30) |
+| Dependency/layer rule `core-no-simulation` | **pass**, 0 findings; core modules (`auth`, `boundary`, `pricing`, `pricing_legacy`, `rng`) do not import `prooflab.dst`/`fuzz`/CLIs |
+| Coverage-mutation gap (synthetic fixture, labeled `synthetic: true`) | **flagged 1/3**: `src/mappers.ts` (statement 1.0, branch 0.75, 13/13 survivors) flagged; `src/routes.ts` (1.0, 0/8) and `src/legacy.ts` (0.4, 3/5) not flagged |
+| Cargo-mutants report (actual outcomes) | `tested=19 caught=18 missed=0 timeout=0 unviable=1`; `src/auth.rs` only; `src/pricing.rs: 0 mutants generated` (Verus macro blind spot) |
+| Sensor history/trends demo (temp history, two clean baseline runs) | run 1 `delta=none`, run 2 `delta=same`; both sensors `failures=0` → `never failed: candidate to prune` (baseline has no seeded sensor violations yet) |
+
+Sensor tests cover: baseline pass; each lint threshold with guidance; reasoned suppression visible in output; invalid suppression (`max-args` without `-- reason`) still fails with a `suppress-reason` finding; forbidden dependency import; gap flagging rules; cargo-mutants outcome categories, missed hotspots, zero-mutant files, and missing outcomes exit 1; history delta `none`/`worse`/`better` and trend flags (`never failed` / `frequently failing`).
+
+Honest scope: lint and dependency sensors analyze `reference/python/prooflab/*.py` only; the coverage-mutation gap input is a synthetic demonstration fixture modeled on the sensors article, not a ProofLab measurement; no LLM/inferential modularity review was executed; there is no durable multi-run real sensor history (two temp runs plus fixture history test the mechanics); suppressions and threshold changes are reviewable exceptions, not silent passes.
+
 ## Phase 2 — Selective PDD-style formal verification
 
 ### Verus in-place contracts + SPOTs
@@ -227,7 +248,7 @@ Definitions and per-item details live in `reference/verification/tcb-report.json
 
 Command: `bash reference/scripts/ci-local.sh`
 
-Runs stamp tests, `verify.sh`, Python/TypeScript harnesses, DST replay/sweep, boundary fuzz, cross-language parity, checklist/receipt/trust-gate/tcb-audit tests, trust gate, TCB report check, receipt check, TLC, spec mutation (Verus + TLA+), seeded layered evaluation, code mutation, and Verus verification. Exit 0; full log in git-ignored `reference/RESULTS-ci.log`. The CI workflow at `.github/workflows/verification.yml` mirrors the empirical and formal/trust jobs and pins the tool downloads; `.github/workflows/phase3-nightly.yml` runs the enlarged Phase 3 budgets.
+Runs stamp tests, `verify.sh`, Python/TypeScript harnesses, DST replay/sweep, boundary fuzz, cross-language parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report/mutation report, trust gate, TCB report check, receipt check, TLC, spec mutation (Verus + TLA+), seeded layered evaluation, code mutation, and Verus verification. Exit 0; full log in git-ignored `reference/RESULTS-ci.log`. The CI workflow at `.github/workflows/verification.yml` mirrors the empirical and formal/trust jobs and pins the tool downloads; `.github/workflows/phase3-nightly.yml` runs the enlarged Phase 3 budgets.
 
 ## Honest limitations
 
@@ -238,4 +259,5 @@ Runs stamp tests, `verify.sh`, Python/TypeScript harnesses, DST replay/sweep, bo
 - **Verus TCB and toolchain.** Trust in Verus, Z3, Rust/rustc, `vstd`, and the pinned toolchain is assumed; the manifest only guards against edits to the verified source after verification.
 - **cargo-mutants macro blind spot.** `cargo-mutants` produced no mutants for `src/pricing.rs` because of the `verus!` macro; spec mutation and seeded defects cover that module. The one auth mutant that did not compile was classified unviable.
 - **Observe mode only.** The stamp gate ran in tests in all modes; the PR/commit gate is configured in `observe` mode in CI as required by Observe-Before-Enforce. Org-level exit gates in `docs/implementation-plan.md` are not claimed.
+- **Maintainability sensors are a narrow demo.** Lint/dependency checks cover Python `reference/python/prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity/coupling review was run; and no durable real sensor-state history exists yet. Sensor suppressions and threshold raises are visible exceptions and should be treated as review entry points.
 - **Phase 3 is a demo, not production hardening.** DST runs against an in-repo token-service simulation built on the auth state machine, and fuzzing is a deterministic seeded in-repo fuzzer for the boundary parsers — no production distributed/storage service, no nightly toolchain/`cargo-fuzz` or hosted 24/7 OSS-Fuzz deployment, and no Rattle/AnTT experiments. The nightly workflow is configured but was not run on a schedule from this local environment. Python/TypeScript have no in-place proof backend here (LemmaScript is a tech preview, not installed); their formal artifact is TLA+ trace replay plus mirrored verified-core contracts. TCB tracking has one snapshot, so the trend gate needs future audits.

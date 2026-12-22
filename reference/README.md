@@ -25,6 +25,10 @@ bash reference/scripts/verify-py.sh                                # Python pari
 bash reference/scripts/verify-ts.sh                                # TypeScript parity harness (npm ci first run)
 node reference/scripts/tcb-audit.mjs --check                       # multi-language TCB report check
 bash reference/scripts/cross-language-dst.sh                       # identical DST hashes across Rust/Python/TS
+python3 reference/scripts/sensors.test.py                         # maintainability sensor tests (9 tests)
+python3 reference/scripts/sensors.py run --json                    # lint thresholds + dependency rules (clean baseline)
+python3 reference/scripts/sensors.py gap --json                    # synthetic coverage-mutation gap fixture
+python3 reference/scripts/sensors.py mutation-report               # query cargo-mutants outcomes
 bash reference/scripts/ci-local.sh                                 # full local CI mirror
 ```
 
@@ -45,6 +49,7 @@ Requirements: Rust (`cargo`, `rustup`), Node 26+ (with npm), Python 3.15+, OpenJ
 | Phase 1: diff-triggered checklist | `evaluation/checklist.json`, `scripts/diff-checklist.mjs` + tests |
 | Phase 1: seeded-defect evaluation harness | `evaluation/defects.json`, `evaluation/README.md`, `scripts/eval-layers.py` + tests, `evaluation/layer-results.json` |
 | Phase 1: rule promotion/pruning evidence | `REVIEW.md`, `RESULTS.md` (pruning 28 → 24 tests) |
+| Phase 0/1: maintainability sensors (lint thresholds + guidance, dependency rules, coverage-mutation gap, mutation report, sensor history/trends) | `scripts/sensors.py` + `scripts/sensors.test.py`, `evaluation/sensors-config.json`, `evaluation/sensor-fixtures/coverage-mutation-gap.json`; `REVIEW.md` SENS-1 (Python lint/deps only; gap fixture synthetic; no LLM inferential review) |
 | Phase 2: intent artifacts + decision cards | `verification/intent/pricing-intent.md`, `verification/intent/auth-intent.md` |
 | Phase 2: SPOTs | `verification/spots/pricing_spots.rs` |
 | Phase 2: Verus in-place proofs | `src/pricing.rs` (same source compiled by `cargo` and verified by `cargo verus verify`) |
@@ -60,4 +65,4 @@ Requirements: Rust (`cargo`, `rustup`), Node 26+ (with npm), Python 3.15+, OpenJ
 
 ## Scope and honesty
 
-ProofLab is a demonstration harness, not a production service. The seeded defects and checklist items are synthetic/derived from decision cards and public boundary patterns, not historical production incidents. Phase 3 DST/fuzzing run against an in-repo token-service demo and boundary parsers, not a production distributed service; no hosted 24/7 OSS-Fuzz deployment and no R&D toolchain graduation. Python and TypeScript have no in-place proof backend here (LemmaScript is a tech preview and not installed), so their formal artifact is TLA+ trace replay plus mirrored contracts of the Rust/Verus-proved pricing core. No independent LLM reviewer/adversary agents were run (no subagent tool). See "Honest limitations" in [`RESULTS.md`](./RESULTS.md) and the white paper.
+ProofLab is a demonstration harness, not a production service. The seeded defects and checklist items are synthetic/derived from decision cards and public boundary patterns, not historical production incidents. The maintainability-sensor lint/dependency checks cover Python `python/prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity review or durable sensor history exists yet. Phase 3 DST/fuzzing run against an in-repo token-service demo and boundary parsers, not a production distributed service; no hosted 24/7 OSS-Fuzz deployment and no R&D toolchain graduation. Python and TypeScript have no in-place proof backend here (LemmaScript is a tech preview and not installed), so their formal artifact is TLA+ trace replay plus mirrored contracts of the Rust/Verus-proved pricing core. No independent LLM reviewer/adversary agents were run (no subagent tool). See "Honest limitations" in [`RESULTS.md`](./RESULTS.md) and the white paper.

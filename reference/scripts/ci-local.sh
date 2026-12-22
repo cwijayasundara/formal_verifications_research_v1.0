@@ -23,6 +23,9 @@ step bash reference/scripts/dst-replay.sh --seed 42 --steps 100
 step bash reference/scripts/fuzz-boundary.sh --seed 1 --iterations 10000
 step bash reference/scripts/cross-language-dst.sh
 step node --test reference/scripts/diff-checklist.test.mjs reference/scripts/check-receipt.test.mjs
+step python3 reference/scripts/sensors.test.py
+step python3 reference/scripts/sensors.py run --json
+step python3 reference/scripts/sensors.py gap --json
 step node --test reference/scripts/trust-gate.test.mjs
 step node reference/scripts/trust-gate.mjs
 step node --test reference/scripts/tcb-audit.test.mjs
@@ -32,6 +35,7 @@ step bash reference/scripts/run-tlc.sh
 step python3 reference/scripts/mutate-spec.py --backend all
 step python3 reference/scripts/eval-layers.py --stage all
 step bash reference/scripts/mutate-code.sh
+step python3 reference/scripts/sensors.py mutation-report
 (
   cd reference
   PATH="../.tools/verus-arm64-macos:$PATH" cargo verus verify
