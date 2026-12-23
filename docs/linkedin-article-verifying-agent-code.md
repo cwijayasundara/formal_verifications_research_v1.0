@@ -256,6 +256,24 @@ One behavior matters to anyone using these tools. **Ethos checks steps against w
 
 This is still not AnTT. It checks solver proofs of generated formulas. It has no proof language of its own, and people cannot write proofs in it.
 
+### Why a solver, and not an AnTT-style kernel?
+
+An AnTT-style checker for Python and TypeScript could be built. Using Z3 was a choice, not a limit of either language. The two tools also do different jobs:
+
+- **Z3 looks for the answer.** You write the contract. It either finds a failing input, reports that none exists, or gives up.
+- **A kernel checks an answer.** A person, an agent or another tool must first produce a complete proof for it to check.
+
+So a kernel would not replace Z3 on its own. Something would still have to find the proofs. The design notes written at the time give two reasons for the choice:
+
+1. **A home-made kernel is a risk in itself.** It is hard to get right, and it would also have needed a type theory and tools to build proofs in it. AnTT shows the scale: its main kernel is about 17,000 lines of code, within a system of about 500,000. Its developers record several ways they found, and fixed, to make that kernel accept a proof of a false statement.
+2. **Z3 was the practical option.** It was already installed for the Rust proofs. These contracts are mostly arithmetic and conditions, which solvers often handle without help.
+
+Looking back, there is a third: a kernel would not have closed the biggest gap. The step that turns Python or TypeScript into logic would still be trusted. Neither language has an official formal definition that a proof tool could use to check that step.
+
+None of this makes Z3 safer than AnTT's kernel. Z3 is a large program too, AnTT's documentation notes that every comparable system has had such bugs, and AnTT ships a second kernel for rechecking. The point is only that a new kernel written for this project would not have been the smaller risk.
+
+Using AnTT itself is possible in principle, because it is designed to be embedded in other tools. But it is a research preview whose authors advise against production use, and it would need a translator from these contracts into its language. That becomes worth the effort for loops, recursion and data structures, where automatic solvers more often need human guidance.
+
 ### Where it stops
 
 - **It covers a small subset:** integers, booleans and pure functions within one file. Loops, recursion, strings, collections, classes and imports (other than the contract decorators) are rejected with an error code, never reported as proved. In TypeScript it accepts "bigint" but not the ordinary "number" type.
