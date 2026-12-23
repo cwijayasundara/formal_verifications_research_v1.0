@@ -20,6 +20,18 @@ Anthropic's Claude Code team reports that about 90% of its code is now written a
 
 Our usual safeguards assume a human author who can explain their choices. When one agent writes both the code and its tests, both can carry the same misunderstanding, and the build still goes green.
 
+A better setup splits the roles: a generator agent writes the code from a stated intent, and a separate evaluator agent reviews it. I use this pattern in rig, my own harness for coding agents. By default, a large or sensitive change is written by a Sonnet model and reviewed by an Opus model, and a routine one is written by Haiku and reviewed by Sonnet. The reviewer starts in a fresh context. It sees the intent, the plan and the change, but not the conversation that produced them. Small changes that touch no contract or protected file skip this review and rely on scripted checks and a person.
+
+The split in rig is between building and reviewing. One agent still writes both the tests and the code, so scripts guard the tests: they are frozen before the code is written, and each new test must fail first.
+
+A separate evaluator should help, because it does not inherit the generator's reasoning. I have not measured by how much. It still leaves three gaps:
+
+- **Both agents read the same intent.** If the intent is wrong or silent, neither has a reliable way to know. In one small rig experiment, three Opus reviews and three Sonnet reviews all noticed the same planted bug, an unhandled empty value. Five of the six noted it but did not report it as a defect. The specification said nothing about that case.
+- **Two models can share blind spots,** especially when they come from the same family. I have not measured how often that happens.
+- **A review is a judgment, not a guarantee.** It can miss a defect, and a second run can reach a different verdict.
+
+That is why, in rig, scripted checks decide, models advise, and a person approves. An evaluator agent is a valuable extra layer. It does not replace tests or proofs.
+
 Asking the agent to "formally verify" its work does not fix this by itself. PDD Kit, a project from GitHub Next and Microsoft Research, uses the term **vibe verification** for proofs that pass while saying little. Its example is a login rule: "you only get a token with the right password." A login that rejects everyone satisfies that rule perfectly.
 
 So the useful question about any green check is: *what exactly did this establish, and what did it assume?*
@@ -314,7 +326,7 @@ Verifying everything formally is neither affordable nor useful. What scales is m
 
 Four rules hold at every tier. The first and third, and the advice below on observe-only gates, are also practices the Claude Code team describes.
 
-- **Authors do not grade themselves.** Review rules and gates live on the base branch, where the change under review cannot edit them. ProofLab's demo CI does not enforce this yet, because its gate scripts run from the pull request's own copy.
+- **Authors do not grade themselves.** Review rules and gates live on the base branch, where the change under review cannot edit them. ProofLab's demo CI does not enforce this yet, because its gate scripts run from the pull request's own copy. I would also add an evaluator agent that is separate from the generator.
 - **Specifications are two-sided.** State what must happen as well as what must not.
 - **Retries are bounded.** After a few failed attempts, an agent stops and asks a person, rather than weakening the check.
 - **Every change carries a receipt.** Each requirement is marked Proven, Tested, Trusted or Not applicable.
@@ -336,6 +348,7 @@ That last rule changes the reviewer's job. Instead of reading thousands of gener
 - The TLA+ model is small and bounded, and replay covers paths of up to four steps.
 - Text parsing is trusted and tested, not proved. The clock value, Verus, Z3 and the Rust compiler are trusted, and ProofLab has no tests of its own for them.
 - The simulation does not check that a revocation survives a failed write, as section 6 explains.
+- The benchmark did not include a separate evaluator agent, so it cannot say how many of the 12 defects one would have caught.
 - The mutation tool for Rust code generated nothing for the Verus-annotated pricing file, so that module's mutation coverage comes only from the specification mutations and seeded defects.
 - The Python and TypeScript prover is a prototype for a small, pure subset of each language. It trusts its own front ends and its encoder. By default it also trusts Z3 and its cache. Certified mode trusts Ethos, its rules and the code that runs it instead. It has been measured only on the small pricing examples, on one Mac.
 - I have not built or run Rattle. Everything here about it comes from its own documentation at the released commit.
@@ -354,6 +367,7 @@ When you next see a green check, ask what it proved. If nobody can say, that is 
 
 - ProofLab code, proofs and recorded results: https://github.com/cwijayasundara/formal_verifications_research_v1.0
 - Python and TypeScript contract prover: https://github.com/cwijayasundara/formal_verifications_research_v1.0/tree/main/prover
+- rig, my harness for coding agents, including the review experiment: https://github.com/cwijayasundara/rig_v1
 - Anthropic, Rattle, including its threat model and the zlib, ray tracer and x86 model documentation: https://github.com/anthropics/rattle
 - Anthropic, How the Claude Code team thinks about verification: https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/
 - Anthropic, Our PRs doubled every 45 days. Here's how code review kept up: https://claude.dev/blog/our-prs-doubled-every-45-days/

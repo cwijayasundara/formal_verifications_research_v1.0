@@ -6,7 +6,9 @@ Paste the text between the lines into the box LinkedIn shows when you publish th
 
 An AI agent wrote the code. The tests are green. What do you actually know?
 
-Less than it looks. If the same agent wrote the code and the tests, both can share the same mistake.
+That depends on who checked it, and how.
+
+If one agent wrote both the code and the tests, both can share the same mistake. A separate evaluator agent should help, and I use one in my own harness: one model generates, another reviews with fresh eyes. But both still read the same intent, and a review is a judgment, not a guarantee.
 
 So I looked at two ways of checking agent-written code: running it (empirical verification) and proving things about it (formal verification). I directed an AI coding agent to build a small reference project with 12 planted bugs, then measured which checks caught which.
 
@@ -29,6 +31,6 @@ It is a small benchmark with planted bugs, and the paper is open about its limit
 
 How does your team decide when agent-written code is safe to merge?
 
-#AIAgents #AgenticAI #AgentSafety #FormalVerification #SoftwareTesting #SoftwareEngineering #AI
+#AIAgents #AgenticAI #AgentSafety #FormalVerification #SoftwareTesting #OpenSource #AI
 
 ---
