@@ -63,8 +63,8 @@ svg{position:absolute;left:0;top:0;overflow:visible}svg text{font-family:"Avenir
 <section id=f7><h2>How deep does the proof go?</h2><div class=sub>The same journey from source code to a running machine, checked in two different places</div><svg width=1200 height=800 id=s7 class=halo></svg><div id=h7></div>
 <div class=key><span><i class=sol></i>Proved</span><span><i class=dot></i>Tested, not proved</span><span><i class=hat></i>Trusted</span></div></section>
 
-<section id=f8><h2>Two languages, one question</h2><div class=sub>The ideas come from Rattle and AnTT. The answer comes from the Z3 solver.</div><svg width=1200 height=800 id=s8></svg><div id=h8></div>
-<div class=key><span><i class=hat></i>Trusted: nothing rechecks these steps, or the cache</span></div></section>
+<section id=f8><h2>Two languages, one question</h2><div class=sub>The ideas come from Rattle and AnTT. Z3 answers, and other tools can check the proof.</div><svg width=1200 height=800 id=s8></svg><div id=h8></div>
+<div class=key style="bottom:14px"><span><i class=hat></i>Trusted. Certified results rely on Ethos and its rules, not Z3 or the cache</span></div></section>
 
 <section id=f9><h2>Match the evidence to the cost of a mistake</h2><div class=sub>Each step keeps everything below it and adds something stronger</div><svg width=1200 height=800 id=s9></svg><div id=h9></div></section>
 
@@ -149,7 +149,8 @@ st(550,184,'Front ends','Read both into a|shared form. The|rest is rejected');st
 o+=`<path d="M736 323h20" stroke=${K} stroke-width=4 marker-end=url(#mk) /><path d="M946 323h20" stroke=${K} stroke-width=4 marker-end=url(#mk) /><path d="M1059 416V456" stroke=${K} stroke-width=5 /><path d="M226 540V518H1059V452M600 518V534M974 518V534M226 518V534" fill=none stroke=${K} stroke-width=4 />`;
 const v=(x,f,s,c,a,b,e='')=>o+=`<rect x=${x} y=540 width=348 height=92 rx=12 fill="${f}" stroke="${s}" stroke-width=3 ${e} />`+T_(x+22,578,a,{w:700,z:25,c})+T_(x+22,609,b,{z:20,c});
 v(52,F,F,'#fff','Proved','For every permitted input');v(426,R,R,'#fff','Counterexample','For example, total = 5000');v(800,'#fff','#8a97ad',K,'Unknown or error','Never counts as a pass','stroke-dasharray="9 7"');
-o+=T_(52,682,'<tspan font-weight=700>Borrowed:</tspan> closed definitions, caching per function, no hidden state, a threat model',{z:21})+T_(52,712,'<tspan font-weight=700>Not borrowed:</tspan> AnTT itself, checked proof terms, proof down to machine code',{z:21});$('s8').innerHTML=o}
+o+=`<path d="M226 634V666" stroke=${K} stroke-width=4 marker-end=url(#mk) />`+T_(244,657,'Optional certified mode',{z:19,c:M})+`<path d="M740 668V651H840V636" fill=none stroke=${K} stroke-width=4 stroke-dasharray="7 5" marker-end=url(#mk) />`+T_(860,657,'If no proof is accepted',{z:19,c:M});
+o+=box(52,670,348,80,'#fff',K,12,3)+T_(74,704,'cvc5 writes a proof',{w:700,z:24})+T_(74,733,'It need not be trusted',{z:19.5})+box(426,670,348,80,'url(#ph)',T,12,3)+plate(437,681,326,58,7)+T_(450,706,'Ethos checks every step',{w:700,z:23})+T_(450,731,'After the file is screened',{z:19})+box(800,670,348,80,F,F,12,3)+T_(822,704,'Certified',{w:700,z:24,c:'#fff'})+T_(822,733,'No need to trust Z3 or cvc5',{z:19.5,c:'#fff'})+`<path d="M402 710h20M776 710h20" stroke=${K} stroke-width=4 marker-end=url(#mk) /><path d="M402 710h20" stroke=${K} stroke-width=4 marker-end=url(#mk) />`;$('s8').innerHTML=o}
 // f9 stairs
 {let o='';const x=[52,388,744],w=[320,340,404],B=628,h=112,g=6,Y=l=>B-(l+1)*h-l*g;
 const cell=(x0,y,w0,k,t)=>{const f={d:'url(#pd)',s:F,h:'url(#ph)'}[k],c={d:E,s:F,h:T}[k];o+=box(x0,y,w0,h,f,c,9,3);if(k!='s')o+=plate(x0+11,y+11,w0-22,h-22,5);const n=t.split('|').length;o+=T_(x0+w0/2,y+h/2+8-(n-1)*13,t,{a:'middle',z:20.5,lh:26,c:k=='s'?'#fff':K})};

@@ -80,7 +80,7 @@ pub fn shipping_fee(total_after_discount_cents: u64) -> (result: u64)
         },
 ```
 
-The "ensures" clause is the promise. Verus turns the promise and the function body into a logical formula and asks a solver, Z3, whether any input could break it.
+The "ensures" clause is the promise. Verus turns the promise and the function body into a logical formula and asks a solver, Z3, whether any input could break it. (Section 8 explains what Z3 does.)
 
 ![Figure 4](figures/linkedin/f4.png)
 *Figure 4. How a contract becomes a proof. The solver searches for a violation. If none can exist, the contract holds for every valid input.*
@@ -179,7 +179,7 @@ Rattle is a research preview. It is unmaintained, it has not been security audit
 
 Rattle verifies its own language, not Python or TypeScript, where much agent-written code lives. So this project includes a small prover for those two languages that borrows from the design of Rattle and AnTT.
 
-To be clear about the relationship: **the prover does not run AnTT, and it contains no Rattle or AnTT code.** AnTT builds proof terms and rechecks them with a small kernel. My prover asks the Z3 solver and trusts its answer. What carries over is the way of working, not the strength of the guarantee.
+To be clear about the relationship: **the prover does not run AnTT, and it contains no Rattle or AnTT code.** AnTT builds proof terms and rechecks them with a small kernel. My prover asks the Z3 solver and, by default, trusts its answer. An optional mode, described below, has a separate program check a proof instead. What carries over is the way of working, not the strength of the guarantee.
 
 The code is in the `prover/` folder of the ProofLab repository, with the Python and TypeScript examples under `prover/examples/`: https://github.com/cwijayasundara/formal_verifications_research_v1.0/tree/main/prover
 
@@ -205,7 +205,19 @@ export function shippingFee(total: bigint): bigint {
 Each language has its own front end, and both produce the same intermediate form. For the pricing examples, a test confirms that the Python and TypeScript versions become identical once function names are matched. From there, one encoder turns each function into a question for Z3: is there any permitted input that breaks the contract?
 
 ![Figure 8](figures/linkedin/f8.png)
-*Figure 8. One prover for two languages. The ideas come from Rattle and AnTT, but the proof comes from Z3.*
+*Figure 8. One prover for two languages. The ideas come from Rattle and AnTT. The answer comes from Z3, and an optional second stage has a proof written and checked by other tools.*
+
+### What Z3 does
+
+Z3 is an automated logic solver from Microsoft Research. You give it a set of conditions. It looks for values that satisfy all of them, and gives one of three answers: here are some values, no such values exist, or I don't know.
+
+A prover uses it by asking for the opposite of what it hopes is true. For the shipping rule, the question is: *is there a total of zero or more where the code's result differs from the contract?*
+
+- **With the correct code (>=),** Z3 answers that no such total exists. The contract therefore holds for every permitted total, and the function is reported as proved.
+- **With the buggy code (>),** Z3 answers total = 5000. That is the $50.00 order that would be charged for shipping by mistake.
+- **If Z3 cannot decide,** the prover reports "unknown." It never counts that as proved.
+
+A failing input can be checked by running the code on it. "No such input exists" is harder, because there is nothing to run. By default, the prover takes Z3's word for it.
 
 ### What it borrows
 
@@ -220,10 +232,34 @@ All three pricing functions are proved in both languages. Three seeded bugs are 
 
 Two more checks came out of preparing this paper. Probing the prover showed that a misspelled TypeScript contract comment was silently ignored, and that a function could break the precondition of another function it called without any warning. Both could produce a green result that meant less than it seemed to. Both are now reported as failures, with tests to keep them that way. **A prover is software too, and it needs the same skepticism as the code it checks.**
 
+### Checking the solver's answer
+
+Z3 is widely used and well tested, but it is a large program, and a bug in it could produce a false "proved." AnTT's answer to this problem is to have a small kernel recheck every proof. The prover's optional certified mode applies the same principle with existing tools. It separates finding a proof from checking one:
+
+- **Z3** answers first, as before. It is good at finding failing inputs.
+- **cvc5,** a second, independently developed solver, is given the same question and must write out its proof step by step.
+- **Ethos,** a separate and much smaller program, checks each step against cvc5's published proof rules. It also checks that the proof answers the question that was asked, not a different one.
+
+It is like asking one person to write out a full solution and another to mark it. The person marking does not need to trust the person who wrote it. So for a certified result, neither solver has to be trusted. What is trusted instead is Ethos, the proof rules (published by the cvc5 project, as Ethos is) and the prover's own code that screens proofs and runs Ethos. The front ends and the step that builds the question are still trusted, as before.
+
+The mode uses cvc5 because its proof rules cover multiplying two variables, which the order total needs. Version 1.5.0 was the latest release when the mode was built, and Ethos 0.3.0 is the version that release is set up to work with. Fixing both versions keeps the results repeatable.
+
+Here is what it showed on the pricing examples:
+
+- **Every proof was accepted.** The three functions produce five proof questions. The same five arise in each language, and all were certified in both. Three of them are simple, because the code and the contract say the same thing. None of the proofs contains a step taken on trust.
+- **One question did most of the work.** Showing that the order total calls the shipping function correctly means multiplying two variables. That proof has 442 steps. The other four have between 5 and 19.
+- **It costs about a fifth of a second.** On an Apple M4 Max, checking the Python file went from 0.10 to 0.31 seconds, and the TypeScript file from 0.22 to 0.43 (medians of 20 runs, without the cache). Certified mode never uses the cache, so every run pays this cost.
+- **Tampering did not get through.** For the hardest question, tests feed the certified mode 14 altered or substituted inputs, such as a changed constant, a missing step or a valid proof of a different question. None was accepted.
+- **The seeded bugs are still caught,** with the same failing inputs, and none is marked as certified.
+
+One behavior matters to anyone using these tools. **Ethos checks steps against whatever rules it is given, and a proof file may load extra ones.** This is documented, not a defect. But it means that a file bringing its own made-up rule can "prove" anything, and a test confirms it. So the prover screens each file first and refuses anything beyond the few commands a proof needs.
+
+This is still not AnTT. It checks solver proofs of generated formulas. It has no proof language of its own, and people cannot write proofs in it.
+
 ### Where it stops
 
 - **It covers a small subset:** integers, booleans and pure functions within one file. Loops, recursion, strings, collections, classes and imports (other than the contract decorators) are rejected with an error code, never reported as proved. In TypeScript it accepts "bigint" but not the ordinary "number" type.
-- **It trusts more than Rattle does.** Like Rattle, it trusts its front ends and its cache. Both also trust how a contract is read. The difference is the proof itself: in Rattle, AnTT rechecks generated proofs, while here nothing rechecks the solver's question or its answer. Nothing is proved about the Python or JavaScript runtime.
+- **It trusts more than Rattle does.** Like Rattle, it trusts its front ends and its cache. Both also trust how a contract is read. The difference is the proof itself. In Rattle, AnTT rechecks generated proofs. Here, nothing rechecks the step that turns code into a question, and the answer "no such input exists" is backed by a checked proof only in certified mode. Even then, the checker has not itself been proven correct. Nothing is proved about the Python or JavaScript runtime.
 - **A proof of a caller assumes the called function's contract.** It only counts if that function is proved too. In the same way, a precondition that no input can satisfy makes any promise provable.
 - **A failing input can be a false alarm.** If a called function's contract is too weak, a correct caller can be reported as failing. The fix is a stronger contract or an explicit unfold.
 
@@ -283,7 +319,7 @@ That last rule changes the reviewer's job. Instead of reading thousands of gener
 - Text parsing is trusted and tested, not proved. The clock value, Verus, Z3 and the Rust compiler are trusted, and ProofLab has no tests of its own for them.
 - The simulation does not check that a revocation survives a failed write, as section 6 explains.
 - The mutation tool for Rust code generated nothing for the Verus-annotated pricing file, so that module's mutation coverage comes only from the specification mutations and seeded defects.
-- The Python and TypeScript prover is a prototype for a small, pure subset of each language. It trusts Z3, its own front ends, its encoder and its cache.
+- The Python and TypeScript prover is a prototype for a small, pure subset of each language. It trusts its own front ends and its encoder. By default it also trusts Z3 and its cache. Certified mode trusts Ethos, its rules and the code that runs it instead. It has been measured only on the small pricing examples, on one Mac.
 - I have not built or run Rattle. Everything here about it comes from its own documentation at the released commit.
 
 ## 12. Conclusion
@@ -307,6 +343,9 @@ When you next see a green check, ask what it proved. If nobody can say, that is 
 - PDD Kit open-source release: https://github.com/githubnext/pdd-kit
 - Birgitta Böckeler, Maintainability sensors for coding agents: https://martinfowler.com/articles/sensors-for-coding-agents.html
 - Verus: https://github.com/verus-lang/verus
+- Z3: https://github.com/Z3Prover/z3
+- cvc5: https://github.com/cvc5/cvc5
+- Ethos: https://github.com/cvc5/ethos
 - TLA+: https://github.com/tlaplus/tlaplus
 
-*Disclosure: ProofLab was implemented with an AI coding agent (pi, running a DeepSeek model) under my direction. Claude wrote the two prover fixes described in section 8. This paper and its figures were drafted with Claude, then fact-checked by a separate Claude model against the code and the sources above. Rattle and Claude are both made by Anthropic.*
+*Disclosure: ProofLab was implemented with an AI coding agent (pi, running a DeepSeek model) under my direction. Claude wrote the two prover fixes and the certified mode described in section 8. This paper and its figures were drafted with Claude, then fact-checked by a separate Claude model against the code and the sources above. Rattle and Claude are both made by Anthropic.*
