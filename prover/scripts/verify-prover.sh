@@ -17,6 +17,8 @@ if [ ! -d node_modules ]; then
   npm ci --no-audit --no-fund
 fi
 
+bash "$here/fetch-cert-tools.sh"
+
 cd "$root"
 PYTHONPATH="$prover" "$py" -m unittest discover -s "$prover/tests" -p 'test_*.py' -v
 

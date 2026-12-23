@@ -18,7 +18,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-cache", action="store_true", help="disable declaration cache")
     parser.add_argument("--json", action="store_true", help="emit deterministic JSON report")
     parser.add_argument("--z3", default=None, help="path to Z3 binary")
-    parser.add_argument("--timeout", type=int, default=10, help="Z3 timeout in seconds per check")
+    parser.add_argument("--timeout", type=int, default=10, help="timeout in seconds per solver or checker run")
+    parser.add_argument("--certify", action="store_true", help="also require an independently checked proof certificate for every obligation (ignores the cache)")
+    parser.add_argument("--cert-tools", default=None, help="directory with the pinned cvc5, ethos and rule files (default: .tools/cert)")
     return parser
 
 
@@ -76,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
             z3_path=args.z3,
             timeout_s=args.timeout,
             use_cache=not args.no_cache,
+            certify=args.certify,
+            cert_tools_dir=args.cert_tools,
         )
         results.extend(file_results)
         diagnostics.extend(module_diags)
@@ -103,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         for result in results:
             line = f"{result['file']}:{result['line']} {result['name']}: {result['status']}"
+            if result["certificate_checked"]:
+                line += " (certificate-checked)"
             if result.get("counterexample"):
                 ce = ", ".join(f"{k}={v}" for k, v in sorted(result["counterexample"].items()))
                 line += f" counterexample: {ce}"

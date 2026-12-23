@@ -1,6 +1,6 @@
 # Polyglot Contract Prover (Python + TypeScript)
 
-An agent-friendly contract/verification-condition prover for a small **pure subset** of Python and TypeScript. Both frontends emit one shared JSON IR; an SMT encoder generates quantifier-free SMT-LIB2 obligations, and the repository's pinned Z3 binary discharges them. Results are `proved`, `counterexample` (with parameter values), `unknown`, or `error`; unsupported constructs are rejected with stable diagnostic codes and are never reported as proved.
+An agent-friendly contract/verification-condition prover for a small **pure subset** of Python and TypeScript. Both frontends emit one shared JSON IR; an SMT encoder generates quantifier-free SMT-LIB2 obligations, and the repository's pinned Z3 binary discharges them. Results are `proved`, `counterexample` (with parameter values), `unknown`, or `error`; unsupported constructs are rejected with stable diagnostic codes and are never reported as proved. With `--certify`, a separate checker must also accept a proof of every obligation, so a result no longer rests on Z3 alone.
 
 This is the pragmatic Stage 1 slice described in `docs/superpowers/specs/2026-12-21-polyglot-contract-prover-design.md`. It is not a dependent-type kernel or a general Python/TS verifier. Guarantees and assumptions are in [`THREAT_MODEL.md`](./THREAT_MODEL.md) (structure adapted from Anthropic's Rattle threat model; no Rattle code is used).
 
@@ -25,12 +25,14 @@ This is the pragmatic Stage 1 slice described in `docs/superpowers/specs/2026-12
 ```
 prover/
   proofcheck.py          CLI entry point
-  proverlib/             IR, Python frontend, SMT encoder, Z3 runner, cache, checker, CLI
+  proverlib/             IR, Python frontend, SMT encoder, Z3 runner, certificates, cache, checker, CLI
   ts/dump_ir.mjs         TypeScript compiler API frontend (typescript 5.9.3 pinned)
   examples/python/       pricing.py (proved) + buggy_pricing.py (seeded defects)
   examples/ts/           pricing.ts (proved) + buggy_pricing.ts (seeded defects)
-  tests/                 unittest suite (62 tests)
+  tests/                 unittest suite (96 tests)
   scripts/verify-prover.sh
+  scripts/fetch-cert-tools.sh      pinned cvc5, Ethos and proof rules for --certify
+  scripts/measure-certificates.py  proof sizes and timings
   THREAT_MODEL.md        Rattle-adapted threat model
   RESULTS.md             measured results
 ```
@@ -42,10 +44,12 @@ prover/
 PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/python/pricing.py --no-cache --json
 PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/ts/pricing.ts --no-cache --json
 PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/python/pricing.py --unfold apply_coupon
+bash prover/scripts/fetch-cert-tools.sh
+PYTHONPATH=prover .tools/py-venv/bin/python prover/proofcheck.py prover/examples/python/pricing.py --certify --json
 bash prover/scripts/verify-prover.sh
 ```
 
-`proofcheck.py <files...> [--unfold a,b] [--cache-dir DIR] [--no-cache] [--json] [--z3 PATH] [--timeout SECONDS]`
+`proofcheck.py <files...> [--unfold a,b] [--cache-dir DIR] [--no-cache] [--json] [--z3 PATH] [--timeout SECONDS] [--certify] [--cert-tools DIR]`
 
 - Exit 0 iff every function is `proved`, results are non-empty, and there are no diagnostics.
 - Exit 1 on counterexample/unknown/error/unsupported/diagnostics.
@@ -53,10 +57,20 @@ bash prover/scripts/verify-prover.sh
 - Default cache dir: `.tools/prover-cache` (`PROVER_CACHE_DIR` overrides); cache stores only `proved` results. `--no-cache` bypasses it.
 - Default Z3: `.tools/verus-arm64-macos/z3` (`Z3_BIN` or `--z3` overrides).
 
+### Certificate-checked results (`--certify`)
+
+By default `proved` means that Z3 answered `unsat`. With `--certify`, cvc5 1.5.0 also writes a proof for each obligation and Ethos 0.3.0 checks it against the same query. A function is `proved` only if every proof is accepted.
+
+- Every JSON result has `certificate_checked`. When it is `true`, `certificate` names the solver, the checker and the number of obligations.
+- Anything else is not `proved` and exits 1: `certificate_missing` and `certificate_incomplete` give `unknown`; `certificate_rejected` and `certificate_tool_error` give `error`.
+- `--certify` ignores the cache. `--timeout` applies to each solver and checker run.
+- Tools: `.tools/cert` (`PROVER_CERT_TOOLS` or `--cert-tools` overrides). `verify-prover.sh` downloads them if they are missing.
+- Limit: a parameter named after an SMT function, such as `div`, gives `certificate_missing`, because cvc5 refuses the name. Rename the parameter.
+
 ## Measured results
 
-See [`RESULTS.md`](./RESULTS.md): 62 prover tests pass; Python and TypeScript pricing examples prove 3/3 functions each; the 3 seeded defects per language are caught with concrete counterexamples; cache and opaque/unfold behavior are covered by tests.
+See [`RESULTS.md`](./RESULTS.md): 96 prover tests pass; Python and TypeScript pricing examples prove 3/3 functions each; the 3 seeded defects per language are caught with concrete counterexamples; cache and opaque/unfold behavior are covered by tests. All 5 pricing obligations per language are certificate-checked with `--certify`.
 
 ## Limits
 
-This stage verifies only the pure subset and trusts Z3, both frontends, the IR/SMT encoder, and the cache (no proof certificates yet). Python/TypeScript runtime behavior, strings, floats, collections, loops, recursion, and cross-module calls are out of scope. Use `--no-cache` for high-assurance runs and pair proofs with tests/DST/fuzzing/trace replay. The TypeScript example uses the prover builtin `floorDiv` and needs a runtime shim to execute directly; the Python example is runnable as ordinary Python.
+This stage verifies only the pure subset and trusts both frontends, the IR/SMT encoder and the contracts. It also trusts Z3 and the cache by default, or Ethos and its rule files with `--certify`. Python/TypeScript runtime behavior, strings, floats, collections, loops, recursion, and cross-module calls are out of scope. Use `--certify` for high-assurance runs and pair proofs with tests/DST/fuzzing/trace replay. The TypeScript example uses the prover builtin `floorDiv` and needs a runtime shim to execute directly; the Python example is runnable as ordinary Python.

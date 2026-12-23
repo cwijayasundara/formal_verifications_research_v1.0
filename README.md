@@ -28,7 +28,7 @@ A research package, formal-verification white paper, runnable reference harness 
 - Code mutation (`cargo-mutants`): 19 tested, **18 caught**, 1 unviable, 0 missed (pricing 0 mutants due `verus!` macro blind spot, reported honestly).
 - Trust gate: 1 verified source, 2 trusted boundaries, 0 escapes; tests pruned 28 → 24 after proofs superseded examples.
 - Phase 3: Rust 32 tests; Python **21 tests** and TypeScript **21 tests** (Hypothesis/fast-check 800 generated cases/runs each; TLA+ trace replay 95 traces / 332 steps); DST seed 42/100 steps identical `trace_hash=e4c23079b3050775` / `final_digest=3972e90693deaa90` in Rust/Python/TS; 200-seed sweep 705 write failures, 2,510 reloads, 0 violations; boundary fuzz 0 failures (Rust 10k, Python/TS 2k iterations); TCB report 6 trusted items / 81 trusted LoC / 1,815 source LoC (ratio 0.044628). Honest scope: demo token service and parsers, no hosted 24/7 fuzzing, no in-place proof backend for Python/TS (`docs/phase3-rd-watchlist.md`).
-- Polyglot contract prover (`prover/`): **62 tests**; Python and TypeScript pricing examples **3/3 proved** each with identical canonical IR parity; 3 seeded defects per language caught with counterexamples; cache and opaque/unfold behavior tested. Honest scope: pure Int/Bool subset, Z3 trusted oracle (no proof certificates), `prover/THREAT_MODEL.md` (`prover/RESULTS.md`).
+- Polyglot contract prover (`prover/`): **96 tests**; Python and TypeScript pricing examples **3/3 proved** each with identical canonical IR parity; 3 seeded defects per language caught with counterexamples; cache and opaque/unfold behavior tested. Honest scope: pure Int/Bool subset, Z3 trusted oracle (no proof certificates), `prover/THREAT_MODEL.md` (`prover/RESULTS.md`).
 - Maintainability sensors (`reference/scripts/sensors.py`, 2026-12-22): **9 tests**; clean baseline lint/dependency pass (0 findings, 0 suppressions); synthetic coverage-mutation fixture flags **1/3 files** (`src/mappers.ts`, 100% statement coverage with 13/13 survivors); cargo-mutants report reads actual outcomes (`tested=19 caught=18 missed=0 unviable=1`, `src/pricing.rs` 0 mutants). Honest scope: Python lint/deps only, synthetic gap fixture, no LLM inferential review, no durable sensor history (`reference/RESULTS.md`).
 
 All figures are reproducible from [`reference/RESULTS.md`](reference/RESULTS.md) and [`prover/RESULTS.md`](prover/RESULTS.md). Seeded defects/checklist items are synthetic demonstration artifacts, not production incident data.
@@ -89,7 +89,7 @@ Expected green markers:
 | Local CI | exit 0 and final line `ci-local: ok`; full log in git-ignored `reference/RESULTS-ci.log` |
 | Rust harness | `verify.sh` passes (fmt, clippy `-D warnings`, **32 tests**) |
 | Polyglot harnesses | Python **21 tests**, TypeScript **21 tests**; cross-language DST parity |
-| Contract prover | **62 tests**; clean/buggy example CLI checks pass |
+| Contract prover | **96 tests**; clean/buggy example CLI checks pass |
 | Maintainability sensors | **9 tests**; clean baseline pass (0 findings, 0 suppressions); synthetic gap fixture flags **1/3**; cargo-mutants report `19 tested / 18 caught / 0 missed / 1 unviable` |
 | Formal layer | Verus `verification results:: 14 verified, 0 errors` for `prooflab` (+`2408 verified, 0 errors` for `vstd`); TLC **49 distinct states**, depth **9**; trace replay **95 traces / 332 steps / 0 divergences**; spec mutation **9/9 killed**; seeded defects **8/12 → 12/12** |
 | Gates & hygiene | stamp gate **7/7**, receipt **4/4**, trust gate **6/6**, TCB audit **6/6**, diff checklist **4/4**; code mutation **18 caught / 1 unviable / 0 missed** |
@@ -104,7 +104,7 @@ Expected green markers:
 ```bash
 # Full prover suite: 43 unittest tests + clean/buggy example CLI checks
 bash prover/scripts/verify-prover.sh
-# Expected: "Ran 62 tests ... OK" then "verify-prover: ok"
+# Expected: "Ran 96 tests ... OK" then "verify-prover: ok"
 ```
 
 Manual checks (run from repo root):
