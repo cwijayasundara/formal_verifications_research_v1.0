@@ -29,6 +29,16 @@ jobs:
         run: |
           bash reference/scripts/verify-py.sh
           bash reference/scripts/verify-ts.sh
+      - name: Install pinned Z3 for the contract prover (Linux)
+        run: |
+          z3=z3-4.16.0-x64-glibc-2.39
+          curl -fsSL --max-time 240 -o /tmp/z3.zip \
+            "https://github.com/Z3Prover/z3/releases/download/z3-4.16.0/$z3.zip"
+          echo "7288c49a5bd6dbafd7b0b0d1f65956b91672da24b08f09242919af159be3418e  /tmp/z3.zip" | sha256sum -c -
+          mkdir -p .tools/z3
+          unzip -qoj /tmp/z3.zip "$z3/bin/z3" -d .tools/z3
+          .tools/z3/z3 --version
+          echo "Z3_BIN=$PWD/.tools/z3/z3" >> "$GITHUB_ENV"
       - name: Polyglot contract prover
         run: bash prover/scripts/verify-prover.sh
       - name: DST replay, boundary fuzz, cross-language parity
