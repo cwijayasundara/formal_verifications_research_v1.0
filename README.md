@@ -268,3 +268,7 @@ Expected: `Ran 9 tests ... OK` and `Ran 8 tests ... OK`; validation succeeds if 
 - Rust harness and Phase 0–3 measurements: [`reference/RESULTS.md`](reference/RESULTS.md) (log: `reference/RESULTS-ci.log`).
 - Polyglot contract prover measurements: [`prover/RESULTS.md`](prover/RESULTS.md).
 - R&D watchlist and exit-gate status: [`docs/phase3-rd-watchlist.md`](docs/phase3-rd-watchlist.md).
+
+## License
+
+Copyright 2026 Chaminda Wijayasundara. Licensed under the Apache License, Version 2.0. See [`LICENSE`](LICENSE).

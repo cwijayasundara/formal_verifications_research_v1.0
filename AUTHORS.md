@@ -18,4 +18,4 @@
 - Seeded defects, checklist items, and the local benchmark are synthetic demonstration artifacts, not production incident data.
 - External facts and GitHub metrics are sourced from the references listed in `docs/verifying-agent-code-at-scale.md` and `docs/formal-verification-whitepaper.md` (fetched 2026-12-20).
 - Rattle (`anthropics/rattle`) is a research preview and must not be deployed to production.
-- License: Apache 2.0 (see `plugins/formal-verification/LICENSE`).
+- License: Apache 2.0 for the whole repository (see `LICENSE`).
