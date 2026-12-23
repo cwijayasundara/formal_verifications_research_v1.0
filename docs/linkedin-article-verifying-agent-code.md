@@ -26,6 +26,8 @@ So the useful question about any green check is: *what exactly did this establis
 
 ## 2. Every green check covers one link in a chain
 
+One small example runs through this paper. ProofLab, my reference implementation, includes the pricing code for an online shop, and one of its rules is: **shipping costs $5.00, but is free when the total after any discount is $50.00 or more.** The shop is fictional, but the rule is useful: simple to state and easy to get slightly wrong. (PDD Kit's README uses a very similar example.)
+
 Between what a person wants and what a processor does, there are several translations. Each one can go wrong, and each kind of check covers only some of them.
 
 ![Figure 1](figures/linkedin/f1.png)
@@ -33,13 +35,13 @@ Between what a person wants and what a processor does, there are several transla
 
 Three consequences follow:
 
-1. **The first link has no automatic check.** No solver can tell you that free shipping should start at exactly $50.00 rather than just above it. A person has to decide.
+1. **The first link has no automatic check.** In the shipping example, should an order of exactly $50.00 ship free, or only orders above it? No solver can tell you which one the business wants. A person has to decide.
 2. **A model is not the code.** Proving a protocol design correct leaves open whether the implementation follows it.
 3. **Every proof rests on a trusted base:** the solver, the compiler, the libraries, the hardware. You can shrink that base and test it, but you cannot remove it.
 
 ## 3. Sampling versus proving
 
-Take a simple rule: shipping is free when the discounted total is $50.00 or more. An agent writes "greater than" where it should have written "greater than or equal to." The code is now wrong for exactly one value. (PDD Kit's README uses a very similar example.)
+Go back to the shipping rule: free when the discounted total is $50.00 or more. Suppose an agent writes "greater than" where it should have written "greater than or equal to." The code is now wrong for exactly one value.
 
 ![Figure 2](figures/linkedin/f2.png)
 *Figure 2. Random tests almost never land on the one wrong value. A proof has to account for all of them. (Illustrative.)*
@@ -179,6 +181,8 @@ Rattle verifies its own language, not Python or TypeScript, where much agent-wri
 
 To be clear about the relationship: **the prover does not run AnTT, and it contains no Rattle or AnTT code.** AnTT builds proof terms and rechecks them with a small kernel. My prover asks the Z3 solver and trusts its answer. What carries over is the way of working, not the strength of the guarantee.
 
+The code is in the `prover/` folder of the ProofLab repository, with the Python and TypeScript examples under `prover/examples/`: https://github.com/cwijayasundara/formal_verifications_research_v1.0/tree/main/prover
+
 ### How it works
 
 A developer or an agent writes the contract next to the code. In Python it is a pair of decorators that check nothing at runtime. In TypeScript it is a pair of comments:
@@ -295,6 +299,7 @@ When you next see a green check, ask what it proved. If nobody can say, that is 
 ## Sources
 
 - ProofLab code, proofs and recorded results: https://github.com/cwijayasundara/formal_verifications_research_v1.0
+- Python and TypeScript contract prover: https://github.com/cwijayasundara/formal_verifications_research_v1.0/tree/main/prover
 - Anthropic, Rattle, including its threat model and the zlib, ray tracer and x86 model documentation: https://github.com/anthropics/rattle
 - Anthropic, How the Claude Code team thinks about verification: https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/
 - Anthropic, Our PRs doubled every 45 days. Here's how code review kept up: https://claude.dev/blog/our-prs-doubled-every-45-days/
