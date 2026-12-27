@@ -1,0 +1,45 @@
+name: An invariant that breaks across services
+description: Describe a rule that each service seemed to respect and the system still broke. No code needed.
+title: "Scenario: "
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out company names, customer data and anything else confidential.
+  - type: textarea
+    id: invariant
+    attributes:
+      label: What must always be true?
+      placeholder: No order is cancelled while its payment is kept.
+    validations:
+      required: true
+  - type: textarea
+    id: services
+    attributes:
+      label: Which services are involved, and what does each one promise?
+    validations:
+      required: true
+  - type: textarea
+    id: sequence
+    attributes:
+      label: What sequence of events breaks it?
+      description: For example, messages out of order, a duplicate, or a crash halfway through.
+    validations:
+      required: true
+  - type: dropdown
+    id: origin
+    attributes:
+      label: Where does this come from?
+      options:
+        - Something I saw in practice (details removed)
+        - A public source (please link it above)
+        - A made-up example
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Would you like to build it?
+      options:
+        - "Yes"
+        - With some help
+        - No, someone else can take it

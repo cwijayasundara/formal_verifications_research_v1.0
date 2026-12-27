@@ -14,6 +14,7 @@ A research package, formal-verification white paper, runnable reference harness 
 ## What is here
 
 - `reference/` — ProofLab: a Rust crate with in-place Verus contracts and SPOTs for pricing, a TLA+/TLC-checked auth token state machine with trace replay, property/differential/mutation checks, trust gate, seeded-defect benchmark, PR receipt, and verification scripts — plus Phase 3 DST, seeded boundary fuzzing, TCB audit, Python/TypeScript parity harnesses, and a deterministic maintainability-sensor demo (lint thresholds/guidance, dependency rules, coverage-mutation gap report, cargo-mutants querying, sensor history/trends).
+- `reference/scenarios/` — business invariants that span services, tested under reordering, duplication and crashes. In the first scenario, per-service contract tests catch **3/6** seeded defects and whole-system checks catch **6/6** ([details](reference/scenarios/README.md)).
 - `prover/` — an agent-friendly contract/VC prover for a pure Python + TypeScript subset: shared JSON IR, Python `ast` and TypeScript compiler API frontends, SMT-LIB2 → Z3, opaque-by-default calls with `--unfold`, declaration-level cache, deterministic JSON diagnostics, and a Rattle-adapted `THREAT_MODEL.md`.
 - `plugins/formal-verification/` — a Claude Code plugin implementing the intent-first formal verification workflow: 9 commands, 6 specialist agents, deterministic evidence and verdict scripts (`PROVEN` / `PARTLY PROVEN` / `NOT PROVEN`), references, tests, and a local marketplace manifest at `.claude-plugin/marketplace.json`.
 - `docs/` — white paper, interactive guide, sourced research synthesis, implementation plan, SVG figures, and Superpowers design/plan notes.
@@ -32,6 +33,10 @@ A research package, formal-verification white paper, runnable reference harness 
 - Maintainability sensors (`reference/scripts/sensors.py`, 2026-12-22): **9 tests**; clean baseline lint/dependency pass (0 findings, 0 suppressions); synthetic coverage-mutation fixture flags **1/3 files** (`src/mappers.ts`, 100% statement coverage with 13/13 survivors); cargo-mutants report reads actual outcomes (`tested=19 caught=18 missed=0 unviable=1`, `src/pricing.rs` 0 mutants). Honest scope: Python lint/deps only, synthetic gap fixture, no LLM inferential review, no durable sensor history (`reference/RESULTS.md`).
 
 All figures are reproducible from [`reference/RESULTS.md`](reference/RESULTS.md) and [`prover/RESULTS.md`](prover/RESULTS.md). Seeded defects/checklist items are synthetic demonstration artifacts, not production incident data.
+
+## Contributing
+
+Contributions are welcome, and you do not need a formal-methods background. The easiest way in is to describe an invariant you have seen break between services. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Authors & contributors
 
@@ -97,7 +102,7 @@ Expected green markers:
 | Plugin tests | `Ran 9 tests ... OK` and `Ran 8 tests ... OK` |
 | Docs & guide | `docs check: ok` (local links, anchors, HTML balance, inline JS) |
 
-`ci-local.sh` runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. It does **not** run the plugin tests (part B) or the docs checks (part C), so run those too for a full verification. A cold run can take several minutes because of Verus and `cargo-mutants`.
+`ci-local.sh` runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report, cross-service scenarios, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. It does **not** run the plugin tests (part B) or the docs checks (part C), so run those too for a full verification. A cold run can take several minutes because of Verus and `cargo-mutants`.
 
 ### 2. Test the polyglot contract prover (`prover/`)
 

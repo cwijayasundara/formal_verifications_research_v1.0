@@ -26,6 +26,8 @@ step node --test reference/scripts/diff-checklist.test.mjs reference/scripts/che
 step python3 reference/scripts/sensors.test.py
 step python3 reference/scripts/sensors.py run --json
 step python3 reference/scripts/sensors.py gap --json
+step python3 reference/scripts/eval-scenarios.test.py
+step python3 reference/scripts/eval-scenarios.py --check
 step node --test reference/scripts/trust-gate.test.mjs
 step node reference/scripts/trust-gate.mjs
 step node --test reference/scripts/tcb-audit.test.mjs

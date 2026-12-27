@@ -1,0 +1,41 @@
+{
+  "total": 6,
+  "caught": {
+    "local": 3,
+    "simulation": 6,
+    "exhaustive": 6
+  },
+  "missed_by_all": [],
+  "defects": {
+    "X1-early-refund-ignored": {
+      "local": null,
+      "simulation": "order cancelled but payment kept | place -> cancel -> send order -> send order -> cancel -> deliver refund -> deliver charge -> send payment -> deliver charged (seed 15)",
+      "exhaustive": "order cancelled but payment kept | place -> cancel -> send order -> send order -> deliver refund -> deliver charge -> send payment -> deliver charged"
+    },
+    "X2-cancel-then-publish": {
+      "local": null,
+      "simulation": "order cancelled but payment kept | place -> send order -> duplicate charge -> deliver charge -> cancel (crash after first commit) -> send payment -> duplicate charged -> cancel -> deliver charge -> deliver charged -> deliver charged (seed 3)",
+      "exhaustive": "order cancelled but payment kept | place -> cancel (crash after first commit) -> send order -> deliver charge -> send payment -> deliver charged"
+    },
+    "X3-capture-then-publish": {
+      "local": null,
+      "simulation": "order stuck: nothing in flight can confirm or cancel it | place -> send order -> duplicate charge -> deliver charge (crash after first commit) -> deliver charge -> deliver charge (seed 107)",
+      "exhaustive": "order stuck: nothing in flight can confirm or cancel it | place -> send order -> deliver charge (crash after first commit) -> deliver charge"
+    },
+    "X4-late-charge-revives-order": {
+      "local": "O1 final states are final | place -> cancel -> on_charged",
+      "simulation": "order confirmed but not paid for | place (crash after first commit) -> send order -> cancel -> duplicate charge -> send order -> duplicate charge -> deliver charge -> send payment -> deliver charged -> deliver refund -> cancel -> deliver charge -> deliver charge (seed 0)",
+      "exhaustive": "order confirmed but not paid for | place -> cancel -> send order -> deliver charge -> send order -> deliver refund -> send payment -> deliver charged"
+    },
+    "X5-duplicate-charge-bills-twice": {
+      "local": "P1 at most one capture | on_charge -> on_charge",
+      "simulation": "customer charged more than once | place -> cancel -> cancel -> send order -> deliver charge (crash after first commit) -> send order -> duplicate charge -> send payment -> deliver charged -> deliver charge (seed 2)",
+      "exhaustive": "customer charged more than once | place -> send order -> deliver charge (crash after first commit) -> deliver charge"
+    },
+    "X6-charge-after-refund": {
+      "local": "P1 at most one capture | on_charge -> on_refund -> on_charge",
+      "simulation": "customer charged more than once | place (crash after first commit) -> send order -> cancel -> duplicate charge -> send order -> duplicate charge -> deliver charge -> send payment -> deliver charged -> deliver refund -> cancel -> deliver charge (seed 0)",
+      "exhaustive": "customer charged more than once | place -> cancel -> send order -> deliver charge (crash after first commit) -> send order -> deliver refund -> deliver charge"
+    }
+  }
+}

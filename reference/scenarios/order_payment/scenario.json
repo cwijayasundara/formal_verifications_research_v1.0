@@ -1,0 +1,81 @@
+{
+  "title": "Order and payment across a service boundary",
+  "invariant": "No order is cancelled while its payment is kept, and no order is confirmed without one.",
+  "origin": "Synthetic. Suggested by a reader comment on the white paper about invariants that span services.",
+  "layers": [
+    {
+      "id": "local",
+      "description": "each service alone, against its own contract",
+      "command": [
+        "{python}",
+        "-m",
+        "unittest",
+        "test_local"
+      ]
+    },
+    {
+      "id": "simulation",
+      "description": "both services, random faults, fixed seeds",
+      "command": [
+        "{python}",
+        "-m",
+        "unittest",
+        "test_simulation"
+      ]
+    },
+    {
+      "id": "exhaustive",
+      "description": "both services, every state within the fault budgets",
+      "command": [
+        "{python}",
+        "-m",
+        "unittest",
+        "test_exhaustive"
+      ]
+    }
+  ],
+  "defects": [
+    {
+      "id": "X1-early-refund-ignored",
+      "file": "services.py",
+      "find": "        elif row.status == \"none\":\n            # The refund overtook the charge. Remember it, so the charge is refused.\n            self.store.commit(status=\"voided\")\n",
+      "replace": "",
+      "description": "a refund that overtakes its charge is dropped, so the charge then goes through"
+    },
+    {
+      "id": "X2-cancel-then-publish",
+      "file": "services.py",
+      "find": "            self.store.commit(status=\"cancelled\", send=(\"refund\",))",
+      "replace": "            self.store.commit(status=\"cancelled\")\n            self.store.commit(send=(\"refund\",))",
+      "description": "cancel and its refund request are two commits; a crash between them loses the refund"
+    },
+    {
+      "id": "X3-capture-then-publish",
+      "file": "services.py",
+      "find": "            self.store.commit(\n                status=\"captured\", captures=row.captures + 1, send=(\"charged\",)\n            )",
+      "replace": "            self.store.commit(status=\"captured\", captures=row.captures + 1)\n            self.store.commit(send=(\"charged\",))",
+      "description": "capture and its announcement are two commits; a crash between them strands the order"
+    },
+    {
+      "id": "X4-late-charge-revives-order",
+      "file": "services.py",
+      "find": "        if self.store.row.status == \"placed\":\n            self.store.commit(status=\"confirmed\")",
+      "replace": "        if self.store.row.status in (\"placed\", \"cancelled\"):\n            self.store.commit(status=\"confirmed\")",
+      "description": "a late charged message confirms an order that was already cancelled"
+    },
+    {
+      "id": "X5-duplicate-charge-bills-twice",
+      "file": "services.py",
+      "find": "        row = self.store.row\n        if row.status == \"none\":",
+      "replace": "        row = self.store.row\n        if row.status in (\"none\", \"captured\"):",
+      "description": "a redelivered charge captures the payment again"
+    },
+    {
+      "id": "X6-charge-after-refund",
+      "file": "services.py",
+      "find": "        row = self.store.row\n        if row.status == \"none\":",
+      "replace": "        row = self.store.row\n        if row.status in (\"none\", \"refunded\"):",
+      "description": "a redelivered charge captures the payment again after it was refunded"
+    }
+  ]
+}
