@@ -244,6 +244,16 @@ Definitions and per-item details live in `reference/verification/tcb-report.json
 
 `.github/workflows/phase3-nightly.yml` runs on a daily schedule with enlarged budgets (`DST_SWEEP=2000`, `DST_STEPS=200`, `FUZZ_ITERATIONS=100000`, Rust DST sweep `0 2000` steps 200 and fuzz 100,000), plus cross-language parity and the TCB report check. The schedule has not been executed in this local environment; the workflow file is the configured nightly path.
 
+## Cross-service scenarios (2026-12-27)
+
+Command: `python3 reference/scripts/eval-scenarios.py`
+
+| Scenario | Local contracts | Simulation (500 seeds) | Exhaustive (763 states) |
+| --- | --- | --- | --- |
+| `order_payment`, 6 seeded defects | 3/6 | 6/6 | 6/6 |
+
+Clean code passes every layer. This is separate from the 12-defect benchmark and does not change its results. The services and defects are synthetic, and the exhaustive layer is bounded to one order and fixed fault budgets. Details: [`scenarios/order_payment/README.md`](scenarios/order_payment/README.md).
+
 ## Local CI aggregation
 
 Command: `bash reference/scripts/ci-local.sh`
