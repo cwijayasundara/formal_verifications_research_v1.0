@@ -9,4 +9,55 @@ This directory contains a **seeded** defect benchmark, not historical production
 
 Run: `python3 reference/scripts/eval-layers.py --stage all`
 
+## Evaluator-agent arm (not part of CI)
+
+`python3 reference/scripts/eval-reviewer.py` gives each defect, plus the two clean modules, to a fresh Claude reviewer with no tools. It sees the plain-language intent, the decision cards and the code, but not the tests, the Verus contracts or `REVIEW.md`. It calls a paid model and is not deterministic. Raw reviews are in `reviewer-raw.json`.
+
+Run on 2026-12-26 with Opus 5.6 and Sonnet 5.6, three runs each (84 reviews, 0 errors). A defect counts as caught only if an `important` finding describes that defect.
+
+- **11 of 12 defects caught, in all six runs.** P3 (rounding) was approved in all six.
+- **Clean auth:** approved in all six. **Clean pricing:** blocked in all six, over rounding.
+- **P3 and the clean-pricing objection have one cause.** The intent says "the discount is rounded down"; the contract floors the discounted total, which rounds the discount up. P3's edit happens to implement the first reading exactly. The intent artifact is ambiguous, so neither result is purely a reviewer error.
+
+Limits: small modules, single-edit defects, explicit decision cards, doc comments that restate the rules, and two models from one family.
+
+## Coverage matrix (2026-12-29)
+
+`python3 reference/scripts/coverage-matrix.py --md` merges `evaluation/layer-results.json`, `scenarios/order_payment/results.json` and `evaluation/reviewer-raw.json` into one defect x layer table. `—` means that layer was not evaluated for that defect. Evaluator catches are graded at verdict level (every recorded review has `request_changes` with an important finding); the raw reviews do not say which seeded defect a finding describes, so no number beyond that is claimed. 3 tests: `python3 reference/scripts/coverage-matrix.test.py`.
+
+| Defect | Module | local | property | formal | simulation | evaluator | Unique layer |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P1-cutoff-exclusive | pricing | — | missed | caught | — | caught | — |
+| P2-coupon-factor-101 | pricing | — | caught | caught | — | caught | — |
+| P3-round-half-up | pricing | — | caught | caught | — | missed | — |
+| P4-cap-boundary-skips-discount | pricing | — | missed | caught | — | caught | — |
+| P5-order-total-ignores-fee | pricing | — | caught | caught | — | caught | — |
+| P6-coupon-100-not-free | pricing | — | caught | caught | — | caught | — |
+| A1-revoke-issued-rejected | auth | — | missed | caught | — | caught | — |
+| A2-revoked-token-usable | auth | — | caught | missed | — | caught | — |
+| A3-expired-token-usable | auth | — | caught | missed | — | caught | — |
+| A4-usable-at-expiry-boundary | auth | — | caught | missed | — | caught | — |
+| A5-refresh-from-issued-activates | auth | — | caught | missed | — | caught | — |
+| A6-refresh-escalates-role | auth | — | missed | caught | — | caught | — |
+| X1-early-refund-ignored | scenario | missed | — | — | caught | — | simulation |
+| X2-cancel-then-publish | scenario | missed | — | — | caught | — | simulation |
+| X3-capture-then-publish | scenario | missed | — | — | caught | — | simulation |
+| X4-late-charge-revives-order | scenario | caught | — | — | caught | — | — |
+| X5-duplicate-charge-bills-twice | scenario | caught | — | — | caught | — | — |
+| X6-charge-after-refund | scenario | caught | — | — | caught | — | — |
+
+- Defects: **18**; caught by exactly one layer: **3** (X1-early-refund-ignored, X2-cancel-then-publish, X3-capture-then-publish); caught by no layer: **0** (none).
+
+
+### Evaluator re-run on the corrected intent (2026-12-29)
+
+Command: `python3 reference/scripts/eval-reviewer.py --out reference/evaluation/reviewer-raw-corrected-intent.json`, models `claude-opus-5-6` and `claude-sonnet-5-6`, three runs each, 14 cases (12 defects, 2 clean controls): **84 reviews, 0 errors, $1.35**. Not deterministic and not part of CI. The only change since the 2026-12-26 run is the corrected pricing intent wording (`reference/verification/intent/pricing-intent.md`).
+
+- **Defects caught in all six runs: 12 of 12** (was 11 of 12). **P3 (rounding)** changed: caught in 6/6 (was approved in 6/6), with findings naming `apply_coupon`'s ceiling division against DC-PRICING-2.
+- **Clean pricing: approved in 6/6** (was blocked in 6/6 over rounding). The false block is gone.
+- **Clean auth: approved in 5/6** (was 6/6). The one `request_changes` (sonnet, run 1) raises a real design point, not a seeded defect: `activate()` and `revoke()` take no `now`, so an issued token past expiry can become `Active` unless a caller called `expire_if_due` first. It is a finding for the auth plan, not a mis-grade of the seeded benchmark.
+- **Limit unchanged:** small modules, single-edit defects, explicit decision cards, doc comments that restate the rules, two models from one family, verdict-level grading (the raw reviews do not identify which seeded defect a finding describes).
+
+## Layer results
+
 Output is written to `layer-results.json`. The harness fails if the clean baseline fails or if any defect is missed by v2; expected-to-pass v1 detection is recorded, not hidden.
