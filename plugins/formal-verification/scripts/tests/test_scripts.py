@@ -394,7 +394,7 @@ def write_plan(root: pathlib.Path, approvals=None, **overrides) -> pathlib.Path:
     plan_dir.mkdir(parents=True, exist_ok=True)
     if approvals is None:
         data["approvals"] = [{"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
-                             "plan_sha256": plan.plan_hash(data)}]
+                             "plan_sha256": plan.plan_hash(data), "snapshot": plan._diff_basis(data)}]
     else:
         data["approvals"] = approvals
     plan.save_plan(plan_dir, data)
@@ -890,4 +890,24 @@ class PlanGateTests(unittest.TestCase):
         self.assertEqual(self._verdict(), "PROVEN")
         data = plan.load_plan(self._pdir())
         self.assertNotIn("verification/demo/PLAN.json", json.loads((self.ev / "proof.json").read_text())["source_hashes"])
+
+
+class PlanDiffTests(unittest.TestCase):
+    """plan.py diff: what changed since the last approval (Task 6)."""
+
+    def test_diff_since_approved_lists_changes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            pdir = write_plan(root)
+            out = run("plan.py", "--dir", str(pdir), "diff", "--since", "approved", check=True)
+            self.assertIn("No changes since", out.stdout)
+            run("plan.py", "--dir", str(pdir), "take", "--decision", "DC-1", "--stance", "supports", "--note", "ok",
+                "--by", "Bo", "--role", "reviewer", check=True)
+            out = run("plan.py", "--dir", str(pdir), "diff", "--since", "approved", check=True)
+            self.assertIn("Bo", out.stdout)                      # a take is listed
+            self.assertIn("No changes since", out.stdout)       # ... but it is not a binding change
+            run("plan.py", "--dir", str(pdir), "reopen", "--decision", "DC-1", "--by", "Ana", "--role", "author", check=True)
+            out = run("plan.py", "--dir", str(pdir), "diff", "--since", "approved", check=True)
+            self.assertIn("DC-1", out.stdout)
+            self.assertIn("reopened", out.stdout)
 

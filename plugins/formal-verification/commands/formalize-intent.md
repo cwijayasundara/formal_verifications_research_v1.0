@@ -1,47 +1,63 @@
 ---
-description: Elicit decision cards, approve the intent artifact, and separate prove/test/trust
+description: Propose a plan with worked-example decision cards; a person settles decisions, marks it ready, and approves it
 argument-hint: <name>
 arguments: name
 ---
 
-Elicit and record the intent for `$name` before any spec or proof work. This is the human gate that prevents vibe verification. You write `verification/$name/INTENT_ARTIFACT.md` and `verification/$name/DECISIONS.json`; you never edit production source.
+Propose the plan for `$name` before any spec or proof work. This is the human gate that prevents vibe verification. You write `verification/$name/PLAN.json` and its generated views; you never edit production source, and you never settle a decision, mark the plan ready, or approve it.
 
 ## 1 — Read the evidence
 
 Read `verification/$name/INTENT.md`, `PREFLIGHT.md`, and `ASSESSMENT.md` if present. Read the chosen pilot's code, tests, and any existing docs. If no assessment exists, run `/formal-verification:formalize-assess $name` first.
 
-Run the specialist agent `intent-elicitor` (foreground and wait) or, if subagents are unavailable, do the analysis yourself. Ask it for plain-language decision cards, not implementation advice.
+Run the specialist agent `intent-elicitor` (foreground and wait) or, if subagents are unavailable, do the analysis yourself. Ask it for plain-language decision cards with worked examples, not implementation advice.
 
-## 2 — Decision cards (plain language, two-sided)
+## 2 — Propose `PLAN.json`
 
-Produce a small set of cards (usually 3–8) that expose ambiguities a user would recognize. Each card has:
+Write `verification/$name/PLAN.json` (`schema: "plan/v1"`, validated by `plan.py validate`):
 
-- **ID** (`DC-<AREA>-N`) and a one-line question in the user's terms.
-- **Why it matters:** what changes if the answer differs.
-- **Options:** 2–3 concrete options with the tradeoff, and your recommended default.
-- **Two-sided check:** does the requirement say both what must succeed and what must fail? (For example "only the right password gets a token" must become "the right password always gets a token AND every wrong or revoked credential is rejected.")
+- **Intent** in plain language.
+- **Requirements:** stable IDs (`R1`, `R2`, …), statement, `critical`, disposition (`prove`, `test`, `trust`, `not_applicable`), `entrypoint` (`file` and `symbol`; the function the proof covers as itself), `files` the requirement governs, the decisions it depends on, and the evidence that will back it.
+- **Decisions** (`DC-<AREA>-N`): the question, why it matters, and 2–3 options. **Every option carries at least one worked example**: concrete `input` and `output` values (for example `{subtotal: 101, percent: 10} → {payable: 90}`). Two options that give the same output for the same input are indistinguishable; `plan.py validate` reports them. Every decision has `status: "open"` and an `opened` history event carrying the question.
+- **Flow:** nodes (`input`, `step`, `output`, `external`, `trusted`) and edges, taken from the code you read. Each decision anchors to the node it governs.
+- `out_of_scope`, `trusted_inputs`, and empty `readiness` and `approvals` lists.
 
-Typical areas: inclusive/exclusive thresholds, rounding, ordering of discounts/fees, input bounds, terminal states, role/id immutability, clock/time assumptions, malformed input behavior, whether legacy quirks are intended.
+Then run:
 
-Do not ask what the code or existing docs already answer. Never silently choose an answer for the person.
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" validate
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" render
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" export-pdd
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" html
+```
 
-## 3 — Ask the person
+`render` writes `INTENT_ARTIFACT.md` and `DECISIONS.json`; `export-pdd` writes `plans/<name>.md` in the PDD Kit plan shape; `html` writes `PLAN.html`, the offline flow map with the decision cards. Do not edit these views by hand.
 
-Use AskUserQuestion for the cards that remain open (ask at most four at a time; batch the rest). In a headless run, record the recommended defaults clearly as **unconfirmed** open items; do not claim approval.
+## 3 — Ask the person to settle
 
-Then write:
+Show the open decisions with their worked-example tables and ask which option is right for each. Ask at most four at a time. Then run, for each answer the person gives, the exact command they named:
 
-- `verification/$name/DECISIONS.json`: array of `{id, question, decision, status: "confirmed"|"open", source: "human"|"code"|"recommended", rationale}`. Preserve the person's words for confirmed answers.
-- `verification/$name/INTENT_ARTIFACT.md`: plain-language intent; the decision cards; and a **Spec landscape** table with one row per requirement and its disposition: **Prove** (all-input contract/model), **Test** (property/differential/trusted-boundary empirical check), **Trust** (explicit `// TRUSTED:` boundary with empirical test), or **Not applicable**. Also name the out-of-scope items and the trusted inputs (for example a caller-supplied clock).
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" settle --decision DC-AREA-1 --option a --why "<the person's one-sentence reason>" --by "<person's name>" --role "<their role>"
+```
 
-## 4 — Human approval gate
+The `--why` is required (at most 300 characters) and keeps the person's words. If nobody answers, the decision stays `open`: the plugin treats it as assumed, not approved, and the verdict is capped at **PARTLY PROVEN**. You never run `settle` with an answer the person did not give.
 
-Ask the person to confirm the intent artifact or correct it. Record approval in `INTENT_ARTIFACT.md` under `## Approval` with name/role and date. **If any decision is unconfirmed or the person has not approved, stop and say so; do not start formal specs or proofs.** A later spec change must come back to this gate.
+## 4 — Ready, then approved
+
+Ask the person to run two commands (or to tell you to run them on their behalf, naming them):
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" mark-ready --by "<person>" --role "<role>"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" approve --by "<person>" --role "<role>"
+```
+
+`draft` → `ready` → `approved` are three separate states. Readiness means the plan validates; it is not permission to prove. Any change to the plan's binding content after approval (a settled decision, a requirement) reverts it to `draft` until a person approves it again. **Do not start oracles, a spec, or a proof until `plan.py` reports `state: "approved"`.**
 
 ## 5 — Finish
 
 End with three lines:
 
-- **Intent artifact:** `verification/$name/INTENT_ARTIFACT.md` (approved / awaiting approval).
+- **Plan:** `verification/$name/PLAN.json` (draft / ready / approved) and its views `INTENT_ARTIFACT.md`, `PLAN.html`, `plans/<name>.md`.
 - **Open decisions:** the IDs still open, or "none".
-- **Next command:** `/formal-verification:formalize-oracles $name` (or stay here until approval is given).
+- **Next command:** `/formal-verification:formalize-review $name` once the plan is approved (or stay here until it is).

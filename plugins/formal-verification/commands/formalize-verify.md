@@ -6,6 +6,8 @@ arguments: name
 
 Independently re-check `$name` and give each module one verdict: **PROVEN**, **PARTLY PROVEN**, or **NOT PROVEN**. Run this in a fresh session when possible: what the build left behind is a claim; this command re-runs it. A script computes the verdict, not you, and only from files it parses. You write nothing in source files, never hand-edit evidence, tests, proofs, outputs, or a verdict, and never approve anything a person owns.
 
+**Precondition:** the plan must be `approved` (`plan.py --dir "verification/$name" validate` prints `state: "approved"`). `capture_evidence.py` tracks `PLAN.json`, so evidence captured before a plan edit is stale and the verdict is **NOT PROVEN** until it is re-run.
+
 ## 1 — Inventory
 
 Read `verification/$name/INTENT.md`, `INTENT_ARTIFACT.md`, `SPEC.md`, `evidence/requirements.json`, `evidence/spec_mutation.json`, `evidence/trust.json`, and each `evidence/*.json` captured command. Note the exact commands that produced `evidence/proof.json`, `model_check.json`, `trace_replay.json`, and `oracles.json`. If nothing has been proved yet, say so and point to `/formal-verification:formalize-prove $name`.

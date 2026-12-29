@@ -6,6 +6,8 @@ arguments: name
 
 Build the empirical layer for `$name` so formal verification starts from a working reality check. You may add test files and verification artifacts; you never weaken existing tests, skip a test, sleep-pad a retry, or edit production code without approval. Read `verification/$name/INTENT_ARTIFACT.md` first; if it is unapproved, stop and say so.
 
+**Precondition:** the plan must be `approved` (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" validate` prints `state: "approved"`). Requirement IDs, entrypoints and files come from `verification/$name/PLAN.json`; if the plan is not approved, stop and point to `/formal-verification:formalize-intent $name`.
+
 ## 1 — Verify loop and feature map
 
 Find the repository's real build/test commands from `PREFLIGHT.md`. If a repo-local `verify` skill or script exists, use it. Otherwise write a short, fast verification recipe in `verification/$name/ORACLES.md` with:

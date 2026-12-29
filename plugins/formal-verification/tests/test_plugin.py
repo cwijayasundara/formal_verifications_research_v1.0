@@ -16,11 +16,13 @@ COMMANDS = [
     "formalize-preflight",
     "formalize-assess",
     "formalize-intent",
+    "formalize-review",
     "formalize-oracles",
     "formalize-spec",
     "formalize-prove",
     "formalize-verify",
     "formalize-status",
+    "formalize-decide",
 ]
 AGENTS = [
     "intent-elicitor",
@@ -182,6 +184,24 @@ class PluginStructureTests(unittest.TestCase):
             status = script("status.py", "--root", str(ws), "--name", "demo")
             self.assertEqual(status.returncode, 0)
             self.assertIn("PROVEN", status.stdout)
+
+    def test_plan_commands_and_references_mention_person_only_gates(self):
+        for name in ("formalize-intent", "formalize-review", "formalize-decide"):
+            text = (PLUGIN / "commands" / f"{name}.md").read_text()
+            self.assertIn("plan.py", text)
+        intent = (PLUGIN / "commands" / "formalize-intent.md").read_text()
+        self.assertIn("worked example", intent)
+        self.assertNotIn("AskUserQuestion for the cards", intent)
+        for name in COMMANDS:
+            # a command that produces evidence or proof needs an approved plan first
+            if name in ("formalize-oracles", "formalize-spec", "formalize-prove", "formalize-verify"):
+                self.assertIn("approved", (PLUGIN / "commands" / f"{name}.md").read_text(), name)
+        decide = (PLUGIN / "commands" / "formalize-decide.md").read_text()
+        self.assertIn("never", decide)
+        self.assertIn("Gobra", (PLUGIN / "references" / "toolchains.md").read_text())
+        self.assertIn("Which layers each requirement needs", (PLUGIN / "references" / "methodology.md").read_text())
+        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.1.0")
+        self.assertIn("## 1.1.0", (PLUGIN / "CHANGELOG.md").read_text())
 
 
 if __name__ == "__main__":

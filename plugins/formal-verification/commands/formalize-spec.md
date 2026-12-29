@@ -8,11 +8,13 @@ Write the formal specification for `$name` from the approved intent artifact, th
 
 ## 1 — Read intent and draft the specification
 
-Read `verification/$name/INTENT_ARTIFACT.md`, `DECISIONS.json`, `ORACLES.md`, and `ASSESSMENT.md`. If the intent is not approved, stop and point to `/formal-verification:formalize-intent $name`.
+Read `verification/$name/PLAN.json` (the plan is the specification of record), its views `INTENT_ARTIFACT.md` and `PLAN.html`, `ORACLES.md`, and `ASSESSMENT.md`. Run `plan.py --dir "verification/$name" validate`: if the plan is not `approved`, stop and point to `/formal-verification:formalize-intent $name`. When code or an existing spec disagrees with an approved requirement, report the disagreement and keep the plan.
+
+**SPOTs and refuted twins come from the worked examples.** For every settled decision, each worked example of the chosen option becomes a SPOT (`@test @spot_<R>_<n>`) proved from the spec alone with the example's output. Each rejected option's example for the same input becomes a **refuted twin** (`@test @refuted_<R>_<n>`): a test asserting that wrong output, which the verifier must reject. If a SPOT proves a different output than the example, or a refuted twin is accepted, that is an intent or spec bug for the person: stop and report it. Never edit an example to match the code.
 
 Use `${CLAUDE_PLUGIN_ROOT}/references/templates.md` and `toolchains.md`. Draft:
 
-- **Requirements:** IDs (`R1`, `R2`, ...), plain statement, module, criticality (P0/true when wrong would defeat the module's purpose), disposition (`prove`, `test`, `trust`, `not applicable`), and the evidence that will back it.
+- **Requirements:** take IDs, statements, entrypoints and files from `PLAN.json`; evidence `requirements.json` IDs must match the plan. Each entrypoint is proved as itself, not through a wrapper around a proved core. Requirements carry a module, criticality (P0/true when wrong would defeat the module's purpose), disposition (`prove`, `test`, `trust`, `not applicable`), and the evidence that will back it.
 - **Contracts or model:** language-appropriate in-place contracts (`requires`/`ensures` for Verus/Pulse/Dafny/LemmaScript) or a finite TLA+/Quint model with named actions and invariants.
 - **Two-sided checks:** every safety condition has a positive side (good input must succeed/be usable) and a negative side (bad input/terminal state must fail). Include concrete boundaries.
 - **SPOTs (Small Proof-Oriented Tests):** concrete scenarios proved directly from the spec alone, positive and negative. Examples: `shipping_fee(5000) == 0`, `shipping_fee(4999) == 500`, `order_total(5000, 10) == 5000`, a right password always succeeds, a revoked token never is usable.
