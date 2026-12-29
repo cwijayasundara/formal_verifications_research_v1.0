@@ -244,6 +244,8 @@ with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as handle:
     handle.write(script)
     temp_path = handle.name
 subprocess.run(["node", "--check", temp_path], check=True)
+assert pathlib.Path("docs/figures/fig-07-planning-plane.svg").exists(), "missing docs/figures/fig-07-planning-plane.svg"
+assert "./figures/fig-07-planning-plane.svg" in pathlib.Path("docs/formal-verification-whitepaper.md").read_text(), "paper does not link fig-07"
 print("docs check: ok (local links, anchors, HTML balance, inline JS)")
 PY
 ```

@@ -118,6 +118,8 @@ The plugin now has a **planning plane** built the way its verification side is b
 - **The plan gate.** `proof_pack.py` is **NOT PROVEN** without an approved, valid plan in which every evidence requirement traces to the plan, every plan requirement has evidence, each `prove` requirement's entrypoint file is in the passing formal evidence (the entrypoint proved as itself), no tracked file is listed by no requirement, and `source_commit` is unchanged for the requirement files. An open decision on a requirement, or fewer than two approving model families, caps the verdict at **PARTLY PROVEN** and is listed in the receipt as assumed, not approved. `PLAN.json` is tracked evidence: editing the plan after capture makes the evidence stale.
 - **Async team review.** State stays in files, so a second person reviews a plan as a diff, settles a decision with their own name, records a support or objection take, and reads a generated digest of what changed since approval. No server and no live session; that is the deliberate departure from Chopin.
 
+![Figure 7. The planning plane: a plan that is binding, owned and visual](./figures/fig-07-planning-plane.svg)
+
 The routing rule below is what "predictable delivery" means operationally: each kind of requirement has a minimum set of empirical and formal layers, and exit gates a script can check.
 
 | Requirement kind | Empirical layers | Formal layers | Exit gates |
