@@ -104,6 +104,10 @@ PDD Kit is to formal methods what Spec Kit is to spec-driven development. It shi
 
 ---
 
+## 4b. The planning plane: making plans binding
+
+A short pointer to the white paper's new section (curated draft; details there): PDD Kit now runs inside Chopin as a planning partner, and Chopin names the planning gaps — no interactivity, single-player, decisions with no owner, text-only plans. The plugin now has a planning plane of the same shape as its verification side: `PLAN.json` with worked examples per option, decision cards a person settles with a reason and an append-only history, three states (`draft` → `ready` → `approved`), generated `PLAN.html`, and a plan gate in the verdict. Worked examples become SPOTs and refuted twins. ProofLab's rounding decision shows the point: green proof, ambiguous intent, a person's decision, corrected wording, and Verus rejecting the other reading (`refuted: 1/1`).
+
 ## 5. Rattle and the end-to-end frontier
 
 Anthropic's **Rattle** (Apache-2.0, created December 17, 2026) is a research preview that explicitly states it is **not maintained, not accepting contributions, and not security audited**. It contains known holes and must not be used for production deployment or verifying untrusted code.
