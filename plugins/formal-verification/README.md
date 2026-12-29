@@ -95,6 +95,7 @@ The methodology and verdict rules this plugin packages were developed and measur
 | **Spec-clause mutation** | **9/9 killed** (6 Verus contract flips by proof, 3 TLA+ model mutants by TLC), 0 survived. |
 | **Code mutation** | `cargo-mutants` tested 19 auth mutants: **18 caught, 1 unviable, 0 missed**. It generated 0 mutants for the `verus!`-annotated pricing file — a macro blind spot, covered by spec mutation and seeded defects instead. |
 | **Trust gate and pruning** | `1 verified source, 2 trusted boundaries, 0 escapes`; 6/6 gate tests including seeded escape/missing-test/stale-hash fixtures. Proofs superseded four example tests; the suite went from **28 → 24 tests**, all green. |
+| **Plan gate and planning plane (2026-12-29)** | `PLAN.json` with worked examples per option, a person settles with a reason, three states (`draft` → `ready` → `approved`), generated `PLAN.html`, and a plan gate in `proof_pack.py`: **13** fixture tests (9 NOT PROVEN, 2 PARTLY PROVEN, 1 PROVEN). The pilot's rejected rounding reading is a refuted twin Verus rejects (**`refuted: 1/1`**). |
 | **Verdict rules** | `proof_pack.py` refuses stale source hashes, failed proofs, escapes, missing/untested trusted boundaries, and unapproved surviving mutants; critical requirements only Tested/Trusted give **PARTLY PROVEN**. |
 
 The full story is in `docs/formal-verification-whitepaper.md` and the research package in the same repository.
