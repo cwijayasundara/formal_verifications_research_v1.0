@@ -21,6 +21,34 @@ Run on 2026-12-26 with Opus 5.6 and Sonnet 5.6, three runs each (84 reviews, 0 e
 
 Limits: small modules, single-edit defects, explicit decision cards, doc comments that restate the rules, and two models from one family.
 
+## Coverage matrix (2026-12-29)
+
+`python3 reference/scripts/coverage-matrix.py --md` merges `evaluation/layer-results.json`, `scenarios/order_payment/results.json` and `evaluation/reviewer-raw.json` into one defect x layer table. `—` means that layer was not evaluated for that defect. Evaluator catches are graded at verdict level (every recorded review has `request_changes` with an important finding); the raw reviews do not say which seeded defect a finding describes, so no number beyond that is claimed. 3 tests: `python3 reference/scripts/coverage-matrix.test.py`.
+
+| Defect | Module | local | property | formal | simulation | evaluator | Unique layer |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P1-cutoff-exclusive | pricing | — | missed | caught | — | caught | — |
+| P2-coupon-factor-101 | pricing | — | caught | caught | — | caught | — |
+| P3-round-half-up | pricing | — | caught | caught | — | missed | — |
+| P4-cap-boundary-skips-discount | pricing | — | missed | caught | — | caught | — |
+| P5-order-total-ignores-fee | pricing | — | caught | caught | — | caught | — |
+| P6-coupon-100-not-free | pricing | — | caught | caught | — | caught | — |
+| A1-revoke-issued-rejected | auth | — | missed | caught | — | caught | — |
+| A2-revoked-token-usable | auth | — | caught | missed | — | caught | — |
+| A3-expired-token-usable | auth | — | caught | missed | — | caught | — |
+| A4-usable-at-expiry-boundary | auth | — | caught | missed | — | caught | — |
+| A5-refresh-from-issued-activates | auth | — | caught | missed | — | caught | — |
+| A6-refresh-escalates-role | auth | — | missed | caught | — | caught | — |
+| X1-early-refund-ignored | scenario | missed | — | — | caught | — | simulation |
+| X2-cancel-then-publish | scenario | missed | — | — | caught | — | simulation |
+| X3-capture-then-publish | scenario | missed | — | — | caught | — | simulation |
+| X4-late-charge-revives-order | scenario | caught | — | — | caught | — | — |
+| X5-duplicate-charge-bills-twice | scenario | caught | — | — | caught | — | — |
+| X6-charge-after-refund | scenario | caught | — | — | caught | — | — |
+
+- Defects: **18**; caught by exactly one layer: **3** (X1-early-refund-ignored, X2-cancel-then-publish, X3-capture-then-publish); caught by no layer: **0** (none).
+
+
 ## Layer results
 
 Output is written to `layer-results.json`. The harness fails if the clean baseline fails or if any defect is missed by v2; expected-to-pass v1 detection is recorded, not hidden.
