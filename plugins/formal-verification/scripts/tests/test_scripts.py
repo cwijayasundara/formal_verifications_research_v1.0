@@ -715,3 +715,20 @@ class PlanRenderTests(unittest.TestCase):
         run("plan.py", "--dir", str(self.pdir), "html", check=True)
         self.assertEqual((self.pdir / "PLAN.html").read_bytes(), first)
 
+
+class PlanEvidenceTests(unittest.TestCase):
+    """Evidence freshness includes the plan (Task 4)."""
+
+    def test_default_track_includes_plan_json(self):
+        import capture_evidence
+        with tempfile.TemporaryDirectory() as td:
+            ws = pathlib.Path(td) / "ws"
+            (ws / "src").mkdir(parents=True)
+            (ws / "src/a.rs").write_text("x")
+            (ws / "verification/demo").mkdir(parents=True)
+            (ws / "verification/demo/PLAN.json").write_text("{}")
+            tracked = capture_evidence.default_track(ws)
+            self.assertIn("verification/demo/PLAN.json", tracked)
+            self.assertIn("src/a.rs", tracked)
+            self.assertEqual(tracked, sorted(tracked))
+
