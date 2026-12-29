@@ -1,0 +1,60 @@
+{
+  "ok": true,
+  "verified_sources": [
+    {
+      "path": "src/cart.py",
+      "recorded_sha256": "0a2f64502d334d36a8c7ec19217efc7f3fe6607ba729601cb6e356995fc265e5",
+      "current_sha256": "0a2f64502d334d36a8c7ec19217efc7f3fe6607ba729601cb6e356995fc265e5",
+      "match": true
+    },
+    {
+      "path": "src/cart.ts",
+      "recorded_sha256": "83fb971e7cf3d58a82270238bf59fdff801c122236ce1d3cb5db71208226b31b",
+      "current_sha256": "83fb971e7cf3d58a82270238bf59fdff801c122236ce1d3cb5db71208226b31b",
+      "match": true
+    }
+  ],
+  "scanned_files": [
+    "src/cart.py",
+    "src/cart.ts"
+  ],
+  "escapes": [],
+  "trusted_boundaries": [
+    {
+      "file": "src/boundary.py",
+      "line": 29,
+      "justification": "JSON parsing and type checks run outside the proof, which assumes a list of whole numbers",
+      "test": "tests/test_cart.py::test_boundary_accepts_only_whole_prices_in_range",
+      "test_exists": true
+    },
+    {
+      "file": "src/boundary.py",
+      "line": 39,
+      "justification": "the coupon percent is checked here, outside the proof, which assumes a whole number from 0 to 100",
+      "test": "tests/test_cart.py::test_boundary_accepts_only_whole_percents",
+      "test_exists": true
+    },
+    {
+      "file": "src/boundary.ts",
+      "line": 19,
+      "justification": "JSON parsing and number checks run outside the proof, which assumes whole numbers within the limits",
+      "test": "tests/cart.test.ts::boundary accepts only whole prices in range",
+      "test_exists": true
+    },
+    {
+      "file": "src/boundary.ts",
+      "line": 27,
+      "justification": "the coupon percent is checked here, outside the proof, which assumes a whole number from 0 to 100",
+      "test": "tests/cart.test.ts::boundary accepts only whole percents from 0 to 100",
+      "test_exists": true
+    }
+  ],
+  "findings": [],
+  "summary": {
+    "verified_sources": 2,
+    "scan_files": 2,
+    "escapes": 0,
+    "trusted_boundaries": 4,
+    "findings": 0
+  }
+}

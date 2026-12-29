@@ -4,27 +4,34 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import pathlib
-import subprocess
 import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from common import sha256_file, tail, write_json  # noqa: E402
+from common import run_bounded, sha256_file, tail, write_json  # noqa: E402
 
 KINDS = ["oracles", "proof", "model_check", "trace_replay", "mutation"]
 
 
 def default_track(root: pathlib.Path) -> list[str]:
+    """The files the plans list; without a plan that lists any, everything under src/."""
     tracked = []
+    for path in sorted((root / "verification").glob("*/PLAN.json")):
+        try:
+            reqs = json.loads(path.read_text()).get("requirements") or []
+        except (json.JSONDecodeError, AttributeError):
+            continue
+        tracked += [f for r in reqs for f in r.get("files") or [] if (root / f).is_file()]
     src = root / "src"
-    if src.exists():
+    if src.exists() and not tracked:
         tracked += [p.relative_to(root).as_posix() for p in src.rglob("*") if p.is_file()]
     # The plan is evidence: editing it after capture makes the evidence stale.
     verification = root / "verification"
     if verification.exists():
         tracked += [p.relative_to(root).as_posix() for p in sorted(verification.glob("*/PLAN.json"))]
-    return sorted(tracked)
+    return sorted(set(tracked))
 
 
 def main() -> int:
@@ -60,21 +67,9 @@ def main() -> int:
     stderr = ""
     note = args.note
     try:
-        proc = subprocess.run(
-            command,
-            cwd=root,
-            capture_output=True,
-            text=True,
-            timeout=args.timeout,
-        )
-        exit_code = proc.returncode
-        stdout = proc.stdout or ""
-        stderr = proc.stderr or ""
-    except subprocess.TimeoutExpired as exc:
-        exit_code = 124
-        stdout = exc.stdout.decode(errors="ignore") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-        stderr = (exc.stderr.decode(errors="ignore") if isinstance(exc.stderr, bytes) else (exc.stderr or "")) + f"\nTIMEOUT after {args.timeout}s"
-        note = (note + " timeout").strip()
+        exit_code, stdout, stderr = run_bounded(command, cwd=root, timeout=args.timeout)
+        if exit_code == 124 and "TIMEOUT after" in stderr:
+            note = (note + " timeout").strip()
     except FileNotFoundError as exc:
         exit_code = 127
         stderr = str(exc)
@@ -83,11 +78,11 @@ def main() -> int:
     data = {
         "kind": args.kind,
         "command": command,
-        "root": str(root),
+        "root": ".",                                  # evidence is often published: keep local paths out
         "exit_code": exit_code,
         "duration_sec": duration,
-        "stdout_tail": tail(stdout),
-        "stderr_tail": tail(stderr),
+        "stdout_tail": tail(stdout.replace(str(root), ".")),
+        "stderr_tail": tail(stderr.replace(str(root), ".")),
         "source_hashes": source_hashes,
         "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "note": note,

@@ -63,7 +63,7 @@ Formal verification fails quietly too: a proof can be green on a vacuous or one-
 - **Two-sided specs and SPOTs.** Every safety condition needs a positive side (valid input succeeds) and a negative side (bad or terminal input fails). SPOTs prove concrete scenarios from the spec alone; one-sided contracts fail them.
 - **Spec-clause mutation.** `spec_mutate.py` applies exact clause flips in a scratch copy (for example `>=` → `>`, `100 - percent` → `101 - percent`, weakening a postcondition, allowing refresh from a revoked state) and runs the verifier or TLC. A surviving mutant is **NOT PROVEN** unless a person approved it as equivalent with a different-model-family reviewer; an approved survivor caps the verdict at **PARTLY PROVEN**.
 - **Trust gate.** `trust_gate.py` scans verified sources for `assume`, `admit`, `sorry`, `axiom`, `external_body`, `assume_specification`, and `unsafe`; requires every `// TRUSTED:` comment to carry a justification (≥20 characters) and `// TRUSTED-TEST: <file>::<test>` pointing to an existing empirical test; and checks recorded SHA-256 hashes of verified sources. Any escape, missing justification/test, or stale hash fails the gate.
-- **The plan gate.** `plan.py` validates `PLAN.json`, and `proof_pack.py` is **NOT PROVEN** unless the plan is approved by a person (any later change to its binding content reverts it to draft), every evidence requirement is in the plan and every plan requirement has evidence, each `prove` requirement's entrypoint file is in the passing formal evidence, no tracked file is listed by no requirement (unplanned change), and `source_commit` matches HEAD. An open decision on a requirement, or fewer than two approving model families, caps the verdict at **PARTLY PROVEN**; the receipt lists it as assumed, not approved. `PLAN.json` is tracked evidence, so a plan edit after capture is stale.
+- **The plan gate.** `plan.py` validates `PLAN.json`, and `proof_pack.py` is **NOT PROVEN** unless the plan is approved by a person (any later change to its binding content reverts it to draft), every evidence requirement is in the plan and every plan requirement has evidence, each `prove` requirement's entrypoint file is in the passing formal evidence, and no code file in scope has changed since `source_commit` without a requirement listing it. An open decision on a requirement, or fewer than two approving model families, caps the verdict at **PARTLY PROVEN**; the receipt lists it as assumed, not approved. `PLAN.json` is tracked evidence, so a plan edit after capture is stale.
 - **One verdict per module.** `proof_pack.py` computes **PROVEN**, **PARTLY PROVEN**, or **NOT PROVEN** from the rules in `references/verdict-rules.md`. The overall verdict is the worst module verdict. `VERIFICATION.md`, `VERDICT.json`, `REPORT.html`, and `RECEIPT.md` are written from that computation; the model does not edit them to improve a result.
 
 ![The proof tab of the report: what passed for one module, a table of checks with their evidence, and counts for requirements and trusted boundaries.](assets/media/report-proof.svg)
@@ -138,9 +138,9 @@ The commands keep production source read-only by convention. A `.claude/settings
 
 - File writes are matched through the `Edit` rule, which also covers the Write tool. A leading `/` anchors a rule at the workspace root.
 - When a proof needs an in-place contract in a protected source file, `/formal-verification:formalize-prove` writes a proposed patch under `verification/<name>/patches/`; a person reviews and applies it, or explicitly relaxes the deny rule for that file.
-- Shell commands still ask according to your permission mode. The scripts (`plan.py`, `scan_repo.py`, `check_preflight.py`, `capture_evidence.py`, `spec_mutate.py`, `trust_gate.py`, `proof_pack.py`, `receipt.py`, `status.py`) only read files, write under `verification/` (or a scratch temp dir for mutation), and run the verification commands you approve.
+- Shell commands still ask according to your permission mode. The scripts (`plan.py`, `prove.py`, `scan_repo.py`, `check_preflight.py`, `capture_evidence.py`, `spec_mutate.py`, `trust_gate.py`, `proof_pack.py`, `receipt.py`, `status.py`) only read files, write under `verification/` (or a scratch temp dir for mutation), and run the verification commands you approve.
 - `python3` is the only hard runtime requirement; formal backends are optional and detected by `preflight`.
-- There is no telemetry and no network call. Everything runs offline.
+- There is no telemetry. Everything runs offline except `fetch_provers.py --yes`, which downloads the pinned Python and TypeScript verifiers into `.tools/polyglot` after a person approves.
 
 ## Safety
 
@@ -152,7 +152,7 @@ The commands keep production source read-only by convention. A `.claude/settings
 
 ## Telemetry
 
-None. This plugin makes no network calls and collects no usage data. There are no hooks, no background processes, and no remote requests; all scripts are local Python files you can read in `scripts/`.
+None. This plugin collects no usage data. There are no hooks or background processes, and the only network use is `fetch_provers.py --yes`, run after a person approves the downloads; all scripts are local Python files you can read in `scripts/`.
 
 ## Working in a team
 
@@ -175,6 +175,8 @@ State lives in files under `verification/<name>/`, not in chat. A second person 
 - **Agents.** `intent-elicitor`, `empirical-oracle-engineer`, `spec-reviewer`, `proof-adversary`, `model-checker`, and `proof-auditor` are invoked by the commands (or directly). Reviewers and adversaries are read-only; the auditor re-runs evidence and reports a verdict only as computed by the script.
 - **Tests.** Script and plugin structure tests are in `scripts/tests/` and `tests/`; run `python3 -m unittest discover -s plugins/formal-verification/scripts/tests` and `python3 plugins/formal-verification/tests/test_plugin.py`.
 - **Related.** The companion white paper (`docs/formal-verification-whitepaper.md`), research synthesis (`docs/verifying-agent-code-at-scale.md`), roadmap (`docs/implementation-plan.md`), and ProofLab reference implementation (`reference/`) live in this repository.
+- **Python and TypeScript.** `prove.py` drives Nagini, CrossHair and LemmaScript + Dafny; see `references/toolchains.md` and the `reference/polyglot` pilot.
+- **Attested approval in CI.** `proof_pack.py --base <ref> --pr-reviews <file> --pr-head <sha> --pr-author <login> --require-identity --fail-under PROVEN` accepts an approval only when that person's GitHub account approved the pull request. Names without it are unchecked text.
 - **Limitations.** A finite TLA+ model is bounded and needs trace replay for code conformance; trusted boundaries remain empirical; an equivalent-mutant claim needs an independent human/model-family review; and intent still belongs to a person.
 
 ## Authors & contributors

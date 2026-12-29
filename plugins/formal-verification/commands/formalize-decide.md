@@ -28,6 +28,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" take 
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" reopen --decision DC-AREA-1 --by "<person>" --role "<role>"
 ```
 
+Several people can each answer in `PLAN.html` and send back their `plan-responses.json`. Apply them one at a time with `plan.py apply --responses <file>`. Takes and comments keep other files valid; a settled decision changes the plan, so the next person reopens the page.
+
 A settle or reopen changes the plan's binding content, so an approved plan reverts to `draft` until a person marks it ready and approves it again. A take never does.
 
 ## 3 — Finish

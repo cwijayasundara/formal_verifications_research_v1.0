@@ -20,6 +20,9 @@ Write `verification/$name/PLAN.json` (`schema: "plan/v1"`, validated by `plan.py
 - **Requirements:** stable IDs (`R1`, `R2`, …), statement, `critical`, disposition (`prove`, `test`, `trust`, `not_applicable`), `entrypoint` (`file` and `symbol`; the function the proof covers as itself), `files` the requirement governs, the decisions it depends on, and the evidence that will back it.
 - **Decisions** (`DC-<AREA>-N`): the question, why it matters, and 2–3 options. **Every option carries at least one worked example**: concrete `input` and `output` values (for example `{subtotal: 101, percent: 10} → {payable: 90}`). Two options that give the same output for the same input are indistinguishable; `plan.py validate` reports them. Every decision has `status: "open"` and an `opened` history event carrying the question.
 - **Flow:** nodes (`input`, `step`, `output`, `external`, `trusted`) and edges, taken from the code you read. Each decision anchors to the node it governs.
+- For a Python or TypeScript entrypoint, give each decision a `binding`: `{"file", "symbol", "args": [input keys in call order], "result": output key}`, or a list of them, one per language. It ties the worked examples to the real function, so they are run and proved.
+- `recommended`: the option you would choose. `source_commit`: the current commit, so later unplanned changes are found. Optional `scope`: globs of code this plan governs.
+- Optional `diagrams`: `{id, kind, title, nodes, edges}` with kind `flow`, `state`, `sequence`, `data` or `deployment`. Add one when it explains the plan better than text.
 - `out_of_scope`, `trusted_inputs`, and empty `readiness` and `approvals` lists.
 
 Then run:
@@ -35,7 +38,15 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" html
 
 ## 3 — Ask the person to settle
 
-Show the open decisions with their worked-example tables and ask which option is right for each. Ask at most four at a time. Then run, for each answer the person gives, the exact command they named:
+Offer `PLAN.html` first: the person opens it, picks options, gives reasons, supports or objects, comments and approves, then downloads `plan-responses.json`. Apply that file only when the person tells you to:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" apply --responses "<path to plan-responses.json>"
+```
+
+All answers are applied or none, and a file made from an older version of the plan is refused. Never write or edit that file yourself.
+
+Or ask in the conversation: show the open decisions with their worked-example tables and ask which option is right for each. Ask at most four at a time. Then run, for each answer the person gives, the exact command they named:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" settle --decision DC-AREA-1 --option a --why "<the person's one-sentence reason>" --by "<person's name>" --role "<their role>"

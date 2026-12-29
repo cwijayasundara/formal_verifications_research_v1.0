@@ -201,8 +201,9 @@ class ScriptTests(unittest.TestCase):
         return data
 
     def _approve(self, data: dict) -> dict:
+        stamp_reviews(data)
         data["approvals"] = [{"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
-                              "plan_sha256": plan.plan_hash(data)}]
+                              "plan_sha256": plan.plan_hash(data), "source_commit": data["source_commit"]}]
         return data
 
     def _write_plan(self, data: dict | None) -> None:
@@ -216,9 +217,13 @@ class ScriptTests(unittest.TestCase):
         source = src / "pricing.rs"
         source.write_text("pub fn ok() {}\n")
         (src / "boundary.rs").write_text("pub fn parse() {}\n")
-        self._write_plan(self._fixture_plan() if plan_ok else None)
+        write_approvers(self.root)
+        baseline = git_baseline(self.root)
+        self._write_plan(self._fixture_plan(source_commit=baseline) if plan_ok else None)
         ev = self.root / "verification/demo/evidence"
         ev.mkdir(parents=True, exist_ok=True)
+        (ev / "oracles.json").write_text(json.dumps({"kind": "oracles", "exit_code": 0,
+                                                    "source_hashes": {"src/boundary.rs": sha(src / "boundary.rs")}}))
         requirements = [
             {"id": "R1", "module": "pricing", "statement": "Coupon formula", "critical": True, "status": critical_status, "evidence": "Verus"},
             {"id": "R2", "module": "pricing", "statement": "Shipping biconditional", "critical": True, "status": "proven", "evidence": "SPOTs"},
@@ -385,6 +390,30 @@ def minimal_plan() -> dict:
     }
 
 
+def git_baseline(root: pathlib.Path) -> str:
+    """Commit what is in root and return the commit, so a plan can name it."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), "-c", "user.email=t@t", "-c", "user.name=t",
+                               "-c", "commit.gpgsign=false", *args], capture_output=True, text=True, check=True).stdout.strip()
+    if not (root / ".git").exists():
+        git("init", "-q")
+    git("add", ".")
+    git("commit", "-q", "--allow-empty", "-m", "baseline")
+    return git("rev-parse", "HEAD")
+
+
+def write_approvers(root: pathlib.Path) -> None:
+    (root / "verification").mkdir(parents=True, exist_ok=True)
+    (root / "verification/approvers.json").write_text(json.dumps({"people": [{"name": "Ana", "github": "ana"}]}))
+
+
+def stamp_reviews(data: dict) -> dict:
+    """Both reviewers saw exactly this plan content."""
+    for rv in data["readiness"]["reviews"]:
+        rv["plan_sha256"] = plan.plan_hash(data)
+    return data
+
+
 def write_plan(root: pathlib.Path, approvals=None, **overrides) -> pathlib.Path:
     """Write a minimal plan under root/verification/demo and approve it with its own hash."""
     data = minimal_plan()
@@ -392,8 +421,11 @@ def write_plan(root: pathlib.Path, approvals=None, **overrides) -> pathlib.Path:
         data[key] = value
     plan_dir = root / "verification" / "demo"
     plan_dir.mkdir(parents=True, exist_ok=True)
+    write_approvers(root)
+    stamp_reviews(data)
     if approvals is None:
         data["approvals"] = [{"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
+                             "source_commit": data["source_commit"],
                              "plan_sha256": plan.plan_hash(data), "snapshot": plan._diff_basis(data)}]
     else:
         data["approvals"] = approvals
@@ -484,11 +516,11 @@ class PlanValidateTests(unittest.TestCase):
         self.assertEqual(self.plan.effective_state(p), "draft")
 
     def test_gate_clean_plan_and_required_partials(self):
-        plan_dir = write_plan(self.root)
         src = self.root / "src"
         src.mkdir()
         (src / "pricing.rs").write_text("pub fn ok() {}\n")
-        requirements = [{"id": "R1", "module": "pricing", "statement": "x", "critical": True, "status": "proven"}]
+        plan_dir = write_plan(self.root, source_commit=git_baseline(self.root))
+        requirements = [{"id": "R1", "module": "pricing", "statement": "Coupon leaves the discounted total.", "critical": True, "status": "proven"}]
         formal = [{"kind": "proof", "exit_code": 0, "errors": 0,
                    "source_hashes": {"src/pricing.rs": sha(src / "pricing.rs")}}]
         res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
@@ -521,7 +553,7 @@ class PlanValidateTests(unittest.TestCase):
         src.mkdir()
         (src / "pricing.rs").write_text("pub fn ok() {}\n")
         (src / "extra.rs").write_text("pub fn extra() {}\n")
-        requirements = [{"id": "R1", "module": "pricing", "statement": "x", "critical": True, "status": "proven"}]
+        requirements = [{"id": "R1", "module": "pricing", "statement": "Coupon leaves the discounted total.", "critical": True, "status": "proven"}]
         hashes = {"src/pricing.rs": sha(src / "pricing.rs"), "src/extra.rs": sha(src / "extra.rs")}
         formal = [{"kind": "proof", "exit_code": 0, "errors": 0, "source_hashes": hashes}]
         p = self.plan.load_plan(plan_dir)
@@ -942,18 +974,20 @@ class PlanSourceCommitTests(unittest.TestCase):
         p["source_commit"] = sha
         p["approvals"].append({"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
                                "plan_sha256": plan.plan_hash(p)})
-        requirements = [{"id": "R1", "module": "pricing", "statement": "x", "critical": True, "status": "proven"}]
+        requirements = [{"id": "R1", "module": "pricing", "statement": "Coupon leaves the discounted total.",
+                         "critical": True, "status": "proven"}]
         formal = [{"kind": "proof", "exit_code": 0, "errors": 0,
                    "source_hashes": {"src/pricing.rs": sha_src(self.root / "src/pricing.rs")}}]
         return plan.plan_gate(p, [], requirements, formal, self.root, None)
 
-    def test_unchanged_since_source_commit_passes_and_a_change_fails(self):
+    def test_planned_files_may_change_and_unplanned_ones_may_not(self):
         sha = self._repo()
+        self.assertEqual(self._gate(sha)["failures"], [])
+        (self.root / "src/pricing.rs").write_text("pub fn changed() {}\n")   # implementing the plan is the point
+        self.assertEqual(self._gate(sha)["failures"], [])
+        (self.root / "src/backdoor.rs").write_text("pub fn extra() {}\n")    # untracked, and in no evidence
         res = self._gate(sha)
-        self.assertEqual([f for f in res["failures"] if "source_commit" in f], [])
-        (self.root / "src/pricing.rs").write_text("pub fn changed() {}\n")
-        res = self._gate(sha)
-        self.assertTrue(any("source_commit" in f and "changed" in f for f in res["failures"]), res["failures"])
+        self.assertTrue(any("src/backdoor.rs" in f and "unplanned" in f for f in res["failures"]), res["failures"])
 
     def test_unknown_commit_is_a_failure(self):
         (self.root / "src").mkdir()

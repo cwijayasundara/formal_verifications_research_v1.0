@@ -62,6 +62,9 @@ def plan_hash(plan: dict) -> str:
             "status": d.get("status"),
             "settled": d.get("settled"),
         })
+    for row, d in zip(decisions, plan.get("decisions") or []):
+        if d.get("binding"):          # optional keys enter the hash only when used, so older plans keep their hash
+            row["binding"] = d["binding"]
     hashed = {
         "intent": plan.get("intent"),
         "requirements": plan.get("requirements"),
@@ -70,6 +73,9 @@ def plan_hash(plan: dict) -> str:
         "trusted_inputs": plan.get("trusted_inputs"),
         "decisions": decisions,
     }
+    for key in ("scope", "diagrams"):
+        if plan.get(key):
+            hashed[key] = plan[key]
     blob = json.dumps(hashed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -196,6 +202,12 @@ def validate(plan: dict) -> list[str]:
         elif settled:
             findings.append(f"{did}: status {d.get('status')} but a settled record is present")
 
+        for binding in bindings(d):
+            findings += [f"{did}: {f}" for f in _binding_findings(plan, did, binding, options)]
+        if d.get("recommended") and d["recommended"] not in opt_ids:
+            findings.append(f"{did}: recommended option '{d['recommended']}' is not one of its options")
+
+    findings += _diagram_findings(plan)
     approvals = plan.get("approvals")
     if not isinstance(approvals, list):
         findings.append("plan: approvals must be a list")
@@ -204,6 +216,84 @@ def validate(plan: dict) -> list[str]:
             if isinstance(ev, dict) and str(ev.get("role") or "").strip().lower() == AGENT_ROLE:
                 findings.append(f"plan: approval event '{ev.get('event')}' recorded by an agent role")
     return findings
+
+
+def bindings(decision: dict) -> list:
+    """binding is one {file, symbol, args, result} or a list of them, one per language."""
+    b = decision.get("binding")
+    return b if isinstance(b, list) else [b] if b else []
+
+
+def _binding_findings(plan: dict, did: str, binding: dict, options: list) -> list[str]:
+    """A binding says how a decision's worked examples call the code. It may only name an entrypoint
+    of a requirement that cites the decision, so examples cannot be pointed at some other function."""
+    if not isinstance(binding, dict) or not isinstance(binding.get("args"), list):
+        return ["binding needs file, symbol and an args list"]
+    entries = {((r.get("entrypoint") or {}).get("file"), (r.get("entrypoint") or {}).get("symbol"))
+               for r in plan.get("requirements") or [] if isinstance(r, dict) and did in (r.get("decisions") or [])}
+    out = []
+    if (binding.get("file"), binding.get("symbol")) not in entries:
+        out.append(f"binding {binding.get('file')}::{binding.get('symbol')} is not the entrypoint of a requirement citing it")
+    for o in options:
+        for ex in (o.get("examples") or []) if isinstance(o, dict) else []:
+            if not isinstance(ex, dict):
+                continue
+            missing = [a for a in binding["args"] if a not in (ex.get("input") or {})]
+            if missing:
+                out.append(f"option {o.get('id')} example lacks bound input {', '.join(missing)}")
+            key = binding.get("result")
+            if key and (ex.get("outcome") or "accepts") == "accepts" and key not in (ex.get("output") or {}):
+                out.append(f"option {o.get('id')} example lacks bound output {key}")
+    return out
+
+
+DIAGRAM_KINDS = ("flow", "state", "sequence", "data", "deployment")
+
+
+def _diagram_findings(plan: dict) -> list[str]:
+    out, seen = [], set()
+    for g in plan.get("diagrams") or []:
+        gid = str(g.get("id") or "?") if isinstance(g, dict) else "?"
+        if not isinstance(g, dict) or g.get("kind") not in DIAGRAM_KINDS:
+            out.append(f"diagram {gid}: kind must be one of {', '.join(DIAGRAM_KINDS)}")
+            continue
+        if gid in seen:
+            out.append(f"diagram {gid}: duplicate id")
+        seen.add(gid)
+        ids = {n.get("id") for n in g.get("nodes") or [] if isinstance(n, dict)}
+        for e in g.get("edges") or []:
+            for end in ("from", "to"):
+                if e.get(end) not in ids:
+                    out.append(f"diagram {gid}: edge {end} '{e.get(end)}' is not a node")
+    return out
+
+
+def anchors(plan: dict) -> set[str]:
+    out = {"plan"}
+    out |= {f"requirement:{r.get('id')}" for r in plan.get("requirements") or [] if isinstance(r, dict)}
+    out |= {f"decision:{i}" for i in plan_ids(plan)}
+    out |= {f"diagram:{g.get('id')}" for g in plan.get("diagrams") or [] if isinstance(g, dict)}
+    return out | ({"diagram:flow"} if (plan.get("flow") or {}).get("nodes") else set())
+
+
+def open_objections(plan: dict) -> list[tuple[str, str]]:
+    """(decision, person) for each objection not answered by that person's later support or a later settlement."""
+    out = []
+    for d in plan.get("decisions") or []:
+        if not isinstance(d, dict) or d.get("status") == "discarded":
+            continue
+        standing: dict[str, bool] = {}
+        for h in d.get("history") or []:
+            if h.get("event") == "take":
+                standing[str(h.get("by"))] = h.get("stance") == "objects"
+            elif h.get("event") == "settled":
+                standing = {}
+        recorded = {str(h.get("by")) for h in d.get("history") or [] if h.get("event") == "take"}
+        for t in d.get("takes") or []:      # a take written without a history event still counts
+            if str(t.get("by")) not in recorded:
+                standing[str(t.get("by"))] = t.get("stance") == "objects"
+        out += [(str(d.get("id")), who) for who, objects in sorted(standing.items()) if objects]
+    return out
 
 
 def plan_ids(plan: dict) -> set:
@@ -234,7 +324,7 @@ def _fmt(value) -> str:
     if isinstance(value, dict):
         return ", ".join(f"{k}={_fmt(v)}" for k, v in sorted(value.items()))
     if isinstance(value, list):
-        return ", ".join(_fmt(v) for v in value)
+        return "[" + ", ".join(_fmt(v) for v in value) + "]"
     return str(value)
 
 
@@ -399,121 +489,9 @@ def export_pdd(plan: dict) -> str:
 
 
 def render_html(plan: dict) -> str:
-    """PLAN.html: one offline page; flow map in inline SVG; every plan string escaped."""
-    esc = lambda v: html.escape(str(v if v is not None else ""), quote=True)  # noqa: E731
-    name = str(plan.get("name") or "plan")
-    state = effective_state(plan)
-    nodes = [n for n in (plan.get("flow") or {}).get("nodes") or [] if isinstance(n, dict)]
-    by_id = {n.get("id"): n for n in nodes}
-    columns = {"input": 40, "step": 320, "output": 600}
-    lower = {"external": 40, "trusted": 320}
-    pos: dict[str, tuple[int, int]] = {}
-    count = {"input": 0, "step": 0, "output": 0, "external": 0, "trusted": 0}
-    for n in nodes:
-        kind = n.get("kind") if n.get("kind") in columns | lower else "step"
-        x = (columns | lower)[kind]
-        y = 60 + 70 * count[kind] if kind in columns else 60 + 70 * max(count["input"], count["step"], count["output"]) + 110 + 70 * (count[kind])
-        count[kind] += 1
-        pos[n.get("id")] = (x, y)
-    width = 880
-    height = max([p[1] for p in pos.values()] + [60]) + 160
-    dec_count: dict[str, int] = {}
-    for d in plan.get("decisions") or []:
-        node = (d.get("anchor") or {}).get("node")
-        if node:
-            dec_count[node] = dec_count.get(node, 0) + 1
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" role="img" '
-             f'aria-label="Flow map for {esc(name)}">']
-    dashed_y = 60 + 70 * max(count["input"], count["step"], count["output"]) + 90
-    if count["external"] or count["trusted"]:
-        parts.append(f'<rect x="20" y="{dashed_y - 20}" width="{width - 40}" height="200" rx="8" '
-                     f'fill="none" stroke="#888" stroke-dasharray="6,4"/>')
-        parts.append(f'<text x="32" y="{dashed_y - 4}" font-size="12" fill="#555">external and trusted (not proved)</text>')
-    for e in (plan.get("flow") or {}).get("edges") or []:
-        a, b = pos.get(e.get("from")), pos.get(e.get("to"))
-        if not a or not b:
-            continue
-        parts.append(f'<line x1="{a[0] + 200}" y1="{a[1] + 18}" x2="{b[0]}" y2="{b[1] + 18}" stroke="#333" '
-                     f'marker-end="url(#arrow)"/>')
-        if e.get("label"):
-            parts.append(f'<text x="{(a[0] + b[0]) // 2 + 100}" y="{min(a[1], b[1]) + 8}" font-size="11" '
-                         f'fill="#333">{esc(e.get("label"))}</text>')
-    parts.append('<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">'
-                 '<path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>')
-    for n in nodes:
-        x, y = pos[n.get("id")]
-        kind = n.get("kind") or "step"
-        fill = {"input": "#eef", "step": "#fff", "output": "#efe", "external": "#fee", "trusted": "#fed"}[kind]
-        parts.append(f'<rect x="{x}" y="{y}" width="200" height="36" rx="6" fill="{fill}" stroke="#333"/>')
-        parts.append(f'<text x="{x + 10}" y="{y + 23}" font-size="13">{esc(n.get("label") or n.get("id"))}</text>')
-        for i, d in enumerate(d for d in plan.get("decisions") or [] if (d.get("anchor") or {}).get("node") == n.get("id")):
-            bx = x + 150 - i * 36
-            colour = "#b00" if d.get("status") in ("open", "reopened") else "#080"
-            parts.append(f'<a href="#card-{esc(d.get("id"))}"><circle cx="{bx}" cy="{y}" r="12" fill="{colour}"/>'
-                         f'<text x="{bx - 9}" y="{y + 4}" font-size="11" fill="#fff">{esc(d.get("id")).replace("DC-", "")[:2]}</text></a>')
-    parts.append("</svg>")
-
-    approved = [a for a in plan.get("approvals") or [] if a.get("event") == "approved"]
-    approver = approved[-1] if approved else None
-    open_ids = [d.get("id") for d in plan.get("decisions") or [] if d.get("status") in ("open", "reopened")]
-    body = [
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        f"<title>Plan: {esc(name)}</title>"
-        "<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#111}"
-        "h1,h2{font-weight:600}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left}"
-        ".state{display:inline-block;padding:2px 8px;border-radius:6px;background:#eef}"
-        ".open{background:#fdd}.settled{background:#dfd}details{margin:.5rem 0}</style></head><body>",
-        f"<h1>Plan: {esc(name)}</h1>",
-        f'<p>State: <span class="state">{esc(state)}</span>'
-        + (f"; approved by {esc(approver.get('by'))} (role {esc(approver.get('role'))}) on {esc(approver.get('on'))}"
-           if approver else "; not approved") + "</p>",
-        f"<p>Open decisions: {esc(', '.join(str(i) for i in open_ids) or 'none')}</p>",
-        f"<p>{esc(plan.get('intent'))}</p>",
-        "<h2>Flow map</h2>", *parts,
-        "<h2>Decision cards</h2>",
-    ]
-    for d in plan.get("decisions") or []:
-        did = esc(d.get("id"))
-        cls = {"open": "open", "reopened": "open", "settled": "settled"}.get(d.get("status"), "")
-        body.append(f'<details id="card-{did}" class="{cls}"><summary>{did} — {esc(d.get("question"))} '
-                     f'[{esc(d.get("status"))}]</summary>')
-        body.append(f"<p>{esc(d.get('why_it_matters'))}</p>")
-        for o in d.get("options") or []:
-            body.append(f"<p><strong>Option {esc(o.get('id'))}: {esc(o.get('label'))}</strong>")
-            if o.get("tradeoff"):
-                body.append(f" — {esc(o.get('tradeoff'))}")
-            body.append("</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>")
-            for ex in o.get("examples") or []:
-                body.append(f"<tr><td>{esc(_fmt(ex.get('input')))}</td><td>{esc(_fmt(ex.get('output')))}</td>"
-                            f"<td>{esc(ex.get('outcome') or 'accepts')}</td></tr>")
-            body.append("</table>")
-        settled = d.get("settled")
-        if isinstance(settled, dict) and d.get("status") == "settled":
-            body.append(f"<p><em>Settled: option {esc(settled.get('option'))} by {esc(settled.get('by'))} "
-                        f"(role {esc(settled.get('role'))}) on {esc(settled.get('on'))}. Why: {esc(settled.get('why'))}</em></p>")
-        for t in d.get("takes") or []:
-            body.append(f"<p>Take by {esc(t.get('by'))}: <strong>{esc(t.get('stance'))}</strong> {esc(t.get('note'))}</p>")
-        body.append("<p>History: " + "; ".join(
-            f"{esc(h.get('event'))} by {esc(h.get('by'))} on {esc(h.get('on'))}" for h in d.get("history") or []) + "</p>")
-        body.append("</details>")
-    body += ["<h2>Spec landscape</h2>", "<table><tr><th>Requirement</th><th>Statement</th><th>Disposition</th>"
-              "<th>Critical</th><th>Entrypoint</th><th>Decisions</th></tr>"]
-    for r in plan.get("requirements") or []:
-        entry = r.get("entrypoint") or {}
-        body.append(f"<tr><td>{esc(r.get('id'))}</td><td>{esc(r.get('statement'))}</td><td>{esc(r.get('disposition'))}</td>"
-                    f"<td>{'yes' if r.get('critical') else 'no'}</td><td>{esc(entry.get('symbol') or '—')}</td>"
-                    f"<td>{esc(', '.join(r.get('decisions') or []))}</td></tr>")
-    body.append("</table>")
-    body.append("<h2>Assumed, not yet approved</h2>")
-    body += [f"<p><strong>{esc(i)}</strong>: {esc(next(d.get('question') for d in plan.get('decisions') or [] if d.get('id') == i))}</p>"
-             for i in open_ids] or ["<p>None.</p>"]
-    body.append("<h2>Approval history</h2><table><tr><th>Event</th><th>By</th><th>Role</th><th>On</th><th>Plan hash</th></tr>")
-    for a in plan.get("approvals") or []:
-        body.append(f"<tr><td>{esc(a.get('event'))}</td><td>{esc(a.get('by'))}</td><td>{esc(a.get('role'))}</td>"
-                    f"<td>{esc(a.get('on'))}</td><td>{esc(str(a.get('plan_sha256'))[:12])}</td></tr>")
-    body.append("</table>")
-    body.append(f"<p>Generated by <code>plan.py</code> from <code>PLAN.json</code>. Do not edit by hand.</p></body></html>")
-    return "\n".join(body)
+    """PLAN.html: the interactive offline page (plan_html.py)."""
+    import plan_html
+    return plan_html.render(plan)
 
 
 def _diff_basis(plan: dict) -> dict:
@@ -558,6 +536,8 @@ def diff_since(plan: dict, event: str = "approved") -> str:
     for did in before["decisions"]:
         if did not in now["decisions"]:
             changes.append(f"- decision {did} removed")
+    if events and not changes and events[-1].get("plan_sha256") != plan_hash(plan):
+        changes.append("- other approved content changed: intent, examples, bindings, diagrams, scope, out of scope or trusted inputs")
     header = "No changes since the last approval." if not changes else ""
     takes = [f"- take by {t.get('by')} on {d.get('id')} ({t.get('stance')}): {t.get('note')}"
              for d in plan.get("decisions") or [] for t in d.get("takes") or []
@@ -567,7 +547,7 @@ def diff_since(plan: dict, event: str = "approved") -> str:
 
 # --- person-only events ----------------------------------------------------
 
-PERSON_ONLY = ("settle", "reopen", "discard", "mark-ready", "approve", "convert-to-draft")
+PERSON_ONLY = ("settle", "reopen", "discard", "mark-ready", "approve", "convert-to-draft", "resolve-comment")
 HISTORY_NAMES = {"reopen": "reopened", "discard": "discarded", "settle": "settled", "take": "take"}
 TAKES = ("supports", "objects")
 REVIEW_VERDICTS = ("approve", "findings")
@@ -653,6 +633,25 @@ def apply_event(plan: dict, args: dict) -> list[str]:
             return refusals
         return []
 
+    if event == "comment":
+        text = str(args.get("text") or "").strip()
+        anchor = str(args.get("anchor") or "")
+        if not text:
+            return ["comment text is required"]
+        if anchor not in anchors(plan):
+            return [f"comment anchor '{anchor}' does not exist in the plan"]
+        comments = plan.setdefault("comments", [])
+        comments.append({"id": f"C{len(comments) + 1}", "anchor": anchor, "text": text, "by": args["by"],
+                         "role": args.get("role"), "on": args.get("on"), "resolved": None})
+        return []
+
+    if event == "resolve-comment":
+        c = next((c for c in plan.get("comments") or [] if c.get("id") == args.get("comment")), None)
+        if c is None:
+            return [f"comment {args.get('comment')} not found"]
+        c["resolved"] = {"by": args["by"], "role": args.get("role"), "on": args.get("on")}
+        return []
+
     if event == "record-review":
         verdict = str(args.get("verdict") or "")
         if verdict not in REVIEW_VERDICTS:
@@ -661,7 +660,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
             return ["reviewer and model_family are required"]
         plan.setdefault("readiness", {}).setdefault("reviews", []).append(
             {"reviewer": args["reviewer"], "model_family": args["model_family"], "verdict": verdict,
-             "on": args.get("on"), "note": str(args.get("note") or "")})
+             "on": args.get("on"), "note": str(args.get("note") or ""), "plan_sha256": plan_hash(plan)})
         return []
 
     if event == "mark-ready":
@@ -681,7 +680,8 @@ def apply_event(plan: dict, args: dict) -> list[str]:
             return [f"plan is {effective_state(plan)}; mark it ready before approving it"]
         plan.setdefault("approvals", []).append(
             {"event": "approved", "by": args["by"], "role": args.get("role"), "on": args.get("on"),
-             "plan_sha256": plan_hash(plan), "snapshot": _diff_basis(plan)})
+             "plan_sha256": plan_hash(plan), "source_commit": plan.get("source_commit"),
+             "snapshot": _diff_basis(plan)})
         return []
 
     if event == "convert-to-draft":
@@ -694,6 +694,30 @@ def apply_event(plan: dict, args: dict) -> list[str]:
 
     return [f"unknown event {event}"]
 
+
+RESPONSE_EVENTS = ("reopen", "settle", "take", "comment", "resolve-comment", "mark-ready", "approve")
+
+
+def apply_responses(plan: dict, answers: dict, on: str) -> tuple[dict, list[str]]:
+    """Apply a PLAN.html export in one step: every answer is accepted, or none is."""
+    import copy
+    if not isinstance(answers, dict) or answers.get("schema") != "plan-responses/v1":
+        return plan, ["not a plan-responses/v1 file"]
+    if answers.get("plan_sha256") != plan_hash(plan):
+        return plan, ["the plan changed after this page was opened; reopen PLAN.html and answer again"]
+    rows = answers.get("responses")
+    if not isinstance(rows, list) or not rows:
+        return plan, ["no responses in the file"]
+    draft = copy.deepcopy(plan)
+    for i, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or row.get("event") not in RESPONSE_EVENTS:
+            return plan, [f"response {i}: event must be one of {', '.join(RESPONSE_EVENTS)}"]
+        refused = apply_event(draft, {**row, "by": answers.get("by"), "role": answers.get("role"), "on": on})
+        if refused:
+            return plan, [f"response {i} ({row['event']}): {r}" for r in refused]
+    return draft, []
+
+
 # --- state -----------------------------------------------------------------
 
 def effective_state(plan: dict) -> str:
@@ -704,6 +728,8 @@ def effective_state(plan: dict) -> str:
     latest = events[-1]
     if not isinstance(latest, dict) or latest.get("plan_sha256") != plan_hash(plan):
         return "draft"
+    if "source_commit" in latest and latest["source_commit"] != plan.get("source_commit"):
+        return "draft"                # moving the baseline needs a new approval
     name = latest.get("event")
     return name if name in STATES else "draft"
 
@@ -719,33 +745,107 @@ def _git_head(root: pathlib.Path) -> str | None:
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
-def _source_commit_failure(root: pathlib.Path, commit: str, files: list[str]) -> str | None:
-    """The plan was written against `commit`; the files its requirements govern must be unchanged since.
+CODE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".mjs", ".jsx", ".rs", ".go", ".java", ".kt", ".c", ".h", ".cc", ".cpp",
+                 ".cs", ".rb", ".php", ".swift", ".scala", ".sql", ".tla", ".dfy", ".lean"}
+STRENGTH = {"not_applicable": 0, "trusted": 1, "tested": 2, "proven": 3}
+PLANNED = {"not_applicable": "not_applicable", "trust": "trusted", "test": "tested", "prove": "proven"}
 
-    HEAD moves with every commit (including the one that adds the plan), so the check is a diff
-    between `commit` and the working tree over the requirement files, not an equality with HEAD.
-    """
+
+def _git(root: pathlib.Path, *args: str) -> tuple[int, str]:
     import subprocess
     try:
-        proc = subprocess.run(["git", "-C", str(root), "diff", "--quiet", commit, "--", *files],
-                              capture_output=True, text=True, timeout=60)
+        proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
-        return f"plan: source_commit could not be compared ({exc})"
-    if proc.returncode == 0:
-        return None
-    if proc.returncode == 1:
-        return f"plan: requirement files changed since source_commit {commit[:12]}"
-    return f"plan: source_commit {commit[:12]} could not be compared: {proc.stderr.strip()[:200]}"
+        return 128, str(exc)
+    return proc.returncode, proc.stdout if proc.returncode == 0 else proc.stderr
+
+
+def changed_files(root: pathlib.Path, base: str) -> tuple[list[str], str]:
+    """Files under root that differ from base, including uncommitted and untracked ones, relative to root."""
+    code, out = _git(root, "diff", "--name-only", "--relative", "-z", base, "--", ".")
+    if code != 0:
+        return [], f"plan: source_commit {base[:12]} could not be compared: {out.strip()[:200]}"
+    _, extra = _git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", ".")
+    return sorted({p for p in (out + "\0" + extra).split("\0") if p}), ""
+
+
+def _listed(plan: dict) -> set[str]:
+    return {f for r in plan.get("requirements") or [] if isinstance(r, dict) for f in (r.get("files") or [])}
+
+
+def unplanned_changes(plan: dict, root: pathlib.Path, base: str) -> tuple[list[str], str]:
+    """Changed code files in scope that no requirement lists. scope is a list of globs; the default is
+    every directory that holds a listed file. A file listed by another approved plan is planned."""
+    import fnmatch
+    changed, error = changed_files(root, base)
+    if error:
+        return [], error
+    listed = _listed(plan)
+    for other in sorted((root / "verification").glob("**/PLAN.json")):
+        try:
+            data = load_plan(other.parent)
+        except PlanError:
+            continue
+        if effective_state(data) == "approved":
+            listed |= _listed(data)
+    scope = plan.get("scope") or sorted({(pathlib.PurePosixPath(f).parent / "*").as_posix() for f in _listed(plan)})
+    return [f for f in changed if pathlib.PurePosixPath(f).suffix in CODE_SUFFIXES and f not in listed
+            and any(fnmatch.fnmatch(f, g) for g in scope)], ""
+
+
+def load_approvers(root: pathlib.Path, base: str | None) -> list[dict] | None:
+    """verification/approvers.json. With a base ref it is read from there, so a change cannot add its own approver."""
+    rel = "verification/approvers.json"
+    if base:
+        code, prefix = _git(root, "rev-parse", "--show-prefix")
+        code, text = _git(root, "show", f"{base}:{prefix.strip() if code == 0 else ''}{rel}")
+        if code != 0:
+            return None
+    else:
+        path = root / rel
+        if not path.exists():
+            return None
+        text = path.read_text()
+    try:
+        people = json.loads(text).get("people")
+    except (json.JSONDecodeError, AttributeError):
+        return []
+    return [p for p in people if isinstance(p, dict) and p.get("name")] if isinstance(people, list) else []
+
+
+def review_identity(approver: str, people: list[dict], reviews: list[dict], head: str, author: str,
+                    root: pathlib.Path, plan_rel: str) -> str:
+    """'' when the approver's own GitHub account approved this exact plan on the pull request, else why not."""
+    login = next((str(p.get("github") or "") for p in people if p.get("name") == approver), "")
+    if not login:
+        return f"{approver} has no github login in approvers.json"
+    if login.lower() == author.lower():
+        return f"{login} opened the pull request and cannot also attest it"
+    latest = None
+    for r in reviews:
+        user = r.get("user") or {}
+        if str(user.get("login") or "").lower() == login.lower() and user.get("type") == "User" \
+                and r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            latest = r
+    if not latest or latest["state"] != "APPROVED":
+        return f"no approving pull request review by {login}"
+    commit = str(latest.get("commit_id") or "")
+    if commit != head and _git(root, "diff", "--quiet", commit, head, "--", plan_rel)[0] != 0:
+        return f"{login} approved {commit[:12]}, but the plan changed after that"
+    return ""
 
 
 def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
-              passing_formal: list[dict], root: pathlib.Path, head: str | None) -> dict:
+              passing_formal: list[dict], root: pathlib.Path, head: str | None,
+              base: str | None = None, pr: dict | None = None, require_identity: bool = False,
+              plan_rel: str = "") -> dict:
     """Plan gate result for proof_pack.py: failures (NOT PROVEN), partial (PARTLY PROVEN), summary."""
     failures: list[str] = []
     partial: list[str] = []
     summary: dict = {
         "state": None, "approver": None, "approved_on": None, "open_decisions": [],
-        "review_families": [], "requirements": 0, "traced": 0,
+        "review_families": [], "requirements": 0, "traced": 0, "identity": "unattested",
+        "objections": [], "open_comments": [],
     }
     if plan is None:
         failures.append("plan: PLAN.json missing")
@@ -761,29 +861,72 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
     if state != "approved":
         failures.append(f"plan: state is {state}; evidence needs an approved plan")
 
+    # Who: names must be on a list the change itself cannot edit; a pull request review attests the person.
+    people = load_approvers(root, base)
+    if people is None:
+        partial.append("plan: verification/approvers.json missing" + (f" at {base}" if base else "")
+                       + "; approver names are unchecked text")
+    else:
+        names = {p["name"] for p in people}
+        signers = {str(summary["approver"])} if approved else set()
+        signers |= {str(d["settled"].get("by")) for d in plan.get("decisions") or []
+                    if isinstance(d, dict) and d.get("status") == "settled" and isinstance(d.get("settled"), dict)}
+        for who in sorted(signers - names):
+            failures.append(f"plan: '{who}' settled or approved but is not in verification/approvers.json")
+    if pr is not None and approved:
+        why_not = review_identity(str(summary["approver"]), people or [], pr["reviews"], pr["head"], pr["author"],
+                                  root, plan_rel)
+        summary["identity"] = "unattested" if why_not else "github_review"
+        if why_not:
+            (failures if require_identity else partial).append(f"plan: approval not attested: {why_not}")
+    elif require_identity:
+        failures.append("plan: approval identity is required but no pull request reviews were supplied")
+
     tracked = set()
+    proved: dict[tuple, dict] = {}
     for f in passing_formal:
         tracked.update((f.get("source_hashes") or {}).keys())
+        for fn in f.get("functions") or []:
+            proved[(fn.get("file"), fn.get("name"))] = fn
     tracked = sorted(t for t in tracked if not t.endswith("PLAN.json"))
     plan_reqs = [r for r in plan.get("requirements") or [] if isinstance(r, dict)]
     plan_ids_req = {str(r.get("id")): r for r in plan_reqs}
-    evidence_ids = {str(r.get("id")) for r in requirements if isinstance(r, dict)}
+    evidence = {str(r.get("id")): r for r in requirements if isinstance(r, dict)}
     summary["requirements"] = len(plan_reqs)
 
-    for rid in sorted(evidence_ids - set(plan_ids_req)):
+    for rid in sorted(set(evidence) - set(plan_ids_req)):
         failures.append(f"plan: evidence requirement {rid} is not in the plan (unplanned requirement)")
     for rid, r in sorted(plan_ids_req.items()):
-        if r.get("disposition") == "not_applicable":
+        planned = PLANNED.get(r.get("disposition"), "proven")
+        if planned == "not_applicable":
             continue
-        if rid in evidence_ids:
-            summary["traced"] += 1
-        else:
+        got = evidence.get(rid)
+        if got is None:
             failures.append(f"plan: requirement {rid} has no evidence requirement")
-        entry = (r.get("entrypoint") or {}).get("file")
-        if entry and r.get("disposition") == "prove" and entry not in tracked:
-            failures.append(
-                f"plan: requirement {rid} entrypoint file {entry} is not in the passing formal evidence "
-                "(the entrypoint was not proved as itself)")
+        else:
+            summary["traced"] += 1
+            status = str(got.get("status") or "").strip().lower().replace(" ", "_").replace("-", "_")
+            if status == "not_applicable":
+                failures.append(f"plan: requirement {rid} is planned as {r.get('disposition')} but evidence says not applicable")
+            elif STRENGTH.get(status, 0) < STRENGTH[planned]:
+                partial.append(f"plan: requirement {rid} is planned as {r.get('disposition')} but only {status}")
+            if " ".join(str(got.get("statement") or "").split()) != " ".join(str(r.get("statement") or "").split()):
+                failures.append(f"plan: requirement {rid} evidence describes a different statement than the approved plan")
+            if bool(got.get("critical")) != bool(r.get("critical")):
+                failures.append(f"plan: requirement {rid} critical flag differs from the approved plan")
+        entry = r.get("entrypoint") or {}
+        rel, symbol = entry.get("file"), entry.get("symbol")
+        if rel and r.get("disposition") == "prove":
+            if rel not in tracked:
+                failures.append(
+                    f"plan: requirement {rid} entrypoint file {rel} is not in the passing formal evidence "
+                    "(the entrypoint was not proved as itself)")
+            elif pathlib.PurePosixPath(rel).suffix in (".py", ".ts", ".tsx"):
+                fn = proved.get((rel, symbol))
+                if fn is None or fn.get("status") not in ("proved", "confirmed"):
+                    failures.append(f"plan: requirement {rid} entrypoint {rel}::{symbol} has no proved contract in the evidence")
+                elif fn["status"] == "confirmed":
+                    partial.append(f"plan: requirement {rid} was confirmed by symbolic execution, not by a deductive proof")
         for did in r.get("decisions") or []:
             d = next((x for x in plan.get("decisions") or [] if isinstance(x, dict) and x.get("id") == did), None)
             if d and d.get("status") in ("open", "reopened"):
@@ -792,29 +935,64 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
                     partial.append(msg)
                 if did not in summary["open_decisions"]:
                     summary["open_decisions"].append(did)
-    listed = {f for r in plan_reqs for f in (r.get("files") or [])}
+    listed = _listed(plan)
     for rel in tracked:
         if rel not in listed:
             failures.append(f"plan: {rel} changed but is listed by no requirement (unplanned change)")
 
-    families = sorted({str(rv.get("model_family")) for rv in (plan.get("readiness") or {}).get("reviews") or []
-                       if isinstance(rv, dict) and rv.get("verdict") == "approve" and rv.get("model_family")})
+    acknowledged = " ".join(str(x) for x in plan.get("trusted_inputs") or [])
+    for key in sorted({a.get("id") for f in passing_formal for a in f.get("assumptions") or []}):
+        if f"{key}:" not in acknowledged:
+            partial.append(f"plan: the proof assumes '{key}', which trusted_inputs does not name")
+
+    for did, who in open_objections(plan):
+        summary["objections"].append(f"{did} by {who}")
+        partial.append(f"plan: unanswered objection to {did} by {who}")
+    summary["open_comments"] = [c.get("id") for c in plan.get("comments") or [] if not c.get("resolved")]
+    if summary["open_comments"]:
+        partial.append(f"plan: unresolved comments: {', '.join(map(str, summary['open_comments']))}")
+
+    # Reviews count only for the plan content they saw; the latest verdict of each reviewer stands.
+    latest: dict[str, dict] = {}
+    for rv in (plan.get("readiness") or {}).get("reviews") or []:
+        if isinstance(rv, dict) and rv.get("plan_sha256") == plan_hash(plan):
+            latest[str(rv.get("reviewer"))] = rv
+    for who, rv in sorted(latest.items()):
+        if rv.get("verdict") != "approve":
+            partial.append(f"plan: reviewer {who} has unresolved findings")
+    families = sorted({str(rv.get("model_family")) for rv in latest.values()
+                       if rv.get("verdict") == "approve" and rv.get("model_family")})
     summary["review_families"] = families
     if len(families) < 2:
         partial.append(
-            f"plan: independently reviewed by {len(families)} model family(ies); two different families approve "
-            "at most PARTLY PROVEN")
+            f"plan: independently reviewed by {len(families)} model family(ies); two different families must approve "
+            "the current plan content")
 
     source_commit = plan.get("source_commit")
-    if source_commit:
-        failure = _source_commit_failure(root, source_commit, tracked or sorted(listed))
-        if failure:
-            failures.append(failure)
+    if approved and source_commit and "source_commit" not in approved[-1]:
+        partial.append("plan: approval predates source_commit binding; approve the plan again")
+    if base or source_commit:
+        extra, error = unplanned_changes(plan, root, base or source_commit)
+        if error:
+            failures.append(error)
+        failures.extend(f"plan: {f} changed since {str(base or source_commit)[:12]} but no requirement lists it "
+                        "(unplanned change)" for f in extra)
+    else:
+        partial.append("plan: no source_commit, so unplanned changes cannot be detected")
 
     return {"failures": failures, "partial": partial, "summary": summary}
 
 
 # --- CLI (validate / gate) -------------------------------------------------
+
+def refresh_views(plan_dir: pathlib.Path, data: dict) -> None:
+    """Rewrite the generated views that exist, so none of them shows an older state than PLAN.json."""
+    for name, build in (("INTENT_ARTIFACT.md", render_markdown), ("PLAN.html", render_html),
+                        ("DECISIONS.json", lambda p: json.dumps(render_decisions_compat(p), indent=2, ensure_ascii=False) + "\n"),
+                        (f"plans/{data.get('name') or 'plan'}.md", export_pdd)):
+        if (plan_dir / name).exists():
+            (plan_dir / name).write_text(build(data))
+
 
 def _plan_dir(arg: str) -> pathlib.Path:
     return pathlib.Path(arg).resolve()
@@ -844,6 +1022,7 @@ def main() -> int:
     gate.add_argument("--root", required=True)
     gate.add_argument("--evidence", required=True)
     gate.add_argument("--head")
+    gate.add_argument("--base")
     for name in ("mark-ready", "approve", "convert-to-draft"):
         person(name)
     settle = person("settle", decision=True)
@@ -855,6 +1034,13 @@ def main() -> int:
     take = person("take", decision=True)
     take.add_argument("--stance", required=True)
     take.add_argument("--note", default="")
+    comment = person("comment")
+    comment.add_argument("--anchor", required=True, help="plan, requirement:R1, decision:DC-1 or diagram:flow")
+    comment.add_argument("--text", required=True)
+    person("resolve-comment").add_argument("--comment", required=True)
+    apply = sub.add_parser("apply", help="apply answers exported from PLAN.html")
+    apply.add_argument("--responses", required=True)
+    apply.add_argument("--on", default=datetime.date.today().isoformat())
     review = sub.add_parser("record-review")
     review.add_argument("--reviewer", required=True)
     review.add_argument("--model-family", required=True)
@@ -910,14 +1096,14 @@ def main() -> int:
         root = pathlib.Path(args.root).resolve()
         requirements = json.loads((ev / "requirements.json").read_text()) if (ev / "requirements.json").exists() else []
         passing = []
-        for name in ("proof.json", "model_check.json", "trace_replay.json"):
-            p = ev / name
+        for p in [ev / "proof.json", ev / "model_check.json", ev / "trace_replay.json", *sorted(ev.glob("proof.*.json"))]:
             if p.exists():
                 d = json.loads(p.read_text())
                 if d.get("exit_code", 1) == 0:
                     passing.append(d)
         findings = [load_error] if load_error else validate(data)
-        res = plan_gate(data, findings, requirements, passing, root, args.head or _git_head(root))
+        res = plan_gate(data, findings, requirements, passing, root, args.head or _git_head(root),
+                        base=args.base)
         res["ok"] = not res["failures"]
         print(json.dumps(res, indent=2))
         return 0 if res["ok"] else 1
@@ -927,6 +1113,22 @@ def main() -> int:
     except PlanError as exc:
         print(json.dumps({"ok": False, "refusals": [str(exc)]}, indent=2))
         return 1
+    if args.command == "apply":
+        try:
+            answers = json.loads(pathlib.Path(args.responses).read_text())
+        except (OSError, json.JSONDecodeError) as exc:
+            print(json.dumps({"ok": False, "refusals": [f"responses unreadable: {exc}"]}, indent=2))
+            return 1
+        updated, refusals = apply_responses(data, answers, args.on)
+        if refusals:
+            print(json.dumps({"ok": False, "refusals": refusals}, indent=2))
+            return 1
+        save_plan(plan_dir, updated)
+        (plan_dir / "PLAN.html").write_text(render_html(updated))
+        refresh_views(plan_dir, updated)
+        print(json.dumps({"ok": True, "applied": len(answers["responses"]), "by": answers["by"],
+                          "state": effective_state(updated)}, indent=2))
+        return 0
     event_args = {k: v for k, v in vars(args).items() if k not in ("dir", "command")}
     event_args["event"] = args.command
     if getattr(args, "marks", None):
@@ -940,6 +1142,7 @@ def main() -> int:
         print(json.dumps({"ok": False, "refusals": refusals}, indent=2))
         return 1
     save_plan(plan_dir, data)
+    refresh_views(plan_dir, data)
     print(json.dumps({"ok": True, "event": args.command, "state": effective_state(data)}, indent=2))
     return 0
 

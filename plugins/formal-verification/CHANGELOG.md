@@ -2,6 +2,16 @@
 
 Each release gets a new number in `.claude-plugin/plugin.json`; Claude Code only offers an update when that number changes.
 
+## 1.2.0
+
+- **Python and TypeScript proofs.** `prove.py` proves planned entrypoints with Nagini or LemmaScript + Dafny, or searches for counterexamples with CrossHair; runs each worked example on the code and proves it from the contract; checks that rejected options are refuted; and mutates function bodies. `fetch_provers.py` installs pinned verifiers after a person approves.
+- **Named assumptions.** Termination, imports, JavaScript numbers and Python types are reported by id and cap the verdict until `trusted_inputs` names them.
+- **An interactive plan page.** `PLAN.html` takes answers, reasons, objections, comments and approval offline; `plan.py apply` records them all or none. New diagram kinds: state, sequence, data, deployment. Generated views that exist are rewritten after every event, so none shows an older state.
+- **A plan gate that binds.** Now refused: unplanned files that no evidence tracks, a `not_applicable` critical proof, a swapped statement, approvers not in `approvers.json`, `tested` without a captured run, and moving `source_commit` without a new approval. Now capped at PARTLY PROVEN: unanswered objections, open comments, reviewer findings and reviews of older content.
+- **Identity.** `proof_pack.py` can require the approver's own GitHub review, and `--fail-under` sets the exit code.
+- **Fixed.** A time limit now also stops grandchildren of a captured command, which could hang forever.
+- **Breaking.** `source_commit` is the baseline for unplanned changes and no longer has to match the listed files. Existing plans need `approvers.json`, a fresh approval and fresh reviews to be PROVEN again.
+
 ## 1.1.0
 
 - **The plan is the artifact.** `verification/<name>/PLAN.json` (`plan/v1`) holds intent, requirements (IDs, entrypoints, files, disposition), decision cards with a worked example for every option, the flow map, and approvals. `INTENT_ARTIFACT.md`, `DECISIONS.json`, `plans/<name>.md` (PDD Kit plan shape) and `PLAN.html` (offline flow map) are generated from it by `scripts/plan.py`.

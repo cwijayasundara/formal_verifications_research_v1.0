@@ -1,0 +1,1050 @@
+{
+  "schema": "plan/v1",
+  "name": "cart",
+  "source_commit": "81981ba93071527e7c24157d92d5cef4879d940d",
+  "intent": "A cart adds up its prices in whole cents, applies one percentage coupon, then charges $5.00 shipping unless the discounted total reaches $50.00. An empty cart costs nothing. A cart that has items but comes to $0.00, for example with a 100% coupon, still pays shipping. The Python service and the TypeScript client must agree on every cent.",
+  "requirements": [
+    {
+      "id": "R1",
+      "statement": "Python: the subtotal is the exact sum of the prices, for any number of items.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "src/cart.py",
+        "symbol": "subtotal"
+      },
+      "files": [
+        "src/cart.py"
+      ],
+      "decisions": [
+        "DC-CART-3"
+      ]
+    },
+    {
+      "id": "R2",
+      "statement": "Python: a coupon leaves the discounted total rounded down to a whole cent.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "src/cart.py",
+        "symbol": "apply_coupon"
+      },
+      "files": [
+        "src/cart.py"
+      ],
+      "decisions": [
+        "DC-CART-1"
+      ]
+    },
+    {
+      "id": "R3",
+      "statement": "Python: shipping is free from 5000 cents and costs 500 cents below that.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "src/cart.py",
+        "symbol": "shipping_fee"
+      },
+      "files": [
+        "src/cart.py"
+      ],
+      "decisions": [
+        "DC-CART-2"
+      ]
+    },
+    {
+      "id": "R4",
+      "statement": "TypeScript: the subtotal is the exact sum of the prices, for any cart of at most 1000 prices of at most 100000000 cents.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "src/cart.ts",
+        "symbol": "subtotal"
+      },
+      "files": [
+        "src/cart.ts"
+      ],
+      "decisions": [
+        "DC-CART-3"
+      ]
+    },
+    {
+      "id": "R5",
+      "statement": "TypeScript: a coupon leaves the discounted total rounded down to a whole cent, for subtotals up to 100000000000 cents.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "src/cart.ts",
+        "symbol": "applyCoupon"
+      },
+      "files": [
+        "src/cart.ts"
+      ],
+      "decisions": [
+        "DC-CART-1"
+      ]
+    },
+    {
+      "id": "R6",
+      "statement": "TypeScript: shipping is free from 5000 cents and costs 500 cents below that.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "src/cart.ts",
+        "symbol": "shippingFee"
+      },
+      "files": [
+        "src/cart.ts"
+      ],
+      "decisions": [
+        "DC-CART-2"
+      ]
+    },
+    {
+      "id": "R7",
+      "statement": "Both languages accept only 0 to 1000 whole prices from 0 to 100000000 cents and a whole coupon percent from 0 to 100, and refuse the whole request otherwise. Numbers are judged after JSON parsing, which rounds digits beyond double precision.",
+      "critical": false,
+      "disposition": "test",
+      "entrypoint": {
+        "file": "src/boundary.ts",
+        "symbol": "checkout"
+      },
+      "files": [
+        "src/boundary.ts",
+        "src/boundary.py",
+        "tests/cart.test.ts",
+        "tests/test_cart.py",
+        "tests/checkout-cli.ts"
+      ],
+      "decisions": [],
+      "evidence": "tests/cart.test.ts and tests/test_cart.py, from one shared case list"
+    },
+    {
+      "id": "R8",
+      "statement": "Python: the amount to pay is the discounted total plus shipping decided on the discounted total, and zero for an empty cart.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "src/cart.py",
+        "symbol": "amount_due"
+      },
+      "files": [
+        "src/cart.py"
+      ],
+      "decisions": [
+        "DC-CART-1",
+        "DC-CART-2",
+        "DC-CART-3",
+        "DC-CART-4"
+      ]
+    },
+    {
+      "id": "R9",
+      "statement": "TypeScript: the amount to pay is the discounted total plus shipping decided on the discounted total, and zero for an empty cart, for any cart of at most 1000 prices of at most 100000000 cents.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "src/cart.ts",
+        "symbol": "amountDue"
+      },
+      "files": [
+        "src/cart.ts"
+      ],
+      "decisions": [
+        "DC-CART-1",
+        "DC-CART-2",
+        "DC-CART-3",
+        "DC-CART-4"
+      ]
+    },
+    {
+      "id": "R10",
+      "statement": "Both languages give the same answer, or both refuse, for the same request text.",
+      "critical": false,
+      "disposition": "test",
+      "entrypoint": {
+        "file": "src/boundary.py",
+        "symbol": "checkout"
+      },
+      "files": [
+        "src/boundary.ts",
+        "src/boundary.py",
+        "tests/test_cart.py",
+        "tests/checkout-cli.ts"
+      ],
+      "decisions": [],
+      "evidence": "tests/test_cart.py::test_both_languages_give_the_same_answer"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DC-CART-1",
+      "question": "When a coupon does not divide evenly, what is rounded down?",
+      "why_it_matters": "At 101 cents and 10 percent the two readings differ by one cent.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "coupon"
+      },
+      "recommended": "b",
+      "options": [
+        {
+          "id": "a",
+          "label": "The discount",
+          "tradeoff": "The shop keeps the odd cent",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 101,
+                "percent": 10
+              },
+              "output": {
+                "payable_cents": 91
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "The discounted total",
+          "tradeoff": "The customer keeps the odd cent; this matches the existing pricing module",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 101,
+                "percent": 10
+              },
+              "output": {
+                "payable_cents": 90
+              }
+            },
+            {
+              "input": {
+                "subtotal_cents": 101,
+                "percent": 100
+              },
+              "output": {
+                "payable_cents": 0
+              }
+            }
+          ]
+        }
+      ],
+      "binding": [
+        {
+          "file": "src/cart.py",
+          "symbol": "apply_coupon",
+          "args": [
+            "subtotal_cents",
+            "percent"
+          ],
+          "result": "payable_cents"
+        },
+        {
+          "file": "src/cart.ts",
+          "symbol": "applyCoupon",
+          "args": [
+            "subtotal_cents",
+            "percent"
+          ],
+          "result": "payable_cents"
+        }
+      ],
+      "settled": {
+        "option": "b",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "Matches the approved pricing module (DC-PRICING-2), so both services charge the same cent. Chosen by Claude on the author's instruction."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "b"
+        }
+      ]
+    },
+    {
+      "id": "DC-CART-2",
+      "question": "Does a discounted total of exactly $50.00 ship free?",
+      "why_it_matters": "Shoppers add items to reach the threshold exactly.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "ship"
+      },
+      "recommended": "a",
+      "options": [
+        {
+          "id": "a",
+          "label": "Yes, from $50.00",
+          "tradeoff": "Matches \"orders of $50 or more\"",
+          "examples": [
+            {
+              "input": {
+                "total_cents": 5000
+              },
+              "output": {
+                "fee_cents": 0
+              }
+            },
+            {
+              "input": {
+                "total_cents": 4999
+              },
+              "output": {
+                "fee_cents": 500
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "No, only above $50.00",
+          "tradeoff": "Matches \"orders over $50\"",
+          "examples": [
+            {
+              "input": {
+                "total_cents": 5000
+              },
+              "output": {
+                "fee_cents": 500
+              }
+            }
+          ]
+        }
+      ],
+      "binding": [
+        {
+          "file": "src/cart.py",
+          "symbol": "shipping_fee",
+          "args": [
+            "total_cents"
+          ],
+          "result": "fee_cents"
+        },
+        {
+          "file": "src/cart.ts",
+          "symbol": "shippingFee",
+          "args": [
+            "total_cents"
+          ],
+          "result": "fee_cents"
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "Matches the inclusive $50.00 cutoff in the approved pricing module. Chosen by Claude on the author's instruction."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    },
+    {
+      "id": "DC-CART-3",
+      "question": "What is the subtotal of an empty cart?",
+      "why_it_matters": "The checkout page shows totals before anything is added.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "sum"
+      },
+      "recommended": "a",
+      "options": [
+        {
+          "id": "a",
+          "label": "Zero",
+          "tradeoff": "Callers need no special case",
+          "examples": [
+            {
+              "input": {
+                "prices": []
+              },
+              "output": {
+                "subtotal_cents": 0
+              }
+            },
+            {
+              "input": {
+                "prices": [
+                  1999,
+                  501
+                ]
+              },
+              "output": {
+                "subtotal_cents": 2500
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Refuse it",
+          "tradeoff": "An empty checkout is an error",
+          "examples": [
+            {
+              "input": {
+                "prices": []
+              },
+              "output": null,
+              "outcome": "rejects"
+            }
+          ]
+        }
+      ],
+      "binding": [
+        {
+          "file": "src/cart.py",
+          "symbol": "subtotal",
+          "args": [
+            "prices"
+          ],
+          "result": "subtotal_cents"
+        },
+        {
+          "file": "src/cart.ts",
+          "symbol": "subtotal",
+          "args": [
+            "prices"
+          ],
+          "result": "subtotal_cents"
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "A sum over no items is zero, and the page can show a total before anything is added. Chosen by Claude on the author's instruction."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    },
+    {
+      "id": "DC-CART-4",
+      "question": "What does an empty cart cost?",
+      "why_it_matters": "The page shows a total before anything is added, and 0 cents is below the free shipping threshold.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "ship"
+      },
+      "recommended": "a",
+      "options": [
+        {
+          "id": "a",
+          "label": "Nothing",
+          "tradeoff": "There is nothing to ship",
+          "examples": [
+            {
+              "input": {
+                "prices": [],
+                "percent": 0
+              },
+              "output": {
+                "due_cents": 0
+              }
+            },
+            {
+              "input": {
+                "prices": [
+                  5555
+                ],
+                "percent": 10
+              },
+              "output": {
+                "due_cents": 5499
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "The shipping fee",
+          "tradeoff": "One rule with no exception, but an empty page shows $5.00",
+          "examples": [
+            {
+              "input": {
+                "prices": [],
+                "percent": 0
+              },
+              "output": {
+                "due_cents": 500
+              }
+            }
+          ]
+        }
+      ],
+      "binding": [
+        {
+          "file": "src/cart.py",
+          "symbol": "amount_due",
+          "args": [
+            "prices",
+            "percent"
+          ],
+          "result": "due_cents"
+        },
+        {
+          "file": "src/cart.ts",
+          "symbol": "amountDue",
+          "args": [
+            "prices",
+            "percent"
+          ],
+          "result": "due_cents"
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "There is nothing to ship, so an empty page should not show $5.00. Chosen by Claude on the author's instruction."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    }
+  ],
+  "flow": {
+    "nodes": [
+      {
+        "id": "raw",
+        "kind": "external",
+        "label": "Prices from the request"
+      },
+      {
+        "id": "check",
+        "kind": "trusted",
+        "label": "boundary checks (tested)"
+      },
+      {
+        "id": "sum",
+        "kind": "step",
+        "label": "subtotal"
+      },
+      {
+        "id": "coupon",
+        "kind": "step",
+        "label": "apply coupon"
+      },
+      {
+        "id": "ship",
+        "kind": "step",
+        "label": "shipping fee"
+      },
+      {
+        "id": "total",
+        "kind": "output",
+        "label": "Amount to pay"
+      }
+    ],
+    "edges": [
+      {
+        "from": "raw",
+        "to": "check"
+      },
+      {
+        "from": "check",
+        "to": "sum",
+        "label": "whole cents"
+      },
+      {
+        "from": "sum",
+        "to": "coupon"
+      },
+      {
+        "from": "coupon",
+        "to": "ship"
+      },
+      {
+        "from": "ship",
+        "to": "total"
+      },
+      {
+        "from": "coupon",
+        "to": "total"
+      }
+    ]
+  },
+  "diagrams": [
+    {
+      "id": "checkout",
+      "kind": "sequence",
+      "title": "Checkout, step by step",
+      "nodes": [
+        {
+          "id": "b",
+          "label": "Browser (cart.ts)"
+        },
+        {
+          "id": "s",
+          "label": "Service (cart.py)"
+        },
+        {
+          "id": "p",
+          "label": "Payment provider",
+          "kind": "external"
+        }
+      ],
+      "edges": [
+        {
+          "from": "b",
+          "to": "b",
+          "label": "show total"
+        },
+        {
+          "from": "b",
+          "to": "s",
+          "label": "prices, coupon"
+        },
+        {
+          "from": "s",
+          "to": "s",
+          "label": "recompute total"
+        },
+        {
+          "from": "s",
+          "to": "p",
+          "label": "charge total"
+        },
+        {
+          "from": "p",
+          "to": "s",
+          "label": "receipt",
+          "reply": true
+        },
+        {
+          "from": "s",
+          "to": "b",
+          "label": "confirmed total",
+          "reply": true
+        }
+      ]
+    }
+  ],
+  "out_of_scope": [
+    "tax and currency conversion",
+    "more than one coupon per order"
+  ],
+  "trusted_inputs": [
+    "js-number: whole numbers within the contract limits, enforced by parsePrices and parsePercent and tested",
+    "python-types: a list of whole numbers and a whole percent, enforced by parse_prices and parse_percent and tested"
+  ],
+  "readiness": {
+    "plan_check": null,
+    "reviews": [
+      {
+        "reviewer": "claude-opus-5-6",
+        "model_family": "claude",
+        "verdict": "approve",
+        "on": "2026-12-29",
+        "note": "Two earlier rounds; first round found the missing amount to pay, percent check and Python boundary, all fixed.",
+        "plan_sha256": "c190beccc932b2581c557cc0dfa4a49d3072da73ab9d2918f92d59a1a2d009ed"
+      },
+      {
+        "reviewer": "claude-sonnet-5-6",
+        "model_family": "claude",
+        "verdict": "approve",
+        "on": "2026-12-29",
+        "note": "Two earlier rounds; first round found the same three gaps, all fixed.",
+        "plan_sha256": "c190beccc932b2581c557cc0dfa4a49d3072da73ab9d2918f92d59a1a2d009ed"
+      }
+    ]
+  },
+  "approvals": [
+    {
+      "event": "ready",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "f348e12542f35fce823b6cbcd5b11c47245eee0a8a68fe9ee4546260c1ce6b12"
+    },
+    {
+      "event": "approved",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "f348e12542f35fce823b6cbcd5b11c47245eee0a8a68fe9ee4546260c1ce6b12",
+      "source_commit": "81981ba93071527e7c24157d92d5cef4879d940d",
+      "snapshot": {
+        "requirements": {
+          "R1": {
+            "statement": "Python: the subtotal is the exact sum of the prices, for any number of items.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R2": {
+            "statement": "Python: a coupon leaves the discounted total rounded down to a whole cent.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R3": {
+            "statement": "Python: shipping is free from 5000 cents and costs 500 cents below that.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R4": {
+            "statement": "TypeScript: the subtotal is the exact sum of the prices, for any number of items.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R5": {
+            "statement": "TypeScript: a coupon leaves the discounted total rounded down to a whole cent.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R6": {
+            "statement": "TypeScript: shipping is free from 5000 cents and costs 500 cents below that.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R7": {
+            "statement": "Prices from outside are accepted only as whole numbers between 0 and 100000000, at most 1000 of them.",
+            "disposition": "test",
+            "critical": false,
+            "files": [
+              "src/boundary.ts",
+              "tests/cart.test.ts",
+              "tests/test_cart.py"
+            ]
+          }
+        },
+        "decisions": {
+          "DC-CART-1": {
+            "status": "settled",
+            "option": "b"
+          },
+          "DC-CART-2": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-CART-3": {
+            "status": "settled",
+            "option": "a"
+          }
+        }
+      }
+    },
+    {
+      "event": "ready",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "537272e4e5a5319e56c87b1bf28d66996343a6150f1bf6a623e8319d14b4dd58"
+    },
+    {
+      "event": "approved",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "537272e4e5a5319e56c87b1bf28d66996343a6150f1bf6a623e8319d14b4dd58",
+      "source_commit": "81981ba93071527e7c24157d92d5cef4879d940d",
+      "snapshot": {
+        "requirements": {
+          "R1": {
+            "statement": "Python: the subtotal is the exact sum of the prices, for any number of items.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R2": {
+            "statement": "Python: a coupon leaves the discounted total rounded down to a whole cent.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R3": {
+            "statement": "Python: shipping is free from 5000 cents and costs 500 cents below that.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R4": {
+            "statement": "TypeScript: the subtotal is the exact sum of the prices, for any cart of at most 1000 prices of at most 100000000 cents.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R5": {
+            "statement": "TypeScript: a coupon leaves the discounted total rounded down to a whole cent, for subtotals up to 100000000000 cents.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R6": {
+            "statement": "TypeScript: shipping is free from 5000 cents and costs 500 cents below that.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R7": {
+            "statement": "Both languages accept only 0 to 1000 whole prices from 0 to 100000000 cents and a whole coupon percent from 0 to 100, and refuse the whole request otherwise.",
+            "disposition": "test",
+            "critical": false,
+            "files": [
+              "src/boundary.ts",
+              "src/boundary.py",
+              "tests/cart.test.ts",
+              "tests/test_cart.py",
+              "tests/checkout-cli.ts"
+            ]
+          },
+          "R8": {
+            "statement": "Python: the amount to pay is the discounted total plus shipping decided on the discounted total, and zero for an empty cart.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R9": {
+            "statement": "TypeScript: the amount to pay is the discounted total plus shipping decided on the discounted total, and zero for an empty cart, for any cart of at most 1000 prices of at most 100000000 cents.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R10": {
+            "statement": "Both languages give the same answer, or both refuse, for the same request text.",
+            "disposition": "test",
+            "critical": false,
+            "files": [
+              "src/boundary.ts",
+              "src/boundary.py",
+              "tests/test_cart.py",
+              "tests/checkout-cli.ts"
+            ]
+          }
+        },
+        "decisions": {
+          "DC-CART-1": {
+            "status": "settled",
+            "option": "b"
+          },
+          "DC-CART-2": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-CART-3": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-CART-4": {
+            "status": "settled",
+            "option": "a"
+          }
+        }
+      }
+    },
+    {
+      "event": "ready",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "c190beccc932b2581c557cc0dfa4a49d3072da73ab9d2918f92d59a1a2d009ed"
+    },
+    {
+      "event": "approved",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "c190beccc932b2581c557cc0dfa4a49d3072da73ab9d2918f92d59a1a2d009ed",
+      "source_commit": "81981ba93071527e7c24157d92d5cef4879d940d",
+      "snapshot": {
+        "requirements": {
+          "R1": {
+            "statement": "Python: the subtotal is the exact sum of the prices, for any number of items.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R2": {
+            "statement": "Python: a coupon leaves the discounted total rounded down to a whole cent.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R3": {
+            "statement": "Python: shipping is free from 5000 cents and costs 500 cents below that.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R4": {
+            "statement": "TypeScript: the subtotal is the exact sum of the prices, for any cart of at most 1000 prices of at most 100000000 cents.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R5": {
+            "statement": "TypeScript: a coupon leaves the discounted total rounded down to a whole cent, for subtotals up to 100000000000 cents.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R6": {
+            "statement": "TypeScript: shipping is free from 5000 cents and costs 500 cents below that.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R7": {
+            "statement": "Both languages accept only 0 to 1000 whole prices from 0 to 100000000 cents and a whole coupon percent from 0 to 100, and refuse the whole request otherwise. Numbers are judged after JSON parsing, which rounds digits beyond double precision.",
+            "disposition": "test",
+            "critical": false,
+            "files": [
+              "src/boundary.ts",
+              "src/boundary.py",
+              "tests/cart.test.ts",
+              "tests/test_cart.py",
+              "tests/checkout-cli.ts"
+            ]
+          },
+          "R8": {
+            "statement": "Python: the amount to pay is the discounted total plus shipping decided on the discounted total, and zero for an empty cart.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.py"
+            ]
+          },
+          "R9": {
+            "statement": "TypeScript: the amount to pay is the discounted total plus shipping decided on the discounted total, and zero for an empty cart, for any cart of at most 1000 prices of at most 100000000 cents.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "src/cart.ts"
+            ]
+          },
+          "R10": {
+            "statement": "Both languages give the same answer, or both refuse, for the same request text.",
+            "disposition": "test",
+            "critical": false,
+            "files": [
+              "src/boundary.ts",
+              "src/boundary.py",
+              "tests/test_cart.py",
+              "tests/checkout-cli.ts"
+            ]
+          }
+        },
+        "decisions": {
+          "DC-CART-1": {
+            "status": "settled",
+            "option": "b"
+          },
+          "DC-CART-2": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-CART-3": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-CART-4": {
+            "status": "settled",
+            "option": "a"
+          }
+        }
+      }
+    }
+  ]
+}

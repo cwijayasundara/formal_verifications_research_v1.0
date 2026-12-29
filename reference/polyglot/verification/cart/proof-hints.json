@@ -1,0 +1,12 @@
+{
+  "SPOT-DC-CART-3-a-1@src/cart.py": [
+    "Assert(sum_of(ToSeq(a0).take(1)) == sum_of(ToSeq(a0).take(1).take(0)) + 1999)"
+  ],
+  "SPOT-DC-CART-3-a-1@src/cart.ts": [
+    "//@ assert sumTo([1999, 501], 1) === 1999",
+    "//@ assert sumTo([1999, 501], 2) === 2500"
+  ],
+  "SPOT-DC-CART-4-a-1@src/cart.py": [
+    "Assert(sum_of(ToSeq(a0)) == sum_of(ToSeq(a0).take(0)) + 5555)"
+  ]
+}

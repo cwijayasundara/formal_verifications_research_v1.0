@@ -15,6 +15,7 @@ Follow the approved contracts/model and SPOTs. If the permission setup denies so
 Run the verifier or model checker:
 
 - Rust deductive: `cargo verus verify` (or the project's pinned Verus command).
+- **Python and TypeScript:** run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/prove.py" --root "<workspace>" --name "$name" --tests "<test command>"`. It writes the proof, worked-example, mutation, trust, oracle and `requirements.json` evidence itself, so skip steps 2-4 for these files. If a verifier is missing, show the person the output of `fetch_provers.py --root "<workspace>"` and wait for a yes before `--yes`. Read "Python and TypeScript with `prove.py`" in `${CLAUDE_PLUGIN_ROOT}/references/toolchains.md` first.
 - Rust bounded / other backends, C/C#: Kani, Pulse, Dafny, LemmaScript — use the project's installed command.
 - Protocols/state machines: TLC (`tla2tools.jar`), Apalache or Quint.
 - Trace replay: run the replay harness that checks the model's traces against the implementation.

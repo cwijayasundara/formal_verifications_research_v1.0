@@ -20,9 +20,17 @@ DEFAULT_ESCAPES = [
     r"\bassume_specification\b",
     r"\bunsafe\b",
 ]
+# Ways to make a Python or TypeScript verifier accept something unproved. These are matched on the raw
+# text, because CrossHair and LemmaScript read their directives from comments.
+LANGUAGE_ESCAPES = {
+    ".py": [r"\bAssume\s*(?:\(|as\b)", r"\bContractOnly\s+as\b", r"\bDecreases\s*\(\s*None\b", r"@\s*ContractOnly\b", r"\bRequires\s*\(\s*False\s*\)", r"#\s*crosshair:\s*off\b", r"^\s*pre:\s*False\b"],
+    ".ts": [r"//@\s*(?:assume|axiom|extern|skip|declare-type)\b[^\n]*", r"//@\s*requires\s+false\b"],
+    ".dfy": [r"\bassume\b", r"\{:axiom\}", r"\{:extern\b", r"\{:verify\s+false\}"],
+}
+LANGUAGE_ESCAPES[".tsx"] = LANGUAGE_ESCAPES[".ts"]
 
 TRUSTED_RE = re.compile(r"(?://|#)\s*TRUSTED:\s*(.*)$")
-TRUSTED_TEST_RE = re.compile(r"(?://|#)\s*TRUSTED-TEST:\s*([^\s:]+)::(\w+)")
+TRUSTED_TEST_RE = re.compile(r"(?://|#)\s*TRUSTED-TEST:\s*([^\s:]+)::(.+?)\s*$")
 TRUSTED_EXTENSIONS = {".rs", ".py", ".ts", ".tsx", ".js", ".c", ".h", ".cs", ".lean", ".tla", ".dafny", ".fst"}
 
 
@@ -75,7 +83,7 @@ def scan_trusted_comments(root: pathlib.Path, roots: list[str]) -> tuple[list[di
                         findings.append(f"trusted boundary TRUSTED-TEST target file not found: {test_spec[0]}")
                     else:
                         test_text = test_file.read_text(errors="ignore")
-                        if re.search(rf"\bfn\s+{re.escape(test_spec[1])}\s*\(", test_text) or re.search(rf"\bdef\s+{re.escape(test_spec[1])}\s*\(", test_text):
+                        if re.search(rf"\b(?:test|it)\(\s*([\"'`]){re.escape(test_spec[1])}\1", test_text) or re.search(rf"\bfn\s+{re.escape(test_spec[1])}\s*\(", test_text) or re.search(rf"\bdef\s+{re.escape(test_spec[1])}\s*\(", test_text):
                             entry["test_exists"] = True
                         else:
                             findings.append(
@@ -142,9 +150,11 @@ def main() -> int:
         if not target.exists():
             findings.append(f"scan file missing: {rel}")
             continue
-        stripped = strip_comments_and_strings(target.read_text(errors="ignore"))
-        for pattern in patterns:
-            match = pattern.search(stripped)
+        raw = target.read_text(errors="ignore")
+        stripped = strip_comments_and_strings(raw)
+        language = [re.compile(p, re.M) for p in LANGUAGE_ESCAPES.get(target.suffix, [])]
+        for pattern in patterns + language:
+            match = pattern.search(raw if pattern in language else stripped)
             if match:
                 escapes.append(f"{rel}: {match.group(0).strip()}")
                 findings.append(f"proof escape in {rel}: {match.group(0).strip()}")

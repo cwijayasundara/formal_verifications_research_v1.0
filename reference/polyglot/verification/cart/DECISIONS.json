@@ -1,0 +1,34 @@
+[
+  {
+    "id": "DC-CART-1",
+    "question": "When a coupon does not divide evenly, what is rounded down?",
+    "decision": "The discounted total",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "Matches the approved pricing module (DC-PRICING-2), so both services charge the same cent. Chosen by Claude on the author's instruction."
+  },
+  {
+    "id": "DC-CART-2",
+    "question": "Does a discounted total of exactly $50.00 ship free?",
+    "decision": "Yes, from $50.00",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "Matches the inclusive $50.00 cutoff in the approved pricing module. Chosen by Claude on the author's instruction."
+  },
+  {
+    "id": "DC-CART-3",
+    "question": "What is the subtotal of an empty cart?",
+    "decision": "Zero",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "A sum over no items is zero, and the page can show a total before anything is added. Chosen by Claude on the author's instruction."
+  },
+  {
+    "id": "DC-CART-4",
+    "question": "What does an empty cart cost?",
+    "decision": "Nothing",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "There is nothing to ship, so an empty page should not show $5.00. Chosen by Claude on the author's instruction."
+  }
+]
