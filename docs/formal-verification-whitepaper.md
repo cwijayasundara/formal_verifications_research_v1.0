@@ -18,7 +18,7 @@ The results point to one conclusion:
 
 **Empirical tests sample inputs; formal proofs quantify over all valid inputs — and both are only as strong as their specification and trusted base.**
 
-In a seeded benchmark of 12 realistic defects, the empirical layer (property, differential, auth, trusted-boundary tests) caught **8 of 12**. Adding the formal layer — Verus proofs for pricing, TLA+-generated trace replay for auth — caught **12 of 12**, including four the empirical suite missed: an exclusive `$50` cutoff, a top-of-range coupon boundary bug, a rejected revoke on an issued token, and a silent role escalation on refresh. The clean baseline passed every stage.
+In a seeded benchmark of 12 realistic defects, the empirical layer (property, differential, auth, trusted-boundary tests) caught **8 of 12**, or **9 of 12** with the example tests we had pruned as redundant restored. Adding the formal layer — Verus proofs for pricing, TLA+-generated trace replay for auth — caught **12 of 12**, including four the empirical suite missed: an exclusive `$50` cutoff, a top-of-range coupon boundary bug, a rejected revoke on an issued token, and a silent role escalation on refresh. The clean baseline passed every stage.
 
 **Vibe verification is the real enemy. Intent artifacts, decision cards, SPOTs, and spec-clause mutation are not ceremony; they are the difference between a proof and a green lie.**
 
@@ -245,9 +245,9 @@ The benchmark applies 12 single-edit defects (6 pricing, 6 auth) to a scratch co
 
 **Detection by defect:** pricing — P1 cutoff-exclusive (v1 missed, Verus caught), P2 factor-101, P3 round-up, P5 ignores-fee, P6 100%-coupon (v1 + Verus), P4 cap-boundary (v1 missed, Verus caught). Auth — A2 revoked-usable, A3 expired-usable, A4 expiry-boundary, A5 refresh-from-issued (v1 caught); A1 revoke-issued and A6 role-escalation (v1 missed, trace replay caught).
 
-**v1 empirical: 8/12. Formal layer directly: 8/12 (all six pricing defects plus A1 and A6). v2: 12/12. Clean baseline: all stages pass.**
+**v1 empirical: 8/12 (9/12 with the pruned examples restored). Formal layer directly: 8/12 (all six pricing defects plus A1 and A6). v2: 12/12. Clean baseline: all stages pass.**
 
-The four v1 misses are what formal methods are for. An exclusive `$50` cutoff and a top-of-range cap branch are boundary cases sampled tests are unlikely to hit; Verus rejects both for all valid inputs. Revoke-from-issued and role-escalation-on-refresh were unexercised branches that TLA+ and trace replay visited. Conversely, A2–A5 (all in `is_usable`) were caught empirically; trace replay checks transitions, not that predicate, so the layers complement each other.
+The four v1 misses are what formal methods are for. An exclusive `$50` cutoff and a top-of-range cap branch are boundary cases sampled tests are unlikely to hit; Verus rejects both for all valid inputs. The `$50` cutoff is not a formal-only catch, though: a one-line example test at exactly `$50.00` finds it, and we had pruned that test because the proof covered it. With the pruned examples restored, the empirical stage catches 9 of 12, so the fairer reading is that formal methods added three defects, not four. Revoke-from-issued and role-escalation-on-refresh were unexercised branches that TLA+ and trace replay visited. Conversely, A2–A5 (all in `is_usable`) were caught empirically; trace replay checks transitions, not that predicate, so the layers complement each other.
 
 ### Proofs, model checking, mutation, and gates
 
@@ -282,7 +282,7 @@ The layered evaluation is the most useful result for a team deciding where to sp
 
 ProofLab is a small demonstration harness, and the paper is more useful if its limits are as explicit as Rattle's.
 
-- **Demo scope and synthetic evidence.** The crate is not a production service; the 12 seeded defects and checklist items are synthetic or derived from public boundary patterns and decision cards, not historical incidents. The 8/12 → 12/12 result validates the method on this benchmark, not a prediction about a real codebase.
+- **Demo scope and synthetic evidence.** The crate is not a production service; the 12 seeded defects and checklist items are synthetic or derived from public boundary patterns and decision cards, not historical incidents. The 8/12 → 12/12 result (9/12 → 12/12 with the pruned examples restored) validates the method on this benchmark, not a prediction about a real codebase.
 - **Maintainability sensors are a narrow demo.** The lint/dependency checks cover Python `reference/python/prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity/coupling review was executed; and no durable multi-run real sensor history exists yet (the mechanics are tested with temporary/fixture history). Sensor suppressions and threshold changes are visible review entry points, not silent passes.
 - **No independent LLM reviewers or adversaries inside the proof loop.** No subagent tool was available, so the PDD Kit two-reviewer/two-adversary loops and cross-model equivalent-mutant rule were not executed. SPOTs and spec mutation are automated stand-ins; no equivalent-mutant claims were made because there were zero survivors.
 - **The trusted boundary is empirical.** `decode_rule`, `parse_coupon_percent`, and the caller-supplied clock have tests, not proofs. The clock is an explicit parameter rather than hidden global state, which makes the boundary visible but does not verify it.
@@ -336,7 +336,7 @@ When humans read every line, formal verification was a specialist tool for kerne
 
 PDD Kit, Cedar, and the wider ecosystem point to the constructive answer: make intent explicit, make specifications two-sided, prove what matters, test the trusted boundary, and turn the result into a receipt a human can review. Rattle shows where the frontier could go — verified code down to machine bytes — and why every guarantee must ship with a threat model, explicit holes, and a reminder to run the program.
 
-ProofLab was small, but it measured the difference. The empirical suite caught 8 of 12 seeded defects; the formal layer caught the boundary and state-transition gaps it missed, bringing the combined result to 12 of 12, with 9 of 9 spec mutants killed, 49 distinct TLC states without violation, 95 traces replayed without divergence, and a trust gate naming exactly two external assumptions and zero escapes. It also showed where work remains: the `verus!` mutation blind spot, the finite model, the unproved parsers and clock, and the human decision cards no solver can write for you.
+ProofLab was small, but it measured the difference. The empirical suite caught 8 of 12 seeded defects (9 with the pruned examples restored); the formal layer caught the boundary and state-transition gaps it missed, bringing the combined result to 12 of 12, with 9 of 9 spec mutants killed, 49 distinct TLC states without violation, 95 traces replayed without divergence, and a trust gate naming exactly two external assumptions and zero escapes. It also showed where work remains: the `verus!` mutation blind spot, the finite model, the unproved parsers and clock, and the human decision cards no solver can write for you.
 
 The emerging way to build trustworthy systems is a separation of powers. Humans define intent. Empirical tests ground reality. Formal methods quantify over the model. An explicit, tested trust boundary names what remains unproved. A receipt makes the claim reviewable. The proofs we ship should be as strong as the claims we make — and nothing like as hollow as a green checkmark.
 

@@ -36,12 +36,12 @@ class EvalLayersTests(unittest.TestCase):
 
     def test_summarize_counts_v1_formal_and_v2(self):
         results = [
-            {"id": "d1", "v1_detected": True, "formal_detected": False, "v2_detected": True},
-            {"id": "d2", "v1_detected": False, "formal_detected": True, "v2_detected": True},
-            {"id": "d3", "v1_detected": False, "formal_detected": False, "v2_detected": False},
+            {"id": "d1", "v1_detected": True, "examples_detected": False, "formal_detected": False, "v2_detected": True},
+            {"id": "d2", "v1_detected": False, "examples_detected": True, "formal_detected": True, "v2_detected": True},
+            {"id": "d3", "v1_detected": False, "examples_detected": False, "formal_detected": False, "v2_detected": False},
         ]
         summary = self.mod.summarize(results)
-        self.assertEqual(summary, {"total": 3, "v1": 1, "formal": 1, "v2": 2, "v2_missed": 1})
+        self.assertEqual(summary, {"total": 3, "v1": 1, "v1_with_examples": 2, "formal": 1, "v2": 2, "v2_missed": 1})
 
 
 if __name__ == "__main__":

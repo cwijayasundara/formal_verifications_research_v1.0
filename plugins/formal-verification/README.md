@@ -91,7 +91,7 @@ The methodology and verdict rules this plugin packages were developed and measur
 | Demonstration | What it showed |
 | --- | --- |
 | **ProofLab pricing + auth pilot** | 3 Verus contracts + 7 SPOTs; TLA+ auth model checking **49 distinct states to depth 9, 0 invariant violations**; **95 traces / 332 steps / 0 divergences** replayed against Rust. |
-| **Seeded-defect benchmark (12 defects)** | The durable empirical layer caught **8/12**; adding formal verification caught **12/12**. The four empirical misses were an exclusive `$50` cutoff and a top-of-range cap bug (Verus) plus a rejected revoke on an issued token and a silent role escalation on refresh (trace replay). Clean baseline passed every stage. |
+| **Seeded-defect benchmark (12 defects)** | The durable empirical layer caught **8/12**; adding formal verification caught **12/12**. The four empirical misses were an exclusive `$50` cutoff and a top-of-range cap bug (Verus) plus a rejected revoke on an issued token and a silent role escalation on refresh (trace replay). Restoring a pruned example test at exactly `$50.00` lifts the empirical layer to **9/12**. Clean baseline passed every stage. |
 | **Spec-clause mutation** | **9/9 killed** (6 Verus contract flips by proof, 3 TLA+ model mutants by TLC), 0 survived. |
 | **Code mutation** | `cargo-mutants` tested 19 auth mutants: **18 caught, 1 unviable, 0 missed**. It generated 0 mutants for the `verus!`-annotated pricing file — a macro blind spot, covered by spec mutation and seeded defects instead. |
 | **Trust gate and pruning** | `1 verified source, 2 trusted boundaries, 0 escapes`; 6/6 gate tests including seeded escape/missing-test/stale-hash fixtures. Proofs superseded four example tests; the suite went from **28 → 24 tests**, all green. |

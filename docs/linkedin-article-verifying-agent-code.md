@@ -156,7 +156,7 @@ The headline is 8 of 12 with tests alone and 12 of 12 with both. It would be eas
 
 **Why did the empirical suite miss four?**
 
-- **P1, exclusive cutoff.** Random sampling did not hit $50.00. My differential test did include $50.00, but the "legacy" version it compares against calls the same shipping function, so both sides were wrong together. An earlier example test checked exactly this value. It had been removed because the proof made it redundant. The benchmark's suite never included that test's file, so keeping it would not have changed the score. But it shows how cheap the fix is: one example at $50.00.
+- **P1, exclusive cutoff.** Random sampling did not hit $50.00. My differential test did include $50.00, but the "legacy" version it compares against calls the same shipping function, so both sides were wrong together. An earlier example test checked exactly this value. It had been removed because the proof made it redundant. The benchmark's suite never included that test's file, so I later ran it as a separate stage: with those examples restored, tests catch 9 of 12. That is how cheap the fix is: one example at $50.00.
 - **A1, revoking an unactivated token is refused.** No test in the suite tried it.
 - **A6, refresh silently grants admin.** A test did check that the role survives a refresh, but it used an admin token, so becoming admin changed nothing.
 - **P4, the discount is skipped at one value near the maximum.** One subtotal in a hundred billion is wrong, for any coupon above 0%. A test at that exact value would catch it, but few people would think to write one. This is the case where proof earns its keep.

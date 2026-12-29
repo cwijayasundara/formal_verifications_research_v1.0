@@ -76,9 +76,10 @@ Command: `python3 reference/scripts/eval-layers.py --stage all` (see `reference/
 
 - **12 seeded defects** (6 pricing, 6 auth), each applied as a single exact edit to a scratch copy.
 - **v1 empirical suite** (`property`, `differential`, `auth_tests`, `trusted_boundary`): **8/12 detected**.
+- **v1 with the pruned examples restored** (`evaluation/pruned_examples.rs`, added 2026-12-29): **9/12 detected**. The extra catch is `P1-cutoff-exclusive`, by `shipping_free_at_exactly_5000`. Use this figure when asking what proofs add beyond tests: three defects, not four.
 - **Formal layer** (`cargo verus verify` for pricing; `cargo test --test trace_replay` for auth): directly detected **8/12** (all 6 pricing defects via Verus; `A1` and `A6` via trace replay).
 - **v2 (v1 + formal): 12/12 detected, 0 missed.**
-- **Clean baseline:** `v1_pass=True verus_pass=True trace_replay_pass=True` (no false positives).
+- **Clean baseline:** `v1_pass=True examples_pass=True verus_pass=True trace_replay_pass=True` (no false positives).
 - Defects missed by v1 and caught by formal: `P1-cutoff-exclusive`, `P4-cap-boundary-skips-discount` (Verus), `A1-revoke-issued-rejected`, `A6-refresh-escalates-role` (TLA+ trace replay).
 
 ### Code mutation testing
