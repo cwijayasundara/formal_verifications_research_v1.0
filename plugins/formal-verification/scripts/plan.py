@@ -220,6 +220,136 @@ def _indistinguishable_pairs(options: list) -> list:
     return pairs
 
 
+
+# --- person-only events ----------------------------------------------------
+
+PERSON_ONLY = ("settle", "reopen", "discard", "mark-ready", "approve", "convert-to-draft")
+HISTORY_NAMES = {"reopen": "reopened", "discard": "discarded", "settle": "settled", "take": "take"}
+TAKES = ("supports", "objects")
+REVIEW_VERDICTS = ("approve", "findings")
+
+
+def _decision(plan: dict, did: str) -> dict | None:
+    return next((d for d in plan.get("decisions") or [] if isinstance(d, dict) and d.get("id") == did), None)
+
+
+def _refusals(plan: dict) -> list[str]:
+    findings = validate(plan)
+    return [f"plan has findings: {f}" for f in findings]
+
+
+def apply_event(plan: dict, args: dict) -> list[str]:
+    """Apply one person action to the plan in memory. Returns refusals; empty means applied.
+
+    args keys: event, by, role, on, and per event: decision, option, why, marks,
+    stance, note, reviewer, model_family, verdict.
+    """
+    event = args["event"]
+    role = str(args.get("role") or "").strip().lower()
+    refusals: list[str] = []
+    if not str(args.get("by") or "").strip():
+        refusals.append("by is required")
+    if event in PERSON_ONLY and role == AGENT_ROLE:
+        refusals.append(f"only a person may record '{event}'; role '{AGENT_ROLE}' is refused")
+    if refusals:
+        return refusals
+
+    def history(d: dict | None, extra: dict | None = None) -> None:
+        entry = {"event": HISTORY_NAMES.get(event, event), "by": args["by"], "role": args.get("role"),
+                 "on": args.get("on")}
+        if extra:
+            entry.update(extra)
+        target = d["history"] if d is not None else plan.setdefault("approval_history", [])
+        target.append(entry)
+
+    if event in ("settle", "reopen", "discard", "take"):
+        d = _decision(plan, str(args.get("decision") or ""))
+        if d is None:
+            return [f"decision {args.get('decision')} not found"]
+        if event == "settle":
+            if d.get("status") not in ("open", "reopened"):
+                return [f"decision {d['id']} is not open (status {d.get('status')})"]
+            option = str(args.get("option") or "")
+            if option not in {o.get("id") for o in d.get("options") or []}:
+                return [f"decision {d['id']} has no option {option}"]
+            why = str(args.get("why") or "").strip()
+            if not why:
+                return [f"decision {d['id']}: settled.why is required"]
+            if len(why) > WHY_LIMIT:
+                return [f"decision {d['id']}: why is longer than {WHY_LIMIT} characters"]
+            d["settled"] = {"option": option, "by": args["by"], "role": args.get("role"), "on": args.get("on"),
+                            "why": why}
+            if args.get("marks"):
+                d["settled"]["marks"] = args["marks"]
+            d["status"] = "settled"
+            history(d, {"option": option})
+        elif event == "reopen":
+            if d.get("status") != "settled":
+                return [f"decision {d['id']} is not settled (status {d.get('status')})"]
+            history(d, {"previous": d.get("settled")})
+            d["settled"] = None
+            d["status"] = "reopened"
+        elif event == "discard":
+            if d.get("status") == "discarded":
+                return [f"decision {d['id']} is already discarded"]
+            history(d, {"previous_status": d.get("status")})
+            if d.get("settled"):
+                d["history"][-1]["previous"] = d["settled"]
+            d["settled"] = None
+            d["status"] = "discarded"
+        else:  # take
+            stance = str(args.get("stance") or "")
+            if stance not in TAKES:
+                return [f"stance must be one of {', '.join(TAKES)}"]
+            d.setdefault("takes", []).append({"by": args["by"], "role": args.get("role"), "on": args.get("on"),
+                                              "stance": stance, "note": str(args.get("note") or "")})
+            history(d, {"stance": stance})
+        refusals = _refusals(plan)
+        if refusals:
+            return refusals
+        return []
+
+    if event == "record-review":
+        verdict = str(args.get("verdict") or "")
+        if verdict not in REVIEW_VERDICTS:
+            return [f"verdict must be one of {', '.join(REVIEW_VERDICTS)}"]
+        if not str(args.get("reviewer") or "").strip() or not str(args.get("model_family") or "").strip():
+            return ["reviewer and model_family are required"]
+        plan.setdefault("readiness", {}).setdefault("reviews", []).append(
+            {"reviewer": args["reviewer"], "model_family": args["model_family"], "verdict": verdict,
+             "on": args.get("on"), "note": str(args.get("note") or "")})
+        return []
+
+    if event == "mark-ready":
+        refusals = _refusals(plan)
+        if refusals:
+            return refusals
+        plan.setdefault("approvals", []).append(
+            {"event": "ready", "by": args["by"], "role": args.get("role"), "on": args.get("on"),
+             "plan_sha256": plan_hash(plan)})
+        return []
+
+    if event == "approve":
+        refusals = _refusals(plan)
+        if refusals:
+            return refusals
+        if effective_state(plan) != "ready":
+            return [f"plan is {effective_state(plan)}; mark it ready before approving it"]
+        plan.setdefault("approvals", []).append(
+            {"event": "approved", "by": args["by"], "role": args.get("role"), "on": args.get("on"),
+             "plan_sha256": plan_hash(plan)})
+        return []
+
+    if event == "convert-to-draft":
+        if effective_state(plan) != "approved":
+            return [f"plan is {effective_state(plan)}; only an approved plan can be converted to draft"]
+        plan.setdefault("approvals", []).append(
+            {"event": "draft", "by": args["by"], "role": args.get("role"), "on": args.get("on"),
+             "plan_sha256": plan_hash(plan)})
+        return []
+
+    return [f"unknown event {event}"]
+
 # --- state -----------------------------------------------------------------
 
 def effective_state(plan: dict) -> str:
@@ -332,11 +462,40 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dir", required=True, help="directory holding PLAN.json")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    def person(name: str, decision: bool = False):
+        sp = sub.add_parser(name)
+        sp.add_argument("--by", required=True)
+        sp.add_argument("--role", required=True)
+        sp.add_argument("--on", default=datetime.date.today().isoformat())
+        if decision:
+            sp.add_argument("--decision", required=True)
+        return sp
+
     sub.add_parser("validate")
     gate = sub.add_parser("gate")
     gate.add_argument("--root", required=True)
     gate.add_argument("--evidence", required=True)
     gate.add_argument("--head")
+    for name in ("mark-ready", "approve", "convert-to-draft"):
+        person(name)
+    settle = person("settle", decision=True)
+    settle.add_argument("--option", required=True)
+    settle.add_argument("--why", required=True)
+    settle.add_argument("--marks", help="JSON object of criteria marks {option_id: {criterion: yes|partly|no}}")
+    person("reopen", decision=True)
+    person("discard", decision=True)
+    take = person("take", decision=True)
+    take.add_argument("--stance", required=True)
+    take.add_argument("--note", default="")
+    review = sub.add_parser("record-review")
+    review.add_argument("--reviewer", required=True)
+    review.add_argument("--model-family", required=True)
+    review.add_argument("--verdict", required=True)
+    review.add_argument("--note", default="")
+    review.add_argument("--on", default=datetime.date.today().isoformat())
+    review.add_argument("--by", required=True)
+    review.add_argument("--role", required=True)
     args = parser.parse_args()
     plan_dir = _plan_dir(args.dir)
 
@@ -350,27 +509,49 @@ def main() -> int:
         print(json.dumps({"ok": not findings, "findings": findings, "state": effective_state(data)}, indent=2))
         return 0 if not findings else 1
 
+    if args.command == "gate":
+        try:
+            data = load_plan(plan_dir)
+        except PlanError as exc:
+            data, load_error = None, str(exc)
+        else:
+            load_error = ""
+        ev = pathlib.Path(args.evidence).resolve()
+        root = pathlib.Path(args.root).resolve()
+        requirements = json.loads((ev / "requirements.json").read_text()) if (ev / "requirements.json").exists() else []
+        passing = []
+        for name in ("proof.json", "model_check.json", "trace_replay.json"):
+            p = ev / name
+            if p.exists():
+                d = json.loads(p.read_text())
+                if d.get("exit_code", 1) == 0:
+                    passing.append(d)
+        findings = [load_error] if load_error else validate(data)
+        res = plan_gate(data, findings, requirements, passing, root, args.head or _git_head(root))
+        res["ok"] = not res["failures"]
+        print(json.dumps(res, indent=2))
+        return 0 if res["ok"] else 1
+
     try:
         data = load_plan(plan_dir)
     except PlanError as exc:
-        data, load_error = None, str(exc)
-    else:
-        load_error = ""
-    ev = pathlib.Path(args.evidence).resolve()
-    root = pathlib.Path(args.root).resolve()
-    requirements = json.loads((ev / "requirements.json").read_text()) if (ev / "requirements.json").exists() else []
-    passing = []
-    for name in ("proof.json", "model_check.json", "trace_replay.json"):
-        p = ev / name
-        if p.exists():
-            d = json.loads(p.read_text())
-            if d.get("exit_code", 1) == 0:
-                passing.append(d)
-    findings = [load_error] if load_error else validate(data)
-    res = plan_gate(data, findings, requirements, passing, root, args.head or _git_head(root))
-    res["ok"] = not res["failures"]
-    print(json.dumps(res, indent=2))
-    return 0 if res["ok"] else 1
+        print(json.dumps({"ok": False, "refusals": [str(exc)]}, indent=2))
+        return 1
+    event_args = {k: v for k, v in vars(args).items() if k not in ("dir", "command")}
+    event_args["event"] = args.command
+    if getattr(args, "marks", None):
+        try:
+            event_args["marks"] = json.loads(args.marks)
+        except json.JSONDecodeError as exc:
+            print(json.dumps({"ok": False, "refusals": [f"marks is not JSON: {exc}"]}, indent=2))
+            return 1
+    refusals = apply_event(data, event_args)
+    if refusals:
+        print(json.dumps({"ok": False, "refusals": refusals}, indent=2))
+        return 1
+    save_plan(plan_dir, data)
+    print(json.dumps({"ok": True, "event": args.command, "state": effective_state(data)}, indent=2))
+    return 0
 
 
 if __name__ == "__main__":

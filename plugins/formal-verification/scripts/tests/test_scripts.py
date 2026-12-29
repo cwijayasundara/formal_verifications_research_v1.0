@@ -528,3 +528,110 @@ class PlanValidateTests(unittest.TestCase):
         self.assertEqual(bad.returncode, 1)
         self.assertFalse(json.loads(bad.stdout)["ok"])
 
+
+class PlanEventsTests(unittest.TestCase):
+    """Person-only state transitions on PLAN.json (Task 2)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _events(self, pdir, *sub, by="Ana", role="author"):
+        return run("plan.py", "--dir", str(pdir), *sub, "--by", by, "--role", role)
+
+    def test_settle_records_why_and_reverts_plan_to_draft(self):
+        pdir = write_plan(self.root, approvals=[])
+        self.assertEqual(self._events(pdir, "reopen", "--decision", "DC-1").returncode, 0)
+        p = plan.load_plan(pdir)
+        self.assertEqual(p["decisions"][0]["status"], "reopened")
+        self.assertEqual(p["decisions"][0]["history"][-1]["event"], "reopened")
+        self.assertIn("previous", p["decisions"][0]["history"][-1])
+        self.assertEqual(self._events(pdir, "mark-ready").returncode, 0)
+        self.assertEqual(plan.effective_state(plan.load_plan(pdir)), "ready")
+        self.assertEqual(self._events(pdir, "approve").returncode, 0)
+        self.assertEqual(plan.effective_state(plan.load_plan(pdir)), "approved")
+        res = self._events(pdir, "settle", "--decision", "DC-1", "--option", "a", "--why", "Matches the stated intent.")
+        self.assertEqual(res.returncode, 0, res.stdout)
+        p = plan.load_plan(pdir)
+        self.assertEqual(p["decisions"][0]["settled"]["option"], "a")
+        self.assertEqual(p["decisions"][0]["settled"]["why"], "Matches the stated intent.")
+        self.assertEqual(p["decisions"][0]["history"][-1]["event"], "settled")
+        self.assertEqual(plan.effective_state(p), "draft")   # Review Focus 2
+
+    def test_agent_role_is_refused_for_every_person_only_action(self):
+        pdir = write_plan(self.root)
+        subs = [
+            ["approve"], ["mark-ready"], ["convert-to-draft"],
+            ["settle", "--decision", "DC-1", "--option", "a", "--why", "x"],
+            ["reopen", "--decision", "DC-1"], ["discard", "--decision", "DC-1"],
+        ]
+        for sub in subs:
+            proc = self._events(pdir, *sub, by="bot", role="agent")
+            self.assertEqual(proc.returncode, 1, sub)
+            self.assertIn("agent", proc.stdout)
+        # the take is the one action an agent may record
+        self.assertEqual(self._events(pdir, "take", "--decision", "DC-1", "--stance", "supports",
+                                      "--note", "n", by="bot", role="agent").returncode, 0)
+
+    def test_take_keeps_approved_plan_approved(self):          # Review Focus 1
+        pdir = write_plan(self.root)
+        res = self._events(pdir, "take", "--decision", "DC-1", "--stance", "supports", "--note", "Agreed", by="Bo", role="reviewer")
+        self.assertEqual(res.returncode, 0, res.stdout)
+        p = plan.load_plan(pdir)
+        self.assertEqual(plan.effective_state(p), "approved")
+        self.assertEqual(p["decisions"][0]["takes"][-1]["by"], "Bo")
+        bad = self._events(pdir, "take", "--decision", "DC-1", "--stance", "maybe", "--note", "x", by="Bo", role="reviewer")
+        self.assertEqual(bad.returncode, 1)
+
+    def test_approve_refuses_findings_and_requires_ready(self):
+        pdir = write_plan(self.root, approvals=[])
+        self.assertEqual(self._events(pdir, "approve").returncode, 1)          # draft, not ready
+        self.assertEqual(self._events(pdir, "mark-ready").returncode, 0)
+        self.assertEqual(self._events(pdir, "approve").returncode, 0)
+        self.assertEqual(plan.effective_state(plan.load_plan(pdir)), "approved")
+        # convert-to-draft is a person's hold; a later approve needs ready first
+        self.assertEqual(self._events(pdir, "convert-to-draft").returncode, 0)
+        self.assertEqual(plan.effective_state(plan.load_plan(pdir)), "draft")
+        self.assertEqual(self._events(pdir, "approve").returncode, 1)
+
+    def test_ready_and_approve_refuse_a_plan_with_findings(self):
+        pdir = write_plan(self.root, approvals=[])
+        p = plan.load_plan(pdir)
+        del p["decisions"][0]["options"][0]["examples"]              # Review Focus 5
+        plan.save_plan(pdir, p)
+        self.assertEqual(self._events(pdir, "mark-ready").returncode, 1)
+        self.assertEqual(self._events(pdir, "approve").returncode, 1)
+
+    def test_settle_refusals(self):
+        pdir = write_plan(self.root)
+        long_why = "x" * 301
+        proc = self._events(pdir, "settle", "--decision", "DC-1", "--option", "a", "--why", "ok")
+        self.assertEqual(proc.returncode, 1)                                   # already settled
+        self.assertIn("not open", proc.stdout)
+        self.assertEqual(self._events(pdir, "reopen", "--decision", "DC-1").returncode, 0)
+        cases = [
+            (["settle", "--decision", "DC-9", "--option", "a", "--why", "ok"], "DC-9"),
+            (["settle", "--decision", "DC-1", "--option", "zz", "--why", "ok"], "zz"),
+            (["settle", "--decision", "DC-1", "--option", "a", "--why", long_why], "300"),
+            (["settle", "--decision", "DC-1", "--option", "a", "--why", ""], "why"),
+        ]
+        for sub, needle in cases:
+            proc = self._events(pdir, *sub)
+            self.assertEqual(proc.returncode, 1, sub)
+            self.assertIn(needle, proc.stdout)
+        # discard retires the id
+        self.assertEqual(self._events(pdir, "discard", "--decision", "DC-1").returncode, 0)
+        self.assertEqual(plan.load_plan(pdir)["decisions"][0]["status"], "discarded")
+
+    def test_record_review(self):
+        pdir = write_plan(self.root)
+        res = self._events(pdir, "record-review", "--reviewer", "rev-c", "--model-family", "family-c",
+                          "--verdict", "findings", "--note", "R1 lacks a negative example")
+        self.assertEqual(res.returncode, 0, res.stdout)
+        rv = plan.load_plan(pdir)["readiness"]["reviews"][-1]
+        self.assertEqual((rv["reviewer"], rv["model_family"], rv["verdict"]), ("rev-c", "family-c", "findings"))
+        self.assertEqual(plan.effective_state(plan.load_plan(pdir)), "approved")   # reviews do not revert
+
