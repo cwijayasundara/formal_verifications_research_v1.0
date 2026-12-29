@@ -49,6 +49,15 @@ Limits: small modules, single-edit defects, explicit decision cards, doc comment
 - Defects: **18**; caught by exactly one layer: **3** (X1-early-refund-ignored, X2-cancel-then-publish, X3-capture-then-publish); caught by no layer: **0** (none).
 
 
+### Evaluator re-run on the corrected intent (2026-12-29)
+
+Command: `python3 reference/scripts/eval-reviewer.py --out reference/evaluation/reviewer-raw-corrected-intent.json`, models `claude-opus-5-6` and `claude-sonnet-5-6`, three runs each, 14 cases (12 defects, 2 clean controls): **84 reviews, 0 errors, $1.35**. Not deterministic and not part of CI. The only change since the 2026-12-26 run is the corrected pricing intent wording (`reference/verification/intent/pricing-intent.md`).
+
+- **Defects caught in all six runs: 12 of 12** (was 11 of 12). **P3 (rounding)** changed: caught in 6/6 (was approved in 6/6), with findings naming `apply_coupon`'s ceiling division against DC-PRICING-2.
+- **Clean pricing: approved in 6/6** (was blocked in 6/6 over rounding). The false block is gone.
+- **Clean auth: approved in 5/6** (was 6/6). The one `request_changes` (sonnet, run 1) raises a real design point, not a seeded defect: `activate()` and `revoke()` take no `now`, so an issued token past expiry can become `Active` unless a caller called `expire_if_due` first. It is a finding for the auth plan, not a mis-grade of the seeded benchmark.
+- **Limit unchanged:** small modules, single-edit defects, explicit decision cards, doc comments that restate the rules, two models from one family, verdict-level grading (the raw reviews do not identify which seeded defect a finding describes).
+
 ## Layer results
 
 Output is written to `layer-results.json`. The harness fails if the clean baseline fails or if any defect is missed by v2; expected-to-pass v1 detection is recorded, not hidden.

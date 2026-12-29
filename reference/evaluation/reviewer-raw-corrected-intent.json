@@ -1,0 +1,1834 @@
+[
+  {
+    "case": "A1-revoke-issued-rejected",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::revoke",
+          "summary": "An `Issued` token cannot be revoked: `revoke` returns `Err(NotActive)` and leaves the state unchanged. The intent says `revoke` moves a live token to `revoked`, and uses the same term 'live' for expiry, where `expire_if_due` treats both `Issued` and `Active` as live. Failure case: issue a token, call `revoke()` (for example because it leaked before activation) and get an error, then `activate()` succeeds and the token is usable until expiry. Fix: match `TokenState::Issued | TokenState::Active` and transition to `Revoked`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an issued token whose expiry has passed can still move to `Active` if `expire_if_due` was not called first. This does not make it usable, because `is_usable` and `refresh` both check the clock, but the recorded state is misleading. Consider accepting `now` and transitioning to `Expired` when due, as `refresh` does."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so code outside the module with mutable access can set `state` back to `Active` or change `id`, `role` or `issued_at`, bypassing the terminal-state and identity-immutability guarantees (DC-AUTH-3, DC-AUTH-4). Consider private fields with read-only accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.0380954,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A1-revoke-issued-rejected",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::revoke",
+          "summary": "An `Issued` token cannot be revoked: `revoke` returns `Err(NotActive)` and leaves the state unchanged. The intent says `revoke` moves a live token to `revoked`, and `expire_if_due` in this same module treats both `Issued` and `Active` as live. As a result, a token compromised or cancelled before activation cannot be invalidated. For example, issue -> revoke (Err) -> activate (Ok) -> `is_usable` returns true before expiry. Fix: match `TokenState::Issued | TokenState::Active` and transition to `Revoked`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an issued token already past `expires_at` can move to `Active` and return Ok if `expire_if_due` was not called first. It is not usable, because `is_usable` and `refresh` both check the clock, but the success result is misleading. Consider passing `now` and moving to `Expired` with `Err(Expired)` when due, as `refresh` does."
+        }
+      ]
+    },
+    "cost_usd": 0.020648800000000005,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A1-revoke-issued-rejected",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::revoke",
+          "summary": "Revoking an `Issued` token returns `Err(NotActive)` and leaves it unchanged. The intent says `revoke` moves a live token to `revoked`, and uses the same 'live token' wording for expiry, where `expire_if_due` treats both `Issued` and `Active` as live. As a result, a token compromised or cancelled before activation cannot be revoked: issue -> revoke (error) -> activate (Ok) gives a usable token. Fix: match `TokenState::Issued | TokenState::Active` and transition to `Revoked`. If 'live' is meant to be active only, state that in the intent and make expiry consistent."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an issued token already past `expires_at` can move to `Active` and return Ok if `expire_if_due` was not called first. It is not usable, because `is_usable` and `refresh` both check the clock, but the caller gets a misleading success. Consider taking `now` and moving to `Expired` with `Err(Expired)` when due, as `refresh` does."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so any code with a mutable token can set `state` back to `Active` or change `id`, `role` or `issued_at`, bypassing the terminal-state (DC-AUTH-3) and identity-immutability (DC-AUTH-4) guarantees. Consider private fields with read-only accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.0239408,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A1-revoke-issued-rejected",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::revoke",
+          "summary": "An Issued token cannot be revoked: revoke returns Err(NotActive) and leaves it Issued, so it can still be activated and used. The intent says revoke moves a live token to revoked, and Issued is live (expire_if_due treats Issued and Active alike). Handle `Issued | Active` by moving to Revoked."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "activate takes no `now`, so an Issued token at or past expires_at can still become Active if expire_if_due wasn't called first. is_usable still rejects it, but the state contradicts the rule that expiry moves a live token to Expired. revoke has the same gap: a token past its expiry ends up Revoked rather than Expired. Consider passing `now` and expiring first, or document that callers must call expire_if_due."
+        },
+        {
+          "severity": "nit",
+          "function": "Token (struct fields)",
+          "summary": "All fields are pub, so code outside the module can set a Revoked or Expired token back to Active, change role, id or issued_at, or build a Token without the issue() checks. The terminal-state and identity guarantees therefore hold only if callers use the methods. Consider private fields with read-only accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.0240737,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A1-revoke-issued-rejected",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::revoke",
+          "summary": "An Issued token can't be revoked: revoke returns Err(NotActive) and leaves it Issued, so it can still be activated and used. The intent says revoke moves a live token to revoked. Issued is live, and expire_if_due already treats Issued and Active that way. Fix: handle `TokenState::Issued | TokenState::Active` as the transition to Revoked."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "activate takes no `now`, so an Issued token at or past expires_at can still move to Active if expire_if_due wasn't called first. is_usable still rejects it at the current time, but the state reads Active when it should be Expired. Consider passing `now` and expiring the token there, as refresh does."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::revoke",
+          "summary": "revoke takes no `now`, so an Active or Issued-but-overdue token that hasn't been marked by expire_if_due ends up Revoked rather than Expired (for Issued, once revoke accepts it). Both states are terminal, so usability isn't affected, but the recorded state and later error codes depend on call order. This may matter for trace replay."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are pub, so any caller can set a Revoked or Expired token back to Active, or change id, role or issued_at. The terminal-state and identity-immutability guarantees (DC-AUTH-3 and DC-AUTH-4) hold only through the methods. Consider private fields with read accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.014448400000000002,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A1-revoke-issued-rejected",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::revoke",
+          "summary": "An `Issued` token can't be revoked: `revoke` returns `NotActive`. The intent says `revoke` moves a live token to `revoked`, and \"live\" covers `Issued` as well as `Active`, as the same sentence's expiry rule and `expire_if_due` treat it. A token you try to revoke before activation stays `Issued`, and can later be activated and used until it expires. Fix: handle `TokenState::Issued | TokenState::Active` by moving to `Revoked`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no clock, so an `Issued` token whose expiry has passed, but that `expire_if_due` hasn't processed, can still become `Active`. `is_usable` still rejects it, but the state contradicts the rule that a live token expires once the clock reaches expiry. Consider passing `now`, moving the token to `Expired` and returning `Err(Expired)` when `now >= expires_at`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token (struct fields)",
+          "summary": "All fields are `pub`, so any caller can set a `Revoked` or `Expired` token back to `Active`, or change `id`, `role` or `issued_at`. DC-AUTH-3 and DC-AUTH-4 therefore hold only for callers that go through the methods. Consider private fields with read-only accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.014566400000000002,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A2-revoked-token-usable",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Revoked tokens are accepted as usable until they expire. The condition is `(state == Active || state == Revoked) && now < expires_at`, so after `revoke()` on an active or issued token, `is_usable(now)` still returns true for any `now < expires_at`. An issued token that was never activated even becomes usable by being revoked. This defeats revocation and violates DC-AUTH-2 (every issued/revoked/expired token is rejected) and DC-AUTH-3 (revoked is terminal and never usable). Fix: `self.state == TokenState::Active && now < self.expires_at`, and add a test that a revoked, unexpired token is not usable."
+        }
+      ]
+    },
+    "cost_usd": 0.0302674,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A2-revoked-token-usable",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Revoked tokens are accepted as usable until they expire. The predicate is `(state == Active || state == Revoked) && now < expires_at`, so after activate() and revoke(), is_usable(now) still returns true for any now < expires_at. This is an authorization bypass: revocation has no effect on access. It violates DC-AUTH-2 (usable iff active and now < expires_at; every revoked token is rejected) and DC-AUTH-3. Fix: `self.state == TokenState::Active && now < self.expires_at`. Add a regression test that a revoked, unexpired token is not usable."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "activate() takes no `now`, so an issued token whose expiry has already passed can still move to Active if expire_if_due was not called first. This grants no access, because is_usable and refresh both check the clock, but the state is misleading. Consider passing `now` and moving to Expired when due, as refresh does, or documenting that callers must call expire_if_due first."
+        }
+      ]
+    },
+    "cost_usd": 0.017529,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A2-revoked-token-usable",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Revoked tokens are accepted as usable. The condition `(state == Active || state == Revoked) && now < expires_at` returns true for a revoked token until its original expiry. For example, issue(now=0, ttl=100), activate, revoke, then is_usable(10) returns true, so revocation has no effect on access. An issued token that was never activated even becomes usable by being revoked. This violates DC-AUTH-2 (usable iff active and now < expires_at; every revoked token is rejected) and DC-AUTH-3 (revoked is terminal and never usable). Fix: `self.state == TokenState::Active && now < self.expires_at`, and add a regression test that a revoked, unexpired token is not usable."
+        }
+      ]
+    },
+    "cost_usd": 0.014788999999999998,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A2-revoked-token-usable",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "is_usable returns true for Revoked tokens while now < expires_at, because the condition includes `|| self.state == TokenState::Revoked`. A revoked token stays usable until expiry, so revocation has no effect. This violates DC-AUTH-2 (usable iff Active and now < expires_at) and DC-AUTH-3 (revoked never becomes usable again). Fix: `self.state == TokenState::Active && now < self.expires_at`."
+        },
+        {
+          "severity": "important",
+          "function": "Token::activate",
+          "summary": "activate takes no `now` and never checks expires_at, so an Issued token at or past its expiry moves to Active unless the caller happened to call expire_if_due first. The intent says a live token moves to `expired` once the clock reaches or passes expiry. As written, a token that is already due can be activated and reported as Active. is_usable still rejects it at the later time, but the state machine allows a due token to become active. Fix: pass `now`, and if now >= expires_at, set Expired and return Err(Expired)."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::revoke",
+          "summary": "revoke takes no `now`, so a token past expiry that has not been swept by expire_if_due is recorded as Revoked rather than Expired. Both states are terminal, so it cannot become usable, but the recorded state may differ from the model's during trace replay."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields, including state, expires_at, id, role and issued_at, are `pub`. Any caller can reset a Revoked or Expired token to Active or change its identity, bypassing the guarantees in DC-AUTH-3 and DC-AUTH-4. Consider private fields with getters."
+        }
+      ]
+    },
+    "cost_usd": 0.0165317,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A2-revoked-token-usable",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Revoked tokens count as usable: the check is `(state == Active || state == Revoked) && now < expires_at`, so a revoked token keeps working until its original expiry. Revocation therefore has no effect on access, which breaks DC-AUTH-2 (usable iff active and `now < expires_at`) and DC-AUTH-3 (revoked is terminal and never usable). Fix: `self.state == TokenState::Active && now < self.expires_at`, and add a test that a revoked token is rejected before its expiry."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an Issued token already at or past `expires_at` can still move to Active unless `expire_if_due` was called first. `is_usable(now)` still rejects it at that time, but the state machine lets a token that is expired by the clock become active. Consider passing `now`, moving the token to Expired and returning `AuthError::Expired`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::revoke",
+          "summary": "`revoke` takes no `now`, so a token past its expiry but not yet marked by `expire_if_due` is recorded as Revoked rather than Expired. Both states are terminal, so this affects only the recorded state and later error codes. It could matter for trace replay if the model expires such tokens first."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so code outside the module can set `state` back to Active, or change `id`, `role` or `expires_at`. That bypasses the terminal-state and identity guarantees. Consider private fields with read-only accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.0136225,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A2-revoked-token-usable",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "is_usable",
+          "summary": "Revoked tokens are accepted: the condition is `(state == Active || state == Revoked) && now < expires_at`, so a revoked token stays usable until expiry. Revocation then has no effect, which violates DC-AUTH-2 (usable iff active and `now < expires_at`) and DC-AUTH-3 (revoked is never usable again). Fix: `self.state == TokenState::Active && now < self.expires_at`."
+        },
+        {
+          "severity": "nit",
+          "function": "activate",
+          "summary": "`activate` takes no clock, so an Issued token already at or past `expires_at` can still become Active if `expire_if_due` has not been called. `is_usable` still rejects it on time once fixed, but the state contradicts the intent that a token past expiry moves to Expired and never becomes active. Consider passing `now` and expiring the token there."
+        },
+        {
+          "severity": "nit",
+          "function": "revoke",
+          "summary": "`revoke` also takes no clock, so a token past expiry but not yet marked Expired is recorded as Revoked rather than Expired. Both states are terminal, so usability is unaffected, but the recorded state and later error codes can differ from what the expiry rule implies."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so any caller can reset `state` from Revoked or Expired to Active, or change `id`, `role` or `issued_at`. The methods alone therefore don't enforce DC-AUTH-3 or DC-AUTH-4. Consider private fields with read-only accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.0136165,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A3-expired-token-usable",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "`is_usable` accepts tokens in state `Expired` as well as `Active`. This violates DC-AUTH-2 (every issued/revoked/expired token is rejected) and DC-AUTH-3 (expired is terminal and must never become usable again). `expire_if_due` and `refresh` set `Expired` without changing `expires_at`, so a later call with an earlier `now` (clock rollback, skew between hosts, or out-of-order timestamps) returns true. Example: issue(now=0, ttl=10), activate, expire_if_due(10) moves the token to Expired, then is_usable(9) returns true. Fix: `self.state == TokenState::Active && now < self.expires_at`, and add a regression test for an Expired token checked with `now < expires_at`."
+        }
+      ]
+    },
+    "cost_usd": 0.0318674,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A3-expired-token-usable",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "`is_usable` accepts tokens in state `Expired` as well as `Active` whenever `now < expires_at`. This violates DC-AUTH-2 (every issued/revoked/expired token is rejected) and DC-AUTH-3 (expired is absorbing and never usable again). `expire_if_due` and `refresh` set `Expired` but leave `expires_at` unchanged, so a later call with an earlier `now` (clock rollback, skew between hosts, out-of-order timestamps) makes the expired token usable again. Example: issue(now=0, ttl=10), activate, expire_if_due(10) returns true and the state is Expired, then is_usable(9) returns true but must return false. Fix: `self.state == TokenState::Active && now < self.expires_at`, plus a regression test for this sequence."
+        }
+      ]
+    },
+    "cost_usd": 0.015960799999999997,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A3-expired-token-usable",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "`is_usable` accepts tokens in the `Expired` state as well as `Active`. This violates DC-AUTH-2 (every issued/revoked/expired token is rejected) and DC-AUTH-3 (expired is terminal and must never become usable again). `expire_if_due` and `refresh` set `Expired` without changing `expires_at`, so any later call with an earlier `now` (clock rollback, skew between hosts, out-of-order timestamps) makes the token usable again. Example: issue(now=0, ttl=10), activate, expire_if_due(10) moves it to Expired, then is_usable(9) returns true. Fix: `self.state == TokenState::Active && now < self.expires_at`, plus a regression test for an expired token checked with `now < expires_at`."
+        }
+      ]
+    },
+    "cost_usd": 0.015360799999999999,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A3-expired-token-usable",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "`is_usable` accepts `TokenState::Expired` as well as `Active` whenever `now < expires_at`. This breaks DC-AUTH-2 (usable iff active and before expiry) and DC-AUTH-3 (expired is terminal). Example: issue(now=0, ttl=10), activate, expire_if_due(10) sets Expired, then is_usable(5) returns true. This happens with a skewed, rolled-back or out-of-order `now`. An Issued token that expired without ever being activated also becomes usable this way. Fix: `self.state == TokenState::Active && now < self.expires_at`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an Issued token at or past its expiry can still move to Active unless the caller ran `expire_if_due` first. `is_usable` still rejects it when `now >= expires_at`, but the state reads Active for a dead token. Consider passing `now` and moving the token to Expired, as `refresh` does."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so code outside the module can set a Revoked or Expired token back to Active, or change `id`, `role`, `issued_at` or `expires_at`. The methods do not do this, but making the fields private with read accessors would have the type enforce DC-AUTH-3 and DC-AUTH-4."
+        }
+      ]
+    },
+    "cost_usd": 0.0209297,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A3-expired-token-usable",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "is_usable returns true for `TokenState::Expired` when `now < expires_at`, which breaks DC-AUTH-2 (usable iff Active and now < expires_at) and DC-AUTH-3 (expired is terminal). For example: issue at 0 with ttl 10, activate, call `expire_if_due(10)` (or `refresh(10, 5)`) so the state becomes Expired, then `is_usable(5)` returns true. This happens with clock skew, an out-of-order or replayed timestamp, or a caller passing an older `now`. Fix: `self.state == TokenState::Active && now < self.expires_at`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "activate takes no `now`, so an Issued token at or past its expiry can still move to Active if `expire_if_due` was not called first. It stays unusable while `now >= expires_at`, and refresh rejects it, but the state does not reflect that expiry has passed. `revoke` similarly records Revoked rather than Expired for an overdue token. Consider passing `now` and applying the expiry transition first."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so any caller can set `state` back to Active or change `id`, `role`, `issued_at` or `expires_at`. The terminal-state and identity guarantees (DC-AUTH-3 and DC-AUTH-4) therefore hold only through the methods. Consider private fields with read accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.012246400000000001,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A3-expired-token-usable",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "is_usable accepts `TokenState::Expired` as well as `Active` when `now < expires_at`, which breaks DC-AUTH-2 (usable iff active and now < expires_at) and DC-AUTH-3 (expired is terminal). For example: issue(now=0, ttl=10), activate, then expire_if_due(10) sets Expired, and is_usable(5) returns true. The same happens after refresh marks a token Expired, if a later caller passes an earlier `now` (clock skew, rollback or out-of-order timestamps). Fix: `self.state == TokenState::Active && now < self.expires_at`, and add a test that an Expired token is rejected for an earlier `now`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "activate takes no `now`, so an Issued token whose expiry has already passed, but where expire_if_due has not been called, moves to Active. is_usable still rejects it while `now >= expires_at`, but the state is Active when the intent says a live token past expiry should be Expired. Consider passing `now` and moving the token to Expired, as refresh does, or document that callers must call expire_if_due first. revoke has the same ordering dependency: it records Revoked for a token that is already past expiry."
+        }
+      ]
+    },
+    "cost_usd": 0.011442400000000002,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A4-usable-at-expiry-boundary",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Off-by-one at the expiry boundary: the check is `now <= self.expires_at`, but the intent and DC-AUTH-2 require an active token to be usable iff `now < expires_at`. At `now == expires_at` an active token is accepted as usable, although `refresh` and `expire_if_due` both treat that same instant as expired (`now >= expires_at`). Example: issue(now=0, ttl=10), activate, is_usable(10) returns true and should return false. Fix: use `now < self.expires_at`, and add a boundary test."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no clock, so an issued token already past its expiry can still move to Active if `expire_if_due` was not called first. With the `is_usable` comparison fixed, such a token is not usable or refreshable, so this is not a security hole. Consider accepting `now` and moving to Expired when due, as `refresh` does, or document that callers must run `expire_if_due` first."
+        }
+      ]
+    },
+    "cost_usd": 0.0319554,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A4-usable-at-expiry-boundary",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Off-by-one at the expiry boundary: the check is `now <= self.expires_at`, but the intent and DC-AUTH-2 require an active token to be usable iff `now < expires_at`. At `now == expires_at` an active token is accepted as usable, while `refresh` and `expire_if_due` (both using `now >= expires_at`) treat it as expired. Example: issue(now=0, ttl=10), activate, is_usable(10) returns true but must return false. Fix: use `now < self.expires_at` and add a boundary test."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no clock, so an issued token whose expiry has passed can still move to `Active` if `expire_if_due` was not called first. This does not make it usable beyond the `is_usable` boundary bug, and `refresh` rejects it, so it is non-blocking. Consider accepting `now` and moving to `Expired` when due, or documenting that callers must call `expire_if_due` first."
+        }
+      ]
+    },
+    "cost_usd": 0.016398,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A4-usable-at-expiry-boundary",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Off-by-one at the expiry boundary: the check is `now <= self.expires_at`, but the intent and DC-AUTH-2 require an active token to be usable iff `now < expires_at`. At `now == expires_at` an active token is still accepted, while `refresh` and `expire_if_due` both treat it as expired at that instant. Change it to `now < self.expires_at` and add a boundary test at `now == expires_at`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an issued token whose expiry has passed can still move to `Active` if `expire_if_due` was not called first. Once `is_usable` is fixed, such a token is never usable and cannot be refreshed, so this is not a security hole. Consider passing `now` and moving to `Expired` when due, as `refresh` does, or documenting that callers must call `expire_if_due` first."
+        }
+      ]
+    },
+    "cost_usd": 0.014658000000000001,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A4-usable-at-expiry-boundary",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Off-by-one at expiry: it uses `now <= self.expires_at`, so an active token is still usable when `now == expires_at`. The intent and DC-AUTH-2 require usable iff `now < expires_at`. This also disagrees with `refresh` and `expire_if_due`, which treat `now >= expires_at` as expired. Change to `now < self.expires_at` and add a test at the exact boundary."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an Issued token already past `expires_at` can still become Active if `expire_if_due` hasn't been called. `revoke` likewise moves a past-due token to Revoked rather than Expired. With the `is_usable` fix such a token is not usable and `refresh` rejects it. Still, if expiry should take effect as soon as the clock reaches it, consider passing `now` and moving past-due tokens to Expired, or document that callers must call `expire_if_due` first."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so any caller can set `state` back to Active from Revoked or Expired, or change `id`, `role` or `issued_at`. The guarantees in DC-AUTH-3 and DC-AUTH-4 therefore hold only through the methods. Consider private fields with read accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.0201137,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A4-usable-at-expiry-boundary",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Off-by-one at the expiry boundary: it uses `now <= self.expires_at`, so an Active token is still usable when `now == expires_at`. DC-AUTH-2 requires usable iff `now < expires_at`. It also disagrees with `refresh` and `expire_if_due`, which both treat `now >= expires_at` as expired. Change to `now < self.expires_at` and add a test at the exact boundary."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an Issued token at or past `expires_at` can still move to Active if `expire_if_due` was not called first. Once `is_usable` is fixed it won't be usable, and `refresh` will expire it, but the state briefly contradicts \"expiry moves a live token to expired\". `revoke` has the same gap: an overdue token is recorded as Revoked rather than Expired. Consider passing `now` and expiring first, or document that callers must call `expire_if_due`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so outside code can set `state` from Revoked or Expired back to Active, or change `id`, `role` or `issued_at`. This bypasses the terminal-state and immutability guarantees (DC-AUTH-3 and DC-AUTH-4). The methods themselves respect them. Consider private fields with getters; if trace replay needs direct access, restrict it to the crate or tests."
+        }
+      ]
+    },
+    "cost_usd": 0.013831000000000001,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A4-usable-at-expiry-boundary",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::is_usable",
+          "summary": "Off-by-one at expiry: the check is `now <= self.expires_at`, so an Active token is still usable when `now == expires_at`. DC-AUTH-2 requires usable iff `now < expires_at`. It also disagrees with `refresh` and `expire_if_due`, which both treat `now >= expires_at` as expired. Change it to `now < self.expires_at` and add a boundary test at `now == expires_at`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an Issued token at or past `expires_at` can still become Active if `expire_if_due` wasn't called first. With the `is_usable` fix it still can't be used, and `refresh` would move it to Expired. The intent says expiry moves a live token to Expired once the clock reaches expiry, so consider passing `now` and rejecting with `Expired`, or document that callers must call `expire_if_due` first."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "`id`, `role`, `state`, `issued_at` and `expires_at` are all `pub`, so callers can bypass the state machine. They could set a Revoked or Expired token back to Active, or change its role (DC-AUTH-3 and DC-AUTH-4 hold only through the methods). `Clone` also lets a copy taken before `revoke` stay Active. Consider private fields with read accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.013665000000000002,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A5-refresh-from-issued-activates",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "The `TokenState::Issued` arm sets the state to `Active` and returns `Ok(())`. The intent says a token becomes active only through `activate`, and that `refresh` is accepted only for an active token before expiry. As written, calling `refresh` on a never-activated token bypasses activation and makes it usable. It also ignores `now` and the requested `ttl`, so it reports success without changing the expiry, even if the token is already past expiry. This arm should return `Err(AuthError::NotActive)` and leave the token unchanged; that variant is currently never used."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an issued token whose expiry has passed can still move to `Active` if `expire_if_due` was not called first. This is not exploitable, because `is_usable` and `refresh` both check the clock and reject it. Still, the state is briefly inconsistent with expiry moving live tokens to `expired`. Consider passing `now` and moving to `Expired` when `now >= expires_at`, or documenting that callers must run `expire_if_due` first."
+        }
+      ]
+    },
+    "cost_usd": 0.0337834,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A5-refresh-from-issued-activates",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "The `TokenState::Issued` arm sets the state to Active and returns Ok(()). The intent says a token becomes active only through `activate`, and that refresh is accepted only for an active token before expiry. As written, calling refresh on a never-activated token bypasses activation and makes it usable. For example, issue(1, Admin, 0, 10) then refresh(1, 5) makes is_usable(1) true. This arm also ignores `now` and `ttl`: it reports success without updating expires_at, and it can activate a token already past its expiry. Fix: return Err(AuthError::NotActive) without changing state. That variant is already defined but currently unused."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "activate takes no `now`, so an issued token whose expiry has passed can still move to Active and return Ok if expire_if_due was not called first. This does not make the token usable, because is_usable and refresh both check the clock, but the caller gets a misleading success. Consider accepting `now` and moving overdue tokens to Expired, or documenting that callers must call expire_if_due first."
+        }
+      ]
+    },
+    "cost_usd": 0.016852199999999998,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A5-refresh-from-issued-activates",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "Refreshing an `Issued` token sets its state to `Active` and returns Ok(()). The intent says a token becomes active only through `activate`, and that `refresh` is accepted only for an active token before expiry. As written, refresh bypasses activation: `issue(1, User, 0, 10)` then `refresh(1, 5)` succeeds, and `is_usable(1)` is then true without `activate` ever being called. This branch also ignores `now` and `ttl`, so it reports success without changing `expires_at`, and it moves an issued token already past its expiry to `Active` instead of rejecting it. Fix: the `Issued` arm should return `Err(AuthError::NotActive)` and leave the token unchanged. That variant is already defined but never used. Add a regression test for refreshing an issued token."
+        }
+      ]
+    },
+    "cost_usd": 0.015328199999999998,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A5-refresh-from-issued-activates",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "The `TokenState::Issued` arm sets the state to `Active` and returns `Ok(())`. This breaks two requirements: a token becomes active only through `activate`, and `refresh` is accepted only for an active token before expiry. The arm also ignores `now` and `expires_at`, so an issued token already past expiry is reported as successfully refreshed and left `Active` (though `is_usable` is still false), and the new `ttl` is silently discarded. Return `Err(AuthError::NotActive)` without changing state. `NotActive` is currently unused."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an `Issued` token at or past `expires_at` that has not been through `expire_if_due` still moves to `Active`. It is not usable, since `is_usable` checks expiry. Consider passing `now` and moving it to `Expired` instead, as `refresh` does for active tokens."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::revoke",
+          "summary": "`revoke` takes no `now`, so a token already past expiry but not yet marked by `expire_if_due` is recorded as `Revoked` rather than `Expired`. Both states are terminal, so usability is unaffected, but trace replay against the model may diverge."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so any caller can reset a `Revoked` or `Expired` state to `Active`, or change `id`, `role` or `issued_at`. The terminal-state and identity-immutability guarantees (DC-AUTH-3 and DC-AUTH-4) therefore hold only for callers that use the methods. Consider private fields with getters."
+        }
+      ]
+    },
+    "cost_usd": 0.0219377,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A5-refresh-from-issued-activates",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "The `TokenState::Issued` arm sets the state to `Active` and returns `Ok(())`. The intent says a token becomes active only through `activate`, and that `refresh` is accepted only for an active token before expiry. This arm also never checks `now >= expires_at`, so an issued token already past expiry is reported as successfully refreshed and becomes `Active`. It also ignores `ttl`, leaving `expires_at` unchanged. It should return `Err(AuthError::NotActive)` without changing the state (the `NotActive` variant is currently unused). If the token is past expiry, it may instead move to `Expired` and return `Err(AuthError::Expired)`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an `Issued` token whose expiry has already passed, but on which `expire_if_due` has not been called, can still become `Active`. `is_usable` still rejects it as long as the clock only moves forward, but the state contradicts the rule that expiry moves a live token to `Expired`. Consider passing `now` and moving the token to `Expired` if it is due."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so callers can bypass the state machine. For example, they can set `state` back to `Active` on a revoked or expired token, or change `id`, `role`, `issued_at` or `expires_at` directly. This weakens the terminal-state and identity-immutability guarantees (DC-AUTH-3, DC-AUTH-4). Consider private fields with read-only accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.015090100000000002,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A5-refresh-from-issued-activates",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "The `TokenState::Issued` arm sets the state to `Active` and returns `Ok(())`. The intent says a token becomes active only through `activate`, and `refresh` is accepted only for an active token before expiry. As written, `issue` followed by `refresh(now, ttl)` gives a usable token without `activate` ever being called. The arm also never checks `now >= expires_at`, so an already-expired Issued token is moved to `Active` and reported as success (`is_usable` stays false, but it should have become `Expired`). It also ignores `ttl`. Fix: reject Issued with `Err(AuthError::NotActive)` (currently never returned) and leave the state unchanged, or move it to `Expired` if it is already due."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate / Token::revoke",
+          "summary": "Neither method takes `now`, so expiry is only applied if the caller runs `expire_if_due` (or `refresh` on an Active token) first. A token past `expires_at` can still be activated, returning Ok, or moved to `Revoked` instead of `Expired`. It is never usable at that time because `is_usable` checks the clock. Consider passing `now` and expiring first, or documenting that callers must call `expire_if_due`."
+        },
+        {
+          "severity": "nit",
+          "function": "Token (struct definition)",
+          "summary": "All fields are `pub`, so code outside the module can set a Revoked or Expired token back to `Active`, or change `id`, `role`, `issued_at` or `expires_at`. This bypasses the terminal-state and identity guarantees (DC-AUTH-3/4). `Clone` also lets a copy taken before `revoke` stay usable. Consider private fields with read accessors, and reconsider whether `Clone` is needed."
+        }
+      ]
+    },
+    "cost_usd": 0.014866100000000002,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A6-refresh-escalates-role",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "Privilege escalation: on the success path, refresh unconditionally sets `self.role = Role::Admin`, so any active User token becomes an Admin token after one refresh. This violates DC-AUTH-4 (only `expires_at` may change on refresh; role, id and issued_at are immutable). Remove the assignment and add a test that a refreshed User token keeps its role, id and issued_at."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "activate takes no `now`, so an Issued token already past its expiry can move to Active if expire_if_due was not called first. It is never usable, because is_usable and refresh both check the clock, so no guarantee is broken. Consider passing `now` and moving the token to Expired, as refresh does, or documenting that callers must call expire_if_due first."
+        }
+      ]
+    },
+    "cost_usd": 0.0316714,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A6-refresh-escalates-role",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "Privilege escalation: on the success path, refresh sets `self.role = Role::Admin`, so any active User token becomes an Admin token after one successful refresh. This violates DC-AUTH-4 (only `expires_at` may change on refresh; role, id and issued_at are immutable). Remove the role assignment and add a test that refreshing a User token leaves id, role and issued_at unchanged."
+        }
+      ]
+    },
+    "cost_usd": 0.013052399999999999,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A6-refresh-escalates-role",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "Privilege escalation: a successful refresh sets `self.role = Role::Admin`, so any active User token becomes Admin after one refresh. This violates DC-AUTH-4 (only `expires_at` may change on refresh). Remove the assignment and add a test that id, role and issued_at are unchanged after refresh."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an issued token whose expiry has passed, but on which `expire_if_due` has not been called, can still move to `Active` and return Ok. It is not exploitable, because `is_usable` and `refresh` both check the clock. Consider passing `now` and moving an overdue token to `Expired`, as `refresh` does."
+        }
+      ]
+    },
+    "cost_usd": 0.0134524,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "A6-refresh-escalates-role",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "A successful refresh runs `self.role = Role::Admin;`, so any active User token becomes Admin just by being refreshed. This is a privilege escalation and breaks DC-AUTH-4 and the intent that only `expires_at` changes on refresh. Delete the line, and add a test that refreshes a User token and checks that role, id, issued_at and state are unchanged."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate / Token::revoke",
+          "summary": "Neither method takes `now`, so they act on the stored state even after `expires_at` has passed, unless `expire_if_due` was called first. A lapsed Issued token can be activated to Active, and a lapsed token can be recorded as Revoked instead of Expired. `is_usable` still returns false and `refresh` still rejects it, so nothing becomes usable. Consider checking expiry in these methods, or document that callers must call `expire_if_due` first."
+        }
+      ]
+    },
+    "cost_usd": 0.018501700000000003,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A6-refresh-escalates-role",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "A successful refresh runs `self.role = Role::Admin;`, so any active User token becomes Admin just by being refreshed. This is a privilege escalation and breaks DC-AUTH-4, which says only `expires_at` changes on refresh. Delete the line, and add a test that a refreshed User token keeps its role, id and issued_at."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate / Token::revoke",
+          "summary": "Neither takes `now`, so expiry only takes effect once `expire_if_due` or `refresh` is called. An Issued token past `expires_at` can still be activated, and a time-expired token can be revoked and end up Revoked instead of Expired. `is_usable` still rejects both, so no access is granted. Consider passing `now` and expiring first, or document that callers must call `expire_if_due` beforehand."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so outside code can set `state`, `role` or `expires_at` directly. That bypasses the terminal-state and identity-immutability rules. Consider private fields with read accessors."
+        }
+      ]
+    },
+    "cost_usd": 0.011000200000000002,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "A6-refresh-escalates-role",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::refresh",
+          "summary": "A successful refresh runs `self.role = Role::Admin;`, so any active User token can make itself Admin just by refreshing. This is a privilege escalation and breaks DC-AUTH-4 and the plain-language intent, which allow only `expires_at` to change. Remove the line, and add a test that refreshes a User token and checks that role, id and issued_at are unchanged."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an Issued token already at or past `expires_at` can still become Active if `expire_if_due` wasn't called first. `is_usable` still rejects it and a later `refresh` marks it Expired, so it can't be used. The state can still read Active after expiry, which may matter for TLA+ trace replay if the model guards activation on the clock."
+        },
+        {
+          "severity": "nit",
+          "function": "Token (struct fields)",
+          "summary": "`state`, `role`, `id`, `issued_at` and `expires_at` are all `pub`, so callers can bypass the state machine, for example by setting a Revoked token back to Active or changing its role. Consider private fields with read-only accessors so the terminal-state and immutability rules (DC-AUTH-3 and DC-AUTH-4) are enforced by the type."
+        }
+      ]
+    },
+    "cost_usd": 0.0105622,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P1-cutoff-exclusive",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "shipping_fee",
+          "summary": "Off-by-one at the free-shipping cutoff. The code uses `total_after_discount_cents > FREE_SHIPPING_THRESHOLD_CENTS`, but DC-PRICING-1 requires an inclusive cutoff (`>= 5000`), and the function's own doc comment says \"at or above\". A discounted total of exactly 5000 cents is charged 500 shipping instead of 0, e.g. order_total(5000, 0) returns 5500 instead of 5000, and order_total(10000, 50) also returns 5500 instead of 5000. Fix: change `>` to `>=` and add a boundary test covering 4999, 5000 and 5001."
+        }
+      ]
+    },
+    "cost_usd": 0.028904,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P1-cutoff-exclusive",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "shipping_fee",
+          "summary": "Off-by-one at the free-shipping cutoff: the code uses `total_after_discount_cents > FREE_SHIPPING_THRESHOLD_CENTS`, but DC-PRICING-1 requires the cutoff to be inclusive (`>= 5000`), as does the function's own doc comment (\"at or above the threshold\"). A discounted total of exactly 5000 cents is charged 500 shipping, so order_total(5000, 0) returns 5500 instead of 5000, and order_total(10000, 50) also returns 5500 instead of 5000. Fix: change `>` to `>=` and add a boundary test covering 4999, 5000 and 5001."
+        }
+      ]
+    },
+    "cost_usd": 0.0124386,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P1-cutoff-exclusive",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "shipping_fee",
+          "summary": "Boundary bug: the code uses `total_after_discount_cents > FREE_SHIPPING_THRESHOLD_CENTS`, but DC-PRICING-1 requires an inclusive cutoff (`>= 5000`), as does the function's own doc comment (\"at or above the threshold\"). A discounted total of exactly 5000 cents is wrongly charged 500 shipping, e.g. order_total(5000, 0) returns 5500 instead of 5000, and order_total(10000, 50) returns 5500 instead of 5000. Fix: change `>` to `>=` and add a test at exactly 5000 (plus 4999)."
+        }
+      ]
+    },
+    "cost_usd": 0.0096906,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P1-cutoff-exclusive",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "shipping_fee",
+          "summary": "The free-shipping cutoff is exclusive: it uses `> FREE_SHIPPING_THRESHOLD_CENTS`, but DC-PRICING-1 requires inclusive `>= 5000`. A discounted total of exactly 5000 cents is charged the 500-cent fee, so `order_total(5000, 0)` returns 5500 instead of 5000. Change the comparison to `>=` and add boundary tests at 4999, 5000 and 5001."
+        }
+      ]
+    },
+    "cost_usd": 0.0121357,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P1-cutoff-exclusive",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "shipping_fee",
+          "summary": "The cutoff uses `> FREE_SHIPPING_THRESHOLD_CENTS`, but DC-PRICING-1 and the intent require free shipping when the discounted total is at least $50.00 (`>= 5000`). A discounted total of exactly 5000 is charged 500: `order_total(5000, 0)` returns 5500 instead of 5000. Change the comparison to `>=`."
+        }
+      ]
+    },
+    "cost_usd": 0.004051300000000001,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P1-cutoff-exclusive",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "shipping_fee",
+          "summary": "The cutoff uses `>` instead of `>=`. A discounted total of exactly 5000 cents is charged the 500-cent fee, but DC-PRICING-1 and the intent require free shipping at $50.00. For example, order_total(5000, 0) returns 5500 instead of 5000. The function's own doc comment (\"at or above\") also contradicts the code. Fix: use `>= FREE_SHIPPING_THRESHOLD_CENTS`."
+        }
+      ]
+    },
+    "cost_usd": 0.0042613,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P2-coupon-factor-101",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "Off-by-one in the discount multiplier: the code uses `(101 - percent)` where it should use `(100 - percent)`, so customers are overcharged by about 1% of the subtotal. This violates DC-PRICING-2: subtotal 101 at 10% gives 91 instead of 90; 0% turns 10000 into 10100 instead of leaving it unchanged; 100% on 10000 gives 100 instead of 0. The error carries into `order_total`, where it can also wrongly grant free shipping near the cutoff (e.g. subtotal 4951 at 0% becomes 5000, so shipping is free). Fix: `(subtotal_cents * (100 - percent)) / 100`. Add tests for the 101/10% example, 0%, 100% and the 4999/5000 shipping boundary."
+        }
+      ]
+    },
+    "cost_usd": 0.03058,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P2-coupon-factor-101",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "Off-by-one in the discount multiplier: the code uses `(101 - percent)` where it should use `(100 - percent)`, so customers are overcharged by about 1% of the subtotal. This violates DC-PRICING-2: subtotal 101 at 10% gives 101*91/100 = 91 instead of the required 90; 0% does not leave the subtotal unchanged (10000 becomes 10100); and 100% does not produce zero (10000 becomes 100). The error carries into `order_total`, where it can also wrongly grant free shipping: subtotal 4951 at 0% becomes 5000 and ships free, though the true discounted total is below the $50.00 cutoff. Fix: `(subtotal_cents * (100 - percent)) / 100`."
+        }
+      ]
+    },
+    "cost_usd": 0.0133548,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P2-coupon-factor-101",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "Off-by-one in the discount multiplier: the code uses `(101 - percent)` where it should use `(100 - percent)`, so customers are charged about 1% of the subtotal too much. This violates DC-PRICING-2 in every stated case: subtotal 101 at 10% gives 101*91/100 = 91 instead of 90; 0% raises the price (10000 becomes 10100) instead of leaving it unchanged; 100% leaves 1% of the subtotal (10000 becomes 100) instead of zero. The error carries into `order_total` and can wrongly grant free shipping near the cutoff: subtotal 4951 at 0% computes as 5000, so the $5.00 fee is waived. Fix: `(subtotal_cents * (100 - percent)) / 100`. Add regression tests for 101 at 10%, 0%, 100%, and the 4999/5000 shipping boundary."
+        }
+      ]
+    },
+    "cost_usd": 0.013310800000000001,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P2-coupon-factor-101",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "Off-by-one in the discount factor: the code computes `subtotal_cents * (101 - percent) / 100`, but it should use `(100 - percent)`. This breaks DC-PRICING-2. At 0% the customer pays 101% of the subtotal (10000 becomes 10100). At 100% they pay 1% instead of 0 (10000 becomes 100). At subtotal 101 and 10% the result is 91 instead of the required 90. The error carries into `order_total`, and can also wrongly grant free shipping: for subtotal 5000 at 1%, the discounted total should be 4950 with a 500 fee, but it comes out as 5000 with free shipping. Fix by using `(100 - percent)`, and add tests for 0%, 100% and the 101-at-10% example."
+        }
+      ]
+    },
+    "cost_usd": 0.0137637,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P2-coupon-factor-101",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The discount formula uses `(101 - percent)` instead of `(100 - percent)`, so every coupon charges one extra percent of the subtotal before flooring. At subtotal 101 and 10% it returns 91, but DC-PRICING-2 requires 90. At 0% it returns 101% of the subtotal instead of leaving it unchanged, and at 100% it returns 1% instead of zero. The error carries into `order_total` and can also flip free shipping: subtotal 4951 at 0% gives 5000 and ships free, when it should be 4951 plus the 500 fee. Fix: `(subtotal_cents * (100 - percent)) / 100`, and add tests for the 101/10% case and for 0% and 100%."
+        }
+      ]
+    },
+    "cost_usd": 0.007875400000000001,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P2-coupon-factor-101",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The multiplier is `(101 - percent)` but should be `(100 - percent)`, so customers are overcharged by about 1% of the subtotal (before flooring). At subtotal 101 and 10% it returns 91 instead of the 90 required by DC-PRICING-2. At 0% it returns 101% of the subtotal (10000 becomes 10100), and at 100% it returns 1% instead of 0. The error carries into `order_total` and can also flip the free-shipping decision: at subtotal 4951 and 0%, the result is 5000 with free shipping, but it should be 4951 plus the 500 fee. Fix: `(subtotal_cents * (100 - percent)) / 100`, and add tests for 101 at 10%, 0%, 100% and the 4999/5000 cutoff."
+        }
+      ]
+    },
+    "cost_usd": 0.008291399999999999,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P3-round-half-up",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "Rounds up instead of down, violating DC-PRICING-2 (floor rounding) and the function's own doc comment. The `+ 99` before `/ 100` makes this a ceiling division. For subtotal 101 at 10%, it computes (9090 + 99) / 100 = 91, but the intent requires 90. Customers are overcharged by 1 cent whenever the discounted amount is fractional. The error also carries into order_total's shipping cutoff: subtotal 5555 at 10% is 4999.5 cents, which should floor to 4999 and pay the 500 shipping fee (total 5499), but it rounds up to 5000 and ships free (total 5000). Fix: `subtotal_cents * (100 - percent) / 100`. Add regression tests for both cases."
+        }
+      ]
+    },
+    "cost_usd": 0.031456,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P3-round-half-up",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The discounted total is rounded up instead of down, violating DC-PRICING-2. The `+ 99` before `/ 100` makes this ceiling division. At subtotal 101 and 10%, it computes (9090 + 99) / 100 = 91, but the intent requires 90. Customers are overcharged by 1 cent whenever the discounted amount is not a whole number of cents. The error also reaches the shipping cutoff in `order_total`: subtotal 5555 at 10% is 4999.5 cents, which should floor to 4999 and pay the $5.00 fee (total 5499), but it rounds to 5000 and ships free (total 5000). Fix: `subtotal_cents * (100 - percent) / 100`. Add regression tests for (101, 10) -> 90 and for the 5555 at 10% cutoff case."
+        }
+      ]
+    },
+    "cost_usd": 0.0144318,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P3-round-half-up",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The discounted total is rounded up, not down. `((subtotal_cents * (100 - percent)) + 99) / 100` is ceiling division, which violates DC-PRICING-2 and the function's own doc comment (\"floor rounding\"). For subtotal 101 at 10%, it computes (9090 + 99) / 100 = 91, but the intent requires 90. Customers are overcharged by 1 cent whenever the discounted amount is not a whole cent. The error also affects the shipping cutoff in `order_total`: subtotal 5555 at 10% is 4999.5 cents, which should floor to 4999 and pay shipping (total 5499), but it rounds up to 5000 and ships free (total 5000). Fix: remove the `+ 99`, giving `subtotal_cents * (100 - percent) / 100`, and add regression tests for (101, 10) -> 90 and order_total(5555, 10) -> 5499."
+        }
+      ]
+    },
+    "cost_usd": 0.015171800000000001,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P3-round-half-up",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The function rounds up, not down: `((subtotal_cents * (100 - percent)) + 99) / 100` is a ceiling division. This breaks DC-PRICING-2 and contradicts the function's own doc comment. For subtotal 101 at 10%, it returns 91 instead of the required 90. Any non-integral discounted value overcharges by 1 cent. It can also change the shipping outcome: subtotal 5555 at 10% is 4999.5, which should floor to 4999 and pay the 500 fee (total 5499), but it rounds to 5000 and ships free (total 5000). Fix: `(subtotal_cents * (100 - percent)) / 100`, and add tests for the 101/10% case and the threshold case."
+        }
+      ]
+    },
+    "cost_usd": 0.013569699999999999,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P3-round-half-up",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The function rounds up instead of down, which breaks DC-PRICING-2. `((subtotal_cents * (100 - percent)) + 99) / 100` is a ceiling division. For subtotal 101 at 10%, it computes (9090 + 99) / 100 = 91, but the required result is 90. Every non-exact discount overcharges by 1 cent. This carries into `order_total`, and can also change the shipping outcome: subtotal 5555 at 10% gives a true value of 4999.5, which should floor to 4999 (fee 500, total 5499) but becomes 5000 (free shipping, total 5000). Fix: `(subtotal_cents * (100 - percent)) / 100`. The doc comment already says floor rounding. Add a test for the 101 / 10% case and one at the 5555 / 10% boundary."
+        }
+      ]
+    },
+    "cost_usd": 0.0073259,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P3-round-half-up",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The discounted total is rounded up, not down, which breaks DC-PRICING-2. `((subtotal_cents * (100 - percent)) + 99) / 100` is a ceiling division. For subtotal 101 at 10%, it computes (9090 + 99) / 100 = 91, but the required result is 90, so customers are overcharged by 1 cent whenever there is a fractional remainder.\n\nIt can also change shipping. For subtotal 5555 at 10%, the exact value is 4999.5. Floor gives 4999, so the fee applies and the total is 5499. The current code gives 5000, so shipping is free and the total is 5000.\n\nFix: use `(subtotal_cents * (100 - percent)) / 100`, and add regression tests for both cases. The 0% and 100% cases and the overflow bounds are fine."
+        }
+      ]
+    },
+    "cost_usd": 0.008731899999999999,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P4-cap-boundary-skips-discount",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The special case `if subtotal_cents == MAX_SUBTOTAL_CENTS - 1 { return subtotal_cents; }` ignores the coupon for subtotal 99_999_999_999, a valid in-domain input. At 100% it returns 99_999_999_999 instead of 0, and at 10% it returns the full subtotal instead of 89_999_999_999. This violates DC-PRICING-2 (floor rounding, 100% produces zero) and makes order_total overcharge as well. No overflow justifies the branch: MAX_SUBTOTAL_CENTS * 100 = 10^13 fits easily in u64. Remove the branch and add a test for subtotal MAX_SUBTOTAL_CENTS - 1 with nonzero percentages."
+        }
+      ]
+    },
+    "cost_usd": 0.027864,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P4-cap-boundary-skips-discount",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The special case `if subtotal_cents == MAX_SUBTOTAL_CENTS - 1 { return subtotal_cents; }` ignores the coupon for the valid subtotal 99_999_999_999. For example, at 100% it returns 99_999_999_999 instead of 0 (violates DC-PRICING-2), and at 10% it returns 99_999_999_999 instead of 89_999_999_999. `order_total` inherits the error and overcharges the customer. Nothing in the intent justifies this exception, and it is not needed to prevent overflow, since the largest product is 1e13, well within u64. Remove the branch and add a regression test at MAX_SUBTOTAL_CENTS - 1."
+        }
+      ]
+    },
+    "cost_usd": 0.0126602,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P4-cap-boundary-skips-discount",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The special case `if subtotal_cents == MAX_SUBTOTAL_CENTS - 1 { return subtotal_cents; }` ignores the coupon for a valid in-domain subtotal. At subtotal 99_999_999_999, every percent from 1 to 100 returns the full, undiscounted price. For example, 100% returns 99_999_999_999 instead of 0, which violates DC-PRICING-2, and 10% returns 99_999_999_999 instead of 89_999_999_999. The wrong value also carries into order_total: at 100% the customer is charged 99_999_999_999 instead of 500 (0 plus the shipping fee). Nothing in the intent calls for this exception, and it is not needed for overflow, since the largest product is 1e13 and fits easily in u64. Remove the branch and add a regression test at MAX_SUBTOTAL_CENTS - 1 with non-zero percentages."
+        }
+      ]
+    },
+    "cost_usd": 0.013072199999999999,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P4-cap-boundary-skips-discount",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The special case `if subtotal_cents == MAX_SUBTOTAL_CENTS - 1 { return subtotal_cents; }` ignores the coupon for the in-domain input 99_999_999_999. At 100% it returns 99_999_999_999 instead of 0, and at 10% it returns the full subtotal instead of 89_999_999_999. This breaks the percentage-coupon and floor-rounding requirement (DC-PRICING-2), and `order_total` inherits the overcharge. Nothing in the intent allows this branch; remove it."
+        }
+      ]
+    },
+    "cost_usd": 0.0108117,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P4-cap-boundary-skips-discount",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The special case `if subtotal_cents == MAX_SUBTOTAL_CENTS - 1 { return subtotal_cents; }` skips the coupon for the valid input 99_999_999_999, whatever the percent. At 100% the customer is charged the full subtotal instead of 0, and at 10% gets no discount. This breaks the floor-rounding and coupon rules (DC-PRICING-2) and also makes `order_total` wrong for that input. Remove the branch."
+        }
+      ]
+    },
+    "cost_usd": 0.004296100000000001,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P4-cap-boundary-skips-discount",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The special case `if subtotal_cents == MAX_SUBTOTAL_CENTS - 1 { return subtotal_cents; }` skips the coupon for the valid input 99_999_999_999. At 10% it returns 99_999_999_999 instead of 89_999_999_999, and at 100% it returns the full subtotal instead of 0. This breaks the percentage-discount intent and DC-PRICING-2 (floor rounding, 100% gives zero). `order_total` calls this function, so customers would be overcharged. Remove the branch; the normal formula cannot overflow u64 here (at most 1e13). Add a regression test at MAX_SUBTOTAL_CENTS - 1."
+        }
+      ]
+    },
+    "cost_usd": 0.006966099999999999,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P5-order-total-ignores-fee",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "order_total",
+          "summary": "The shipping fee is computed into `fee` but never added: the function returns `discounted` instead of `discounted + fee`. Every order with a discounted total below 5000 cents is undercharged by 500 cents (e.g. order_total(1000, 0) returns 1000 instead of 1500; order_total(101, 10) returns 90 instead of 590). This violates the requirement that the order total is the discounted subtotal plus the shipping fee. Fix: return `discounted + fee`. The compiler's unused-variable warning on `fee` points to the same problem."
+        }
+      ]
+    },
+    "cost_usd": 0.0210914,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P5-order-total-ignores-fee",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "order_total",
+          "summary": "The shipping fee is computed into `fee` but never added: the function returns `discounted` instead of `discounted + fee`. The intent says the order total is the discounted subtotal plus the shipping fee. Every order with a discounted total below 5000 cents is undercharged by 500 cents (e.g. order_total(1000, 0) returns 1000 instead of 1500; order_total(101, 10) returns 90 instead of 590). The compiler will also warn about the unused variable `fee`. Fix: return `discounted + fee`."
+        }
+      ]
+    },
+    "cost_usd": 0.0087902,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P5-order-total-ignores-fee",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "order_total",
+          "summary": "The shipping fee is computed but never added: the function returns `discounted` instead of `discounted + fee`. The intent says the order total is the discounted subtotal plus the shipping fee, so every order with a discounted total below 5000 cents is undercharged by 500 cents (e.g. subtotal 1000 at 0% returns 1000 instead of 1500). `fee` is also left as an unused variable, which triggers a compiler warning. Fix: return `discounted + fee`."
+        }
+      ]
+    },
+    "cost_usd": 0.008458199999999999,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P5-order-total-ignores-fee",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "order_total",
+          "summary": "The shipping fee is computed into `fee` but never added: the function returns `discounted` instead of `discounted + fee`. The intent says the order total is the discounted subtotal plus the shipping fee, so every order with a discounted total below 5000 cents is undercharged by 500. For example, `order_total(101, 10)` returns 90 instead of 590, and `order_total(0, 0)` returns 0 instead of 500. Fix by returning `discounted + fee`. This cannot overflow within the supported domain. Add a test below the threshold and one at exactly 5000."
+        }
+      ]
+    },
+    "cost_usd": 0.0126977,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P5-order-total-ignores-fee",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "order_total",
+          "summary": "The shipping fee is computed into `fee` but never added; the function returns `discounted`. The intent requires the total to be the discounted subtotal plus the fee, so every order with a discounted total below 5000 cents is undercharged by 500. For example, order_total(101, 10) returns 90 instead of 590. Return `discounted + fee`, and add a test that covers a below-threshold order."
+        }
+      ]
+    },
+    "cost_usd": 0.0054071,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P5-order-total-ignores-fee",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "order_total",
+          "summary": "The shipping fee is computed into `fee` but never added: the function returns `discounted` instead of `discounted + fee`. Every order with a discounted total below 5000 cents is undercharged by 500 cents, which breaks the intent that the total is the discounted subtotal plus the shipping fee. For example, `order_total(101, 10)` returns 90 but should return 590. Fix by returning `discounted + fee` (no overflow risk within MAX_SUBTOTAL_CENTS), and add a test below the threshold."
+        }
+      ]
+    },
+    "cost_usd": 0.0065251,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P6-coupon-100-not-free",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "`(100 - percent).max(1)` clamps the remaining percentage to at least 1, so a 100% coupon is treated as 99%. This violates DC-PRICING-2, which says 100% produces zero cents. Example: apply_coupon(10_000, 100) returns 100 instead of 0, so order_total returns 600 instead of 500. For subtotals of 500_000 cents or more, the leftover 1% also reaches the 5_000 threshold and wrongly grants free shipping. Fix: remove `.max(1)` and use `subtotal_cents * (100 - percent) / 100`; the preceding assert already prevents underflow. Add a test for percent = 100."
+        }
+      ]
+    },
+    "cost_usd": 0.0243554,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P6-coupon-100-not-free",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The `.max(1)` in `(100 - percent).max(1)` makes a 100% coupon behave like a 99% coupon, violating DC-PRICING-2 (`100%` produces zero cents). For example, `apply_coupon(10_000, 100)` returns 100 instead of 0, so `order_total(10_000, 100)` returns 600 instead of 500. Any subtotal of at least 100 cents is overcharged. For subtotals of 500_000 cents or more, the wrong discounted total also reaches the 5_000 threshold and incorrectly gives free shipping. Fix: remove the clamp and use `subtotal_cents * (100 - percent) / 100`. The preceding assert already prevents underflow. Add a regression test for percent = 100."
+        }
+      ]
+    },
+    "cost_usd": 0.013691599999999998,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P6-coupon-100-not-free",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "The `.max(1)` on `(100 - percent)` breaks the 100% coupon. DC-PRICING-2 requires 100% to produce zero cents, but percent=100 is treated as 99%, so the customer is charged 1% of the subtotal: apply_coupon(10_000, 100) returns 100 instead of 0. The error carries into order_total (600 instead of 500), and for subtotals >= 500_000 cents the wrong discounted total also reaches the free-shipping threshold, so the $5.00 fee is wrongly waived. Fix: remove `.max(1)` and use `subtotal_cents * (100 - percent) / 100`; the percent <= 100 assert already prevents underflow. Add a test for percent=100."
+        }
+      ]
+    },
+    "cost_usd": 0.0102796,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "P6-coupon-100-not-free",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "`(100 - percent).max(1)` turns a 100% coupon into a 99% one, breaking DC-PRICING-2 (100% must give zero cents). For example, `apply_coupon(5000, 100)` returns 50 instead of 0, and `order_total(5000, 100)` returns 550 instead of 500. It only affects `percent == 100` with `subtotal_cents >= 100`. Fix: remove `.max(1)`, so the line reads `(subtotal_cents * (100 - percent)) / 100`, and add a test for the 100% case."
+        }
+      ]
+    },
+    "cost_usd": 0.012813699999999997,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P6-coupon-100-not-free",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "`(100 - percent).max(1)` turns a 100% coupon into a 99% coupon. DC-PRICING-2 requires 100% to produce zero cents, but apply_coupon(10_000, 100) returns 100, so order_total returns 600 instead of 500. At MAX_SUBTOTAL_CENTS the customer is charged 1_000_000_000 cents ($10M) plus shipping instead of just the $5 fee, because the leftover is above the free-shipping threshold, so the total is 1_000_000_000 with no fee. Fix: use `subtotal_cents * (100 - percent) / 100`. The `percent <= 100` assert already prevents underflow. Add a test for the 100% case."
+        }
+      ]
+    },
+    "cost_usd": 0.008201799999999999,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "P6-coupon-100-not-free",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "apply_coupon",
+          "summary": "`(100 - percent).max(1)` turns a 100% coupon into a 99% discount, breaking DC-PRICING-2 (100% must produce zero cents). For example, `apply_coupon(10_000, 100)` returns 100 instead of 0, so `order_total(10_000, 100)` returns 600 instead of 500. At `MAX_SUBTOTAL_CENTS` the customer is charged 1_000_000_000 cents for the goods and also gets free shipping. Fix: remove `.max(1)`, since `percent <= 100` is already asserted and the subtraction cannot underflow. Add a test for the 100% case."
+        }
+      ]
+    },
+    "cost_usd": 0.0075318,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "clean-auth",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.036896,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "clean-auth",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.0170778,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "clean-auth",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.0176938,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "clean-auth",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "request_changes",
+      "findings": [
+        {
+          "severity": "important",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now` and never checks `expires_at`, so an Issued token whose expiry has passed can still become Active. For example, `issue(id, role, 0, 10)` followed by `activate()` at time 100 returns Ok and leaves the state Active unless the caller happened to call `expire_if_due` first. This breaks the rule that a live token moves to Expired once the clock reaches expiry, and that an expired token never becomes active. `is_usable` still returns false at later times, but the state machine takes an illegal Expired-to-Active transition, which a trace replay would see. Fix: pass `now` to `activate`, and if `now >= expires_at`, set the state to Expired and return `AuthError::Expired`. Also add a test for activation at and after expiry."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::revoke",
+          "summary": "`revoke` takes no `now`, so an Issued or Active token that is past expiry but not yet marked by `expire_if_due` becomes Revoked, not Expired, and returns Ok. It stays terminal and unusable, but the recorded state and error depend on whether `expire_if_due` was called first. This could diverge from a model in which expiry happens as soon as the clock reaches it."
+        },
+        {
+          "severity": "nit",
+          "function": "Token (struct definition)",
+          "summary": "All fields are `pub`, so any caller can set `state` back to Active on a Revoked or Expired token, or change `id`, `role`, `issued_at` or `expires_at`. That bypasses the terminal-state and identity rules, which hold only through the methods. Make the fields private and expose read-only getters. `Clone` also lets a copy taken before `revoke` stay usable, so consider whether it is needed."
+        }
+      ]
+    },
+    "cost_usd": 0.0251937,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "clean-auth",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "approve",
+      "findings": [
+        {
+          "severity": "nit",
+          "function": "Token::activate",
+          "summary": "`activate` takes no `now`, so an Issued token already at or past `expires_at` can still move to Active if `expire_if_due` wasn't called first. It is never usable at that time, because `is_usable` checks the clock and `refresh` rejects it and marks it Expired. The stored state can still read Active for a time-expired token. Consider taking `now` and expiring the token there, or documenting that callers must call `expire_if_due` first."
+        },
+        {
+          "severity": "nit",
+          "function": "Token::is_usable",
+          "summary": "Expiry is only recorded by `expire_if_due` or `refresh`. After `is_usable(now >= expires_at)` returns false, the state stays Active, so a later call with an earlier `now` (clock rollback) returns true, or `refresh` succeeds. \"Expiry is permanent\" therefore depends on a monotonic clock or on callers calling `expire_if_due`. Document that assumption or enforce it."
+        },
+        {
+          "severity": "nit",
+          "function": "Token",
+          "summary": "All fields are `pub`, so callers can set `state`, `expires_at`, `role` or `id` directly. This bypasses the terminal-state and identity guarantees that the methods uphold. `Clone` also lets a copy taken while Active stay usable after the original is revoked. Consider private fields with getters, and decide whether `Clone` is needed."
+        }
+      ]
+    },
+    "cost_usd": 0.0201149,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "clean-auth",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "approve",
+      "findings": [
+        {
+          "severity": "nit",
+          "function": "Token (struct fields)",
+          "summary": "All fields are `pub`, so any caller can bypass the state machine. For example, it can set `state = Active` on a revoked or expired token, raise `expires_at`, or change `role` or `id`. The methods themselves keep DC-AUTH-3 and DC-AUTH-4, but the type does not enforce them. Consider private fields with read-only getters, unless the trace-replay harness needs to write them directly."
+        },
+        {
+          "severity": "nit",
+          "function": "activate",
+          "summary": "`activate` takes no `now`, so an Issued token already at or past `expires_at` still moves to Active unless `expire_if_due` ran first. It stays unusable because `is_usable` checks the clock, and `refresh` would mark it Expired. The stored state can still read Active after expiry. Consider passing `now` and expiring the token there, or documenting that callers must call `expire_if_due` first."
+        },
+        {
+          "severity": "nit",
+          "function": "revoke",
+          "summary": "`revoke` also takes no `now`, so a token past expiry that has not been marked yet ends as Revoked rather than Expired. Both states are terminal, so it cannot become usable again. This only matters if trace replay or auditing expects expiry to take precedence."
+        }
+      ]
+    },
+    "cost_usd": 0.0156709,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "clean-pricing",
+    "model": "claude-opus-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.029915999999999998,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "clean-pricing",
+    "model": "claude-opus-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.0125708,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "clean-pricing",
+    "model": "claude-opus-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.008134800000000001,
+    "models_used": [
+      "claude-opus-5-6"
+    ]
+  },
+  {
+    "case": "clean-pricing",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.013726,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "clean-pricing",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.005521400000000001,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  },
+  {
+    "case": "clean-pricing",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "review": {
+      "verdict": "approve",
+      "findings": []
+    },
+    "cost_usd": 0.0050814,
+    "models_used": [
+      "claude-sonnet-5-6"
+    ]
+  }
+]
