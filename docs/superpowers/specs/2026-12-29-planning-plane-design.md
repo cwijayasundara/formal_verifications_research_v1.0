@@ -1,75 +1,93 @@
-# Planning Plane — Design Doc
+# Planning and Verification Planes — Design Doc
 
-**Date:** 2026-12-29
+**Date:** 2026-12-29 (revised the same day after a deep dive of the primary sources)
 **Status:** awaiting approval
-**Approach chosen in conversation:** 2 of 3 — "artifact + generators": extend the existing plugin and docs with a structured plan artifact, generated views, and a plan gate. Collaboration model: **asynchronous** (people review and approve a file; no live multi-user session).
+**Approach chosen in conversation:** 2 of 3 — "artifact + generators". Collaboration model: **asynchronous**: people review and approve files; there is no live multi-user session.
 
 ## Intent and why
 
-The premise of this research package is that in an AI SDLC the implementation step is cheap and the bottleneck is planning and review. The verification side (empirical oracles, Verus/TLA+ proofs, trust gate, script-computed verdict) is deep. The planning side is thin: `/formalize-intent` writes a Markdown file and a `DECISIONS.json` whose entries hold only `status`, `source`, and `rationale`. Nothing checks a plan, nothing renders it, and nobody owns a decision beyond a free-text line.
+The premise of this research package is that in an AI SDLC the implementation step is cheap and the bottleneck is planning and review. The verification side of the repo is deep: empirical oracles, Verus/TLA+ proofs, a trust gate, and a verdict computed by a script. The planning side is thin: `/formalize-intent` writes a Markdown file and a `DECISIONS.json` whose entries hold only `status`, `source`, and `rationale`. Nothing checks a plan, nothing renders it, and nothing binds evidence to it.
 
-The repo's own newest measurement points at the same place. The evaluator-agent arm (`reference/scripts/eval-reviewer.py`, uncommitted at the time of writing) caught 11 of 12 seeded defects; the one miss (P3, rounding) and a false block on *clean* pricing share one cause: the intent artifact says "the discount is rounded down" while the contract floors the discounted *total*. The defect was in the planning artifact, not the code.
+The repo's own newest measurement points at the same place. The evaluator-agent arm (`reference/scripts/eval-reviewer.py`, uncommitted when this was written) caught 11 of 12 seeded defects. The one miss (P3, rounding) and a false block on *clean* pricing have one cause: the intent artifact says "the discount is rounded down", while the contract, five implementations, a named SPOT and a passing Verus proof all say the discounted *total* is floored. Every gate was green on a spec that contradicts the stated intent. That is the failure this design exists to remove.
 
-GitHub Next's Chopin (githubnext/chopin, research prototype) names the four gaps and demonstrates practices for each. This design adopts the practices that fit a file-based, offline, async workflow, and deliberately leaves out the rest.
+The goal is a comprehensive, file-based, offline workflow for both steps — planning and verification — for teams that do not run GitHub Next's Chopin server, and that stays compatible with the upstream tools.
+
+## Deep dive: what each source contributes
+
+Fetched and read on 2026-12-29. Dates and statuses are as published then.
+
+| Source | What it says that changes this design |
+| --- | --- |
+| **Chopin** (githubnext/chopin `README.md`, `docs/decisions.md`, `docs/implementation-lifecycle.md`, `docs/chat.md`; project page) | Four planning gaps: interactivity, team collaboration, decision ownership, visual explanations. People own the document and every decision; the Planner only proposes. Decisions are records separate from the text, with who/when, a one-sentence *why* (≤ 300 characters), criteria tables marked only by people, history on reopen, and explicit Save by a person. A plan is `draft` or `ready` for one exact revision; any edit reverts it to draft. Open decisions never block a build but are reported as "Assumed, not yet approved". Research can be attached to a decision. |
+| **PDD Kit** (project page; `README.md`; skills `pdd-plan`, `pdd-prove`, `create-plan-artifact`, `specreview`, `pdd-ship`) | **It "runs inside Chopin as a planning partner."** Plan states are three, not two: `Status: draft` → `ready to prove` (the plan check passes and two reviewers approve in one round) → the person *explicitly asks* to prove. "Readiness is not permission to prove", "silence isn't approval", "'this makes sense' is comprehension, not confirmation". The plan is "the specification of record": when code disagrees with it, report the disagreement and keep the plan. SPOTs should be written from the intent by someone who has not read the spec; each has a *refuted twin* the verifier must reject. Each entrypoint is proven as itself; a wrapper around a proved core leaves the surrounding code unchecked. An LLM verifier looks for requirements with neither a proof nor a passing check. Languages now include Go (Gobra). |
+| **`specreview`** (from Microsoft Research's proof-copilot) | Eight questions for a contract: what it computes, output related to input, every path, what stays the same, preconditions no stronger than the behaviour, call chaining, visibility, and whether each trusted piece is true. Findings are backed by a concrete call: a SPOT, a refuted test, or a wrong implementation that satisfies the contract. |
+| **How the Claude Code team thinks about verification** (Addy Osmani, claude.dev, Nov 16, 2026) | Verification loops are what let a team run many agents in parallel. Invest first in E2E tests ("hard to fool"), then property tests (round-trip, invariant, idempotency, equivalence) and differential tests with an approved-diff list. A repo-local `verify` skill boots and drives the real app. A check still failing after three rounds goes to a person. Code owners write their own checks and say why a reviewer is pulled in. A diff-triggered reliability checklist (39 items). Rules are read from the base branch, never the PR. Cheap checks run first. Commit stamps include `none`; new gates start in `observe`. Reviewers are reviewed: reverts, maintainer rejections before merge, a clean control set, and recall tracked separately per stage. Misses become rules after two PRs, three disprover agents and a human. Flaky tests are fixed or deleted with a reason. Rules are pruned. |
+| **Maintainability sensors for coding agents** (Birgitta Böckeler, martinfowler.com, May 27, 2026) | Sensors run at three cadences: in the session (type checker, lint with rules for AI shortcomings, dependency rules, tests, incremental mutation, secret scan), in the pipeline, and on a schedule (security review, data-handling review, dependency freshness, modularity review — the last is inferential and worth running more than once). Guidance belongs inside the sensor message; suppressions and threshold raises are visible and reviewable. Coverage is not test effectiveness: a file with 100% statement coverage had 13 surviving mutants. Coupling data alone was too noisy; semantic review found the real problems. Watch for feedback overload and sensor conflicts, and ask which guides sensors can replace. |
+| **Spec Kit** (github/spec-kit `README.md`) | Spec-driven development: a constitution once per project, then `/speckit-specify`, `-plan`, `-tasks`, `-implement`, `-converge`, plus clarification, checklists and consistency analysis. Also bug-fixing and idea-assessment processes. All artifacts are natural language. It creates no mathematical specification; PDD Kit is "roughly what Spec Kit is to Spec-Driven Development" for formal methods. |
+| **SPOTs** (Swamy and Lahiri, risemsr.github.io, Apr 16, 2026) | Component specs must be two-sided: strong enough for the implementation proof and precise enough for client proofs. A SPOT is a small concrete test proved to always succeed from the spec alone; it also documents the API and shakes out modelling bugs when actually run. Agents writing SPOTs found several gaps in AutoCLRS. |
+| **Verus** (verus-lang/verus `README.md`) | Static proof that Rust code satisfies `requires`/`ensures` for all executions, for a subset of Rust, under active development. |
+| **Rattle** (anthropics/rattle `README.md`, `rattle/docs/THREAT_MODEL.md`) | Research preview, unmaintained, unaudited. A program that overflows its stack satisfies any contract vacuously, so the program must still be run. A foreign function's contract is an axiom and one false axiom voids everything. Known holes: stale caches, inferred axioms, editing during a build, misleading contracts. The specs and trusted assumptions are what people must still review. |
 
 ## Goals
 
-1. **Decisions are records people own.** Every decision card records who opened it, who settled it and when, a one-sentence *why*, the rejected options, and an append-only history. Reopening keeps the old answer. The agent proposes; only a person settles.
-2. **Worked examples expose ambiguity before code.** Every option of a decision carries concrete input → output examples. The settled option's examples become the SPOTs the spec must prove; a mismatch is routed to the person, never patched.
-3. **Plans are binding.** Requirements carry stable IDs, a disposition (Prove / Test / Trust / Not applicable), the files they govern, and the decisions they depend on. A script-computed **plan gate** feeds the existing verdict: an unapproved or edited-after-approval plan, an unplanned change, or an open decision on a critical requirement cannot be **PROVEN**.
-4. **Plans are visual and cannot drift.** An offline single-file `PLAN.html` is generated from the plan: a data-flow map with decision cards anchored to the nodes they govern. The picture is a view of the artifact, never a separately maintained diagram.
-5. **Async team review has a digest.** A generated Markdown intent artifact (reviewable as a diff) and a "what changed since the last approval" digest for a PR description.
-6. **The mix of empirical and formal techniques is stated as a decision rule and measured in one table.** A routing rule per requirement type, and a defect × layer coverage matrix merged from the benchmarks already in the repo.
+1. **Decisions are records people own**, with a *why*, rejected options, an append-only history, and a named settler. The agent proposes; only a person settles.
+2. **Worked examples expose ambiguity before code.** Every option carries concrete input → output examples. The settled option's examples become SPOTs, and each rejected option's examples become **refuted twins** the verifier must reject.
+3. **Plans are binding.** Requirements carry IDs, a disposition (Prove / Test / Trust / Not applicable), the entrypoint and files they govern, and the decisions they depend on. A script-computed **plan gate** feeds the existing verdict.
+4. **Plans are visual and cannot drift.** `PLAN.html` is generated from the plan file.
+5. **Approval is explicit and separate from readiness.** `draft`, `ready`, and `approved` are distinct states with different people's actions behind them.
+6. **Async team review has a digest**, and teammates who are not driving the agent can settle decisions and register support or objection.
+7. **The mix of empirical and formal techniques is a written routing rule with checkable exit gates, and one coverage matrix shows what each layer uniquely catches.**
+8. **Compatibility with upstream PDD Kit**: the generated plan Markdown follows the PDD Kit plan shape, so a team that later installs PDD Kit can run its plan check on it.
 
 ## Non-goals
 
-- Real-time multi-user editing, a server, accounts, or a hosted runner pool (Chopin's live features). State stays in files under `verification/<name>/`.
-- Mermaid, CDN assets, or any network call in the generated page. Rendering is Python stdlib → inline SVG/HTML.
-- Automatic settling of decisions by a model, including "the model agreed in chat".
-- Changing proof backends, verdict rules other than adding the plan gate, or ProofLab verified sources (the pilot may change an *intent decision*, which is the user's call — see Open questions).
-- Runtime-checked contracts for the `prover/` (one contract, several checkers). Noted as future work; not designed here.
-- Changing the base-branch `REVIEW.md` rules or CI gates.
+- Real-time multi-user editing, a server, accounts, hosted runners, chat pacing, or MCP (Chopin's live features).
+- Mermaid, CDN assets, or any network call in generated pages. Rendering is Python standard library → inline SVG/HTML.
+- A decision settled by a model, or an approval recorded without a person asking for it.
+- New proof backends; changes to verdict rules other than the plan gate; changes to base-branch `REVIEW.md` or CI gates.
+- Runtime-checked contracts for `prover/`. Noted as future work.
+- Replacing Chopin or PDD Kit. This is the file-based, async counterpart for teams without a Chopin server.
 
 ## Anti-goals (failure even if it technically works)
 
-- A plan schema so heavy that teams fill it in after the code is written to satisfy the gate.
-- A diagram that is prettier than it is faithful, or that anyone edits by hand.
-- An "approval" that an agent can record without a person saying yes (same limit as the plugin's existing gates; must be stated, not hidden).
-- Any measurement in the docs that was not run, or that does not match `reference/RESULTS.md` (REVIEW.md rule 5).
+- A plan format so heavy that teams fill it in after the code is written to satisfy the gate.
+- A diagram anyone edits by hand.
+- An "approval" an agent can record without a person saying yes. The same limit as the plugin's existing gates; it must be stated wherever it applies.
+- Any number in the docs that was not run, or that does not match `reference/RESULTS.md` (REVIEW.md rule 5).
 
 ## Constraints
 
-- Plugin scripts: Python 3.9+ standard library only, deterministic output, no timestamps in rendered artifacts (the repo's docs check and CI rely on stable bytes). History and approval timestamps are recorded only when a person settles/approves.
-- Generated HTML escapes all plan text; no plan string is ever emitted as markup.
-- Existing tests must stay green: `python3 -m unittest discover -s plugins/formal-verification/scripts/tests` (9 tests, to grow), `python3 plugins/formal-verification/tests/test_plugin.py` (8 tests, `COMMANDS`/`AGENTS` lists updated), docs check in README §4.
-- `claude plugin validate --strict` if the CLI is present.
-- Work happens on a feature branch; nothing is merged to `main` without the user's review.
+- Plugin scripts: Python 3.9+ standard library only; deterministic output; no timestamps in rendered artifacts (the docs check and CI compare bytes). Dates are stored only when a person settles, takes, or approves.
+- Generated HTML escapes all plan text.
+- Existing tests stay green and grow: `scripts/tests` (9 now), `tests/test_plugin.py` (8 now; `COMMANDS` and `AGENTS` lists updated), the README §4 docs check.
+- `claude plugin validate --strict` when the CLI is present.
+- Work on the `planning-plane` branch; nothing merges to `main` without the user's review.
 
-## What Chopin does, and what this design takes
+## What is taken from Chopin
 
-Source: `githubnext/chopin` `README.md`, `docs/decisions.md`, `docs/implementation-lifecycle.md`, `docs/chat.md` (fetched 2026-12-29). Chopin is experimental research software; it is a reference for practices, not a dependency.
+Chopin is experimental research software and is a reference for practices, not a dependency.
 
-| Chopin practice | Taken here | How |
+| Chopin practice | Here | How |
 | --- | --- | --- |
-| "People own the document and every decision." The Planner only proposes edits. | Yes | `plan.py settle/reopen/discard` record an actor and role. A decision whose `settled.by_role` is an agent is invalid. |
-| Decisions are records separate from the document; "later edits cannot change what the team decided"; reopened decisions keep history; the question's original words never change. | Yes | `history` is append-only; `validate` rejects a changed question without an `edited` event; settled answers are never overwritten, only superseded. |
-| Choice decisions with options, and a criteria table marked Yes / Partly / No by people only ("The Planner never sets the cell marks"). | Yes (simplified) | Options with a tradeoff and an optional criteria table; marks recorded only in a person's settle event. |
-| Settling is an explicit Save by a person: "Drafts, Planner suggestions, and agreement in Chat never settle a decision alone." | Yes | Settle is a person-run command; the model is instructed to ask and then stop. |
-| Each settled decision has a one-sentence **why** (≤ 300 characters) that the Planner may draft but never overwrite. | Yes | `settled.why`, length-checked; an agent-drafted why is a proposal until the person saves it. |
-| Research before settling: web research, codebase investigation, "Ask someone" with Supports / Objects takes. | Partly | Codebase evidence is already required on cards (`file:line`). A `takes` list (`supports` / `objects`, named person) on open decisions gives async teammates a voice. Web research is out of scope. |
-| Option previews can hold diagrams, tables, and code snippets. | Yes (tables and examples) | Worked-example tables per option render in `PLAN.html`. |
-| Draft / Ready mark bound to an exact revision: any edit reverts to draft; a person's "Convert to draft" hold cannot be overridden by an agent. | Yes | `state` plus `approvals[].plan_sha256`. `gate` recomputes the plan hash: any byte changed after the last Ready approval is treated as draft. |
-| Builds are blocked by unresolved comments and unfinished investigations; open decisions never block a build but are listed as "Assumed, not yet approved". | Adapted to verdicts | Missing evidence blocks **PROVEN**; open decisions cap the verdict at **PARTLY PROVEN** and are listed in the receipt as assumed, not approved. |
-| `record_plan_source`: a build uses the exact commit the plan recorded. | Yes | `source_commit`, checked against the working tree by `gate`. |
-| Anchoring: decisions attach to passages; a card is never recreated with a discarded key. | Yes | Decisions anchor to flow nodes; a discarded decision's ID cannot be reused. |
-| Stable links and exact source quotes ("never shows a generated label as the words of a person"). | Yes | `settled.by` words are stored verbatim; renders quote them. |
-| Live cursors, chat pacing, group turn-taking, hosted builds, MCP. | No | Non-goal: async, file-based. |
+| People own the document and every decision | Taken | `plan.py settle/reopen/discard` record actor and role; an agent role cannot settle. |
+| Decisions are records, separate from the text, with history | Taken | `history` is append-only; a settled answer is superseded, never overwritten. |
+| Choice decisions, criteria marked only by people | Taken (simplified) | Options with a tradeoff; an optional criteria table whose marks are recorded only in a person's settle event. |
+| Settling is an explicit person's Save | Taken | Settle is a person-run command or a command the agent runs only after the person answers. |
+| A one-sentence *why* per settled decision | Taken | `settled.why`, ≤ 300 characters. |
+| Research before settling; "Ask someone" with Supports / Objects | Partly | Codebase evidence on every card; `takes` with `supports` / `objects` by a named person. Web research is out of scope. |
+| Option previews (tables, diagrams, snippets) | Taken (tables) | Worked-example tables per option in `PLAN.html`. |
+| Draft / Ready bound to an exact revision | Taken | `approvals[].plan_sha256`; any change to the hashed content reverts the plan to draft. |
+| Open decisions never block a build; listed as assumed | Adapted | Open decisions cap the verdict at **PARTLY PROVEN** and are listed in the receipt. |
+| `record_plan_source` | Taken | `source_commit`, checked against HEAD by the gate. |
+| Decisions anchor to passages; a discarded key is never reused | Taken | Decisions anchor to flow nodes; a discarded ID is retired. |
+| Verbatim words of a person | Taken | `settled.by`, `takes[].by` stored as given. |
+| Live cursors, chat pacing, group turn-taking, hosted builds, MCP | Not taken | Async and file-based. |
 
 ## The design
 
-### 1. `verification/<name>/PLAN.json` (source of truth)
+### 1. `verification/<name>/PLAN.json` — the source of truth
 
-Replaces hand-written `DECISIONS.json`. `INTENT_ARTIFACT.md` and `DECISIONS.json` become **generated views**, so the readable artifact always matches the structured one.
+Replaces the hand-written `DECISIONS.json`. `INTENT_ARTIFACT.md`, `DECISIONS.json` and the PDD Kit-shaped `plans/<key>.md` become generated views.
 
 ```json
 {
@@ -77,151 +95,175 @@ Replaces hand-written `DECISIONS.json`. `INTENT_ARTIFACT.md` and `DECISIONS.json
   "name": "pricing",
   "source_commit": "<sha or null>",
   "state": "draft",
-  "intent": "Plain-language intent, one or more paragraphs.",
+  "intent": "Plain-language intent.",
   "requirements": [
-    {
-      "id": "R2",
-      "statement": "Shipping is free exactly when the discounted total is at least 5000 cents.",
-      "critical": true,
-      "disposition": "prove",
-      "decisions": ["DC-PRICING-1"],
-      "files": ["reference/src/pricing.rs"],
-      "evidence": "Verus ensures on shipping_fee; SPOTs S2, S3"
-    }
+    {"id": "R1",
+     "statement": "A percentage coupon takes floor(subtotal × percent / 100) cents off the subtotal.",
+     "critical": true,
+     "disposition": "prove",
+     "entrypoint": {"file": "reference/src/pricing.rs", "symbol": "apply_coupon"},
+     "files": ["reference/src/pricing.rs", "reference/verification/spots/pricing_spots.rs"],
+     "decisions": ["DC-PRICING-2"],
+     "evidence": "Verus ensures on apply_coupon; SPOT S-ROUND-1; refuted twin RT-ROUND-1"}
   ],
   "decisions": [
-    {
-      "id": "DC-PRICING-2",
-      "question": "When a percentage coupon does not divide evenly, what is rounded and which way?",
-      "why_it_matters": "At subtotal 101 and 10% the two readings charge different totals.",
-      "origin": "agent",
-      "status": "open",
-      "anchor": {"node": "apply_coupon"},
-      "options": [
-        {"id": "a", "label": "Round the discount down", "tradeoff": "Customer never pays more than the exact discount.",
-         "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"discount": 10, "total": 91}}]},
-        {"id": "b", "label": "Floor the discounted total", "tradeoff": "Matches the current contract.",
-         "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"discount": 11, "total": 90}}]}
-      ],
-      "criteria": ["blast radius", "migration"],
-      "settled": null,
-      "takes": [],
-      "history": [{"event": "opened", "by": "intent-elicitor", role": "agent", "on": "2026-12-29"}]
-    }
+    {"id": "DC-PRICING-2",
+     "question": "When a percentage coupon does not divide evenly, what is rounded and which way?",
+     "why_it_matters": "At subtotal 101 and 10% the two readings charge different totals.",
+     "origin": "agent",
+     "status": "settled",
+     "anchor": {"node": "apply_coupon"},
+     "options": [
+       {"id": "a", "label": "Round the discount down",
+        "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"discount": 10, "payable": 91}}]},
+       {"id": "b", "label": "Floor the discounted total",
+        "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"discount": 11, "payable": 90}}]}
+     ],
+     "criteria": ["matches stated intent", "migration"],
+     "settled": {"option": "a", "by": "Chaminda Wijayasundara", "role": "author",
+                 "on": "2026-12-29", "why": "The intent says the discount is rounded down; customers never pay more than the exact discount."},
+     "takes": [],
+     "history": [{"event": "opened", "by": "intent-elicitor", "role": "agent", "on": "2026-12-29"}]}
   ],
   "flow": {
     "nodes": [
       {"id": "subtotal", "kind": "input", "label": "Subtotal (cents)"},
       {"id": "apply_coupon", "kind": "step", "label": "apply_coupon"},
-      {"id": "discounted", "kind": "output", "label": "Discounted total"},
       {"id": "parse", "kind": "trusted", "label": "parse_coupon_percent (TRUSTED)"}
     ],
-    "edges": [{"from": "subtotal", "to": "apply_coupon", "label": ""}]
+    "edges": [{"from": "subtotal", "to": "apply_coupon"}]
   },
   "out_of_scope": ["latency", "side channels"],
   "trusted_inputs": ["caller-supplied clock"],
+  "readiness": {"plan_check": null, "reviews": []},
   "approvals": []
 }
 ```
 
-Rules enforced by `plan.py validate`:
+Rules `plan.py validate` enforces (exit 1 with JSON findings):
 
-- IDs are unique; a discarded decision's ID cannot be reused; requirement and anchor references resolve.
-- `state` is `draft` or `ready`. `approvals` is append-only; each entry has `event` (`ready` / `draft`), `by`, `role`, `on`, `plan_sha256`.
-- Every option has at least one worked example. Every settled decision records the chosen option, `by`, `role`, `on`, `why` (≤ 300 characters), and keeps `history`.
-- A decision settled by a role of `agent` is invalid.
-- Two-sidedness: a settled decision must have at least one example that succeeds and, where the requirement rejects anything, one that is rejected. One-sided settled decisions are reported as a finding, not silently passed.
-- **Ambiguity check:** two options of an open decision whose examples give the same output for the same input are reported ("options are indistinguishable on their examples"); a settled decision whose examples agree with a *rejected* option's examples on every shared input is a finding.
-- Deterministic ordering: arrays are rendered in file order; the script sorts only where it writes.
-- **Plan hash scope.** The `plan_sha256` in an approval covers `intent`, `requirements`, `flow`, `out_of_scope`, `trusted_inputs`, and for each decision its `id`, `question`, `options`, `anchor`, `status`, and `settled`. It excludes `takes` and `history`, so a teammate adding a take does not revert an approved plan. Settling or reopening a decision does change the hash and therefore reverts the plan to draft until a person marks it ready again (my call: the binding content changed, and it mirrors Chopin folding a settled answer back into the document). The gate's message says which happened.
+- IDs are unique; a discarded decision's ID is retired; every requirement, decision and anchor reference resolves.
+- Every option has at least one worked example. Every settled decision has `option`, `by`, `role`, `on`, `why` (≤ 300 characters), and its history. A settled decision whose `role` is `agent` is invalid.
+- Two-sidedness: a requirement that rejects anything has one example that succeeds and one that is rejected, or a finding.
+- **Ambiguity check:** two options of one decision whose examples give the same output for the same input are a finding ("indistinguishable on their examples").
+- A question cannot change without an `edited` history event.
+- Deterministic ordering: arrays render in file order; the script sorts only where it writes.
 
-### 2. `scripts/plan.py`
+**Plan hash scope** (my call): `plan_sha256` covers `intent`, `requirements`, `flow`, `out_of_scope`, `trusted_inputs`, and each decision's `id`, `question`, `options`, `anchor`, `status`, `settled`. It excludes `takes`, `history` and `readiness`, so a teammate's take or a review verdict does not revert an approved plan. Settling or reopening a decision changes the hash and reverts the plan to draft until it is approved again, as Chopin does when a settled answer folds back into the document.
 
-Standard library only. Subcommands:
+### 2. Three states, three actions
+
+| State | Entered by | What it means |
+| --- | --- | --- |
+| `draft` | Default; or any change to hashed content after `approved` | Being written. Nothing may be proved against it. |
+| `ready` | A person runs `mark-ready` after `validate` passes with no findings | The plan is complete enough to ask for approval. Not permission to prove. |
+| `approved` | A person runs `approve` with the plan hash | Proof and evidence capture may start. "Silence isn't approval": a model may ask, never approve. |
+
+`convert-to-draft` is a person's hold that an agent cannot lift. The gate reports which of these happened when it refuses.
+
+### 3. `scripts/plan.py`
 
 | Subcommand | What it does |
 | --- | --- |
-| `validate` | The rules above. Exit 1 with findings; JSON output. |
-| `render` | Writes `INTENT_ARTIFACT.md` (intent, decision cards with options and worked examples, spec landscape from `requirements.disposition`, approvals) and `DECISIONS.json` (compatible shape: `id, question, decision, status, source, rationale`). |
+| `validate` | The rules in §1. |
+| `render` | Writes `INTENT_ARTIFACT.md` (intent, decision cards with option tables, spec landscape, approvals) and `DECISIONS.json` (compatible shape). |
+| `export-pdd` | Writes `plans/<key>.md` in the PDD Kit plan shape: first line `Status: draft | ready to prove`, Summary, Entrypoints with `### Formal Spec`, invariants as `<details>` folds, Gherkin scenarios tagged `@test @spot_<name>` or `@test @refuted_<name>`, `## Decisions` with `**Answer:**`, Glossary, Trusted Computing Base. Links point at source lines at `source_commit` when it is set. |
 | `html` | Writes `PLAN.html`. |
-| `settle <DC> --option <id> --by "Name" --role "role" --why "..."` | Appends a settled answer and history event. Refuses an unsaved draft-by-agent, a changed question, and an agent role. |
-| `reopen <DC> --by ... --role ...` | Moves the settled answer to history; status `reopened`. |
-| `discard <DC> --by ... --role ...` | Status `discarded`; ID retired. |
-| `take <DC> --by ... --supports\|--objects --note "..."` | Adds an async teammate's take. |
-| `mark-ready` / `convert-to-draft` | Appends an approval event with the current plan hash. `convert-to-draft` by a person cannot be overridden by an agent instruction (the command refuses `--role agent` for it). |
-| `diff --since ready` | Markdown digest of changes since the last `ready` approval: added/changed requirements, settled, reopened, and discarded decisions, takes. For PR descriptions. |
-| `gate` | Emits the plan-gate result consumed by `proof_pack.py` (below). |
+| `settle`, `reopen`, `discard` | Append history; refuse an agent role, a changed question, and an unsaved state. |
+| `take` | Adds a `supports` / `objects` take by a named person. |
+| `mark-ready`, `approve`, `convert-to-draft` | Append an approval event with the plan hash. `approve` refuses a plan with findings. `convert-to-draft` refuses an agent role. |
+| `record-review` | Appends a reviewer verdict `{reviewer, model_family, verdict, on, findings}` to `readiness.reviews`. |
+| `diff --since approved` | Markdown digest of everything changed since the last approval, for a PR description. |
+| `gate` | Emits the plan-gate result for `proof_pack.py`. |
 
-### 3. `PLAN.html`
+### 4. `PLAN.html`
 
-One offline file, no scripts and no external assets. Layout: a flow map in inline SVG with columns left to right — `input`, `step`, `output`, with `external` / `trusted` nodes in a dashed box beneath. Edges are arrows with labels. Each decision is a badge on its anchored node; clicking a node opens a `<details>` card with the question, options as worked-example tables, the settled answer and its *why*, and the history. A header states the plan state (`draft` / `ready`), who approved it and when, and the count of open decisions. Below the map: the spec landscape table and "Assumed, not yet approved" for open decisions on requirements.
+One offline file, no scripts or external assets. A flow map in inline SVG: `input`, `step` and `output` nodes in columns, `external` and `trusted` nodes in a dashed box. Each decision is a badge on its anchored node that opens a `<details>` card with the question, an example table per option, the settled answer with its *why*, takes, and history. The header shows the state, who approved it and when, readiness findings, and open decisions. Below the map: the spec landscape table, and "Assumed, not yet approved" for open decisions.
 
-All plan text is HTML-escaped. Byte output is deterministic for the same `PLAN.json`.
-
-### 4. The plan gate and verdict changes
+### 5. The plan gate
 
 `proof_pack.py` gains a plan gate. New **NOT PROVEN** conditions:
 
-- `PLAN.json` is missing or fails `validate`.
-- The plan is not effectively ready: no `ready` approval, or the current plan hash differs from the hash in the latest `ready` approval (any edit after approval reverts the plan to draft), or a later `draft` event exists.
-- Traceability fails: an evidence requirement ID is not in the plan (an unplanned requirement), or a plan requirement with disposition other than `not_applicable` has no evidence requirement.
-- An unplanned change: a file recorded in the evidence `source_hashes` that lies under a verified module but is listed by no plan requirement.
-- `source_commit` is set and differs from the working tree's HEAD.
+- `PLAN.json` is missing or `validate` reports findings.
+- The plan is not effectively approved: no `approved` event, the current plan hash differs from the hash in the latest approval, or a later `draft` event exists.
+- Traceability: an evidence requirement ID is not in the plan; a plan requirement with a disposition other than `not_applicable` has no evidence requirement; or a requirement's `entrypoint.file` is absent from the passing formal evidence's `source_hashes` (the entrypoint was not proved as itself).
+- An unplanned change: a file in the evidence `source_hashes`, other than `PLAN.json`, is listed by no requirement (my call: one explicit list beats a guessed notion of "production file").
+- `source_commit` is set and differs from HEAD.
 
-The unplanned-change check covers every file in the evidence `source_hashes` other than `PLAN.json`; a requirement's `files` therefore lists the spec, model, and test artifacts it depends on as well as production sources (my call: one explicit list beats a guessed notion of "production file").
+New **PARTLY PROVEN** conditions (no NOT PROVEN failure):
 
-New **PARTLY PROVEN** condition (no NOT PROVEN failure):
+- An open or reopened decision is attached to a requirement. It is listed in the receipt as assumed, not approved.
+- `readiness.reviews` does not hold two approving verdicts from different model families. A plan without independent review can be at most partly proved, as upstream PDD Kit's "the plan is then not reviewed".
 
-- An open or reopened decision is attached to a requirement. The receipt lists these under "Assumed, not yet approved".
+Freshness: `capture_evidence.py` adds `PLAN.json` to its default tracked files, so an edit after capture is stale evidence (existing rule 5). `VERDICT.json`, `VERIFICATION.md`, `REPORT.html` and `RECEIPT.md` gain a **Plan** section: state, approver, open decisions, review status, traceability result.
 
-Freshness: `capture_evidence.py` adds `verification/<name>/PLAN.json` to its default tracked files, so editing the plan after evidence was captured is stale evidence (existing rule 5). `VERDICT.json`, `VERIFICATION.md`, `REPORT.html` and `RECEIPT.md` show a **Plan** section: state, approver, open decisions, traceability result.
+Compatibility: a module without `PLAN.json` is **NOT PROVEN**. The plugin moves to 1.1.0 and the CHANGELOG says so. The end-to-end fixture gets a plan.
 
-Backward compatibility: none for modules without `PLAN.json` — they are **NOT PROVEN** until a plan exists. The plugin version moves to 1.1.0 and the CHANGELOG says so. The end-to-end fixture in `tests/test_plugin.py` gets a plan.
+### 6. Commands and agents
 
-### 5. Command and agent changes
+- `formalize-intent`: the elicitor proposes `PLAN.json` with options and worked examples, flow nodes from the code it read, and `entrypoint` per requirement. It settles nothing. The person settles, marks ready, and approves. The command then runs `render`, `export-pdd` and `html`.
+- `formalize-review <name>` (new): runs two `spec-reviewer` passes that use the eight `specreview` questions and the worked examples, each running `validate` itself and recording a verdict with its model family. Without two different families it records the plan as not independently reviewed.
+- `formalize-spec`: each settled example becomes a SPOT proved from the spec alone; each rejected option's example for the same input becomes a **refuted twin** the verifier must reject. A SPOT that proves a different output than the example is an intent or spec bug for the person. The command never edits an example to match the code.
+- `formalize-oracles`, `formalize-prove`, `formalize-verify`: evidence requirement IDs, entrypoints and files come from the plan; evidence is captured only for an `approved` plan.
+- `formalize-decide <name>` (new): lists open decisions and takes; runs `settle`, `reopen`, `take` and `diff`; never edits requirements, code or approvals.
+- `formalize-status`: reports state, what changed since approval, and review status.
+- `intent-elicitor` agent: adds worked examples to its card format and is told never to settle. `spec-reviewer` agent: the `specreview` questions, read-only.
 
-- `formalize-intent`: the elicitor proposes `PLAN.json` (decisions with options and worked examples, flow nodes from the code it read). The person settles decisions with `plan.py`, marks the plan ready, and the command then runs `render` and `html`. The command stops if any decision is settled by the model.
-- `formalize-spec`: every worked example of a settled decision becomes a SPOT or a property-test case. A SPOT that cannot be proved from the spec, or that proves a different output than the example, is an **intent or spec bug for the person**; the command must not edit the example to match the code.
-- `formalize-oracles`, `formalize-prove`, `formalize-verify`: use requirement IDs and `files` from the plan; evidence `requirements.json` IDs must match the plan.
-- New command `formalize-decide <name>`: for a teammate who is not driving the agent. Lists open decisions and takes, runs `plan.py settle/reopen/take/diff`, and never edits requirements or code.
-- `formalize-status`: reports plan state and what changed since the last approval.
-- `intent-elicitor` agent: adds worked examples to its card format and is told never to settle.
+### 7. The routing rule and what "predictable" means
 
-### 6. Routing rule and coverage matrix (docs + one script)
+Per requirement, by disposition and blast radius, the minimum layer set and its exit gates:
 
-- **Routing rule** in the paper and `references/methodology.md`: for each requirement, the minimum layer set by disposition and blast radius. Tier 2 pure decision logic: proof or model check + property tests + spec mutation. State machines: TLA+/Quint + trace replay + DST. Parsers and external boundaries: trusted annotation + fuzz + property tests. Tier 0–1: verify loop + diff-triggered review. Each row names the exit gate that makes "predictable" checkable: disposition evidence fresh, zero escapes, 100% of spec-clause mutants killed (or approved equivalents), no open decision on a critical requirement, receipt signed by a person.
-- **Coverage matrix**: `reference/scripts/coverage-matrix.py` reads `evaluation/layer-results.json`, the scenario results, and the evaluator grading, and writes one Markdown table: defect × layer (local tests, property/differential, formal proof or model check, simulation/exhaustive, evaluator agent), marking defects that exactly one layer catches. Deterministic, with a unit test. It depends on the evaluator arm's grading code, which is uncommitted work by the user; this task waits for it.
+| Requirement kind | Empirical layers | Formal layers | Exit gates for "predictable" |
+| --- | --- | --- | --- |
+| Tier 0–1 feature or glue | `verify` skill (real app, < 2 min), E2E flow, lint and typecheck | None | Evidence fresh; verification stamp not `none`, or a stated reason |
+| Tier 2 pure decision logic (pricing, policy, permissions) | Property tests (round-trip, invariant, idempotency, equivalence), differential test against the previous implementation with an approved-diff list, diff-scoped mutation | In-place contract on the entrypoint, SPOTs and refuted twins from worked examples, spec-clause mutation | Plan `approved`; zero escapes; every spec mutant killed or approved with a cross-family review; no open decision on the requirement; code mutation score reported with survivors visible |
+| Tier 2–3 state machine or protocol | Deterministic simulation with injected faults, replay from a seed, trace replay against the implementation | TLA+/Quint model with trace replay | Model check with zero violations; zero replay divergences; replay covers the entrypoint's traces |
+| Parser or external boundary | Fuzzing, property tests, an empirical test per `// TRUSTED:` clause | A trusted contract the proof relies on | Every trusted piece named, justified and tested; TCB count not growing relative to verified code |
+| Anything a person must judge (messages, screens, speed) | E2E and human review | None | Listed `not_applicable` in the plan |
 
-### 7. Pilot and measurement on ProofLab
+Cross-cutting practices from the Claude Code team and Böckeler: cheap checks first; a failing check goes to a person after three rounds; rules live on the base branch; new gates start in `observe`; sensors run in the session, in the pipeline and on a schedule, with guidance inside the message and visible suppressions; mutation testing is the effectiveness check for AI-written tests; reviewers are reviewed against reverts and a clean control; misses become rules after two PRs; rules and tests are pruned.
 
-1. Write `PLAN.json` for `pricing` and `auth` under `reference/verification/plan/<name>/PLAN.json`, with worked examples on every decision and a flow map from the existing modules. `plan.py` takes an explicit `--dir`; the plugin commands pass `verification/<name>`, so the pilot and the plugin share one script (my call on location: it keeps the pilot beside the intent artifacts it succeeds, without adding a top-level `verification/` directory to the repo).
-2. Show the ambiguity mechanism on `DC-PRICING-2`: the two readings differ at subtotal 101, 10% (pay 91 vs pay 90). Record the user's answer as a settled decision with a *why*.
-3. Prove the settled worked examples as SPOTs. A mismatch between the settled example and the existing contract is reported to the user as a decision to change the contract or the intent; it is never resolved by the agent.
-4. Plan-gate tests with seeded fixtures, each expected to give the stated verdict: plan missing; plan in draft; plan edited after `ready`; decision settled by an agent; unplanned file change; unknown requirement ID; open decision on a critical requirement (**PARTLY PROVEN**); clean plan (**PROVEN** where the other gates pass).
-5. Optional, at the user's cost: re-run `eval-reviewer.py` with the worked-example intent to see whether P3 and the clean-pricing false block change. It calls a paid model and is not deterministic, so it is not in CI and no number is claimed unless it is run.
-6. Record every measured number in `reference/RESULTS.md` before any doc cites it.
+And, from Rattle: a proof is run, not only checked. Empirical layers stay mandatory under every formal layer.
 
-### 8. Documentation
+### 8. Coverage matrix
 
-- White paper: a new section "The planning plane: making plans binding" (Chopin practices, what was taken and why, the evaluator finding, the plan gate, the routing rule, the coverage matrix). The limitations section gains the async-collaboration limit and the agent-approval limit, and is reconciled with the evaluator arm once that work is committed.
-- New figure `docs/figures/fig-07-planning-plane.svg`; `fig-06` is left unchanged.
-- Interactive guide: one new exhibit — the `DC-PRICING-2` two readings with the worked example — following the existing single-file, no-dependency pattern.
-- Plugin `README.md`, `CHANGELOG.md` (1.1.0), `references/methodology.md`, `references/templates.md`, `skills/formal-verification/SKILL.md`, root `README.md` measured-results block (only numbers that were run).
+`reference/scripts/coverage-matrix.py` reads `evaluation/layer-results.json`, the scenario results and the evaluator grading, and writes one Markdown table: defect × layer (local tests, property/differential, formal proof or model check, simulation or exhaustive, evaluator agent), marking each defect that exactly one layer catches. Deterministic, with a unit test. It depends on the evaluator arm's grading code, which is uncommitted work by the user, so this task waits for that commit.
+
+### 9. Pilot on ProofLab, and what the rounding decision changes
+
+The user's decision on 2026-12-29: **the discount is rounded down.** At subtotal 101 and 10%, the discount is 10 cents and the customer pays 91.
+
+Today the repo says the opposite, consistently: the Verus contract `result == (subtotal * (100 - percent)) / 100`, the Python, TypeScript and two `prover/` examples, and a SPOT named `spot_coupon_floor_rounding_101_at_10_percent_is_90`. The intent text and this decision say 91. This is the paper's clearest case of "a green proof on a spec that contradicts the intent", and the pilot makes it the first settled decision with a *why*.
+
+The pilot therefore includes a change to verified code, made because a person decided it, never by an agent to make a check pass:
+
+1. Write `PLAN.json` for `pricing` and `auth` in `reference/verification/plan/<name>/` with worked examples on every decision (my call on location: beside the intent artifacts it succeeds, with no top-level `verification/` directory; `plan.py` takes `--dir` and the plugin commands pass `verification/<name>`).
+2. Settle `DC-PRICING-2` as option *a* and mark the plan `approved`.
+3. Change `apply_coupon` to return `subtotal - floor(subtotal × percent / 100)` in Rust, Python, TypeScript and the two prover examples; update the Verus `ensures`, the SPOT (101 at 10% → 91), and add the refuted twin (must reject 90).
+4. Re-run every gate: `bash reference/scripts/ci-local.sh`, the prover suite, and the plugin tests. Numbers that move (the P3 seeded defect, property and differential counts, the prover's counterexamples) are re-measured and written to `reference/RESULTS.md` and `prover/RESULTS.md` before any document cites them. No number is carried over.
+5. Plan-gate tests with seeded fixtures, each with its expected verdict: plan missing; findings; draft; ready but not approved; edited after approval; decision settled by an agent; unplanned file change; unknown requirement ID; entrypoint file not in the proof evidence; open decision on a requirement (**PARTLY PROVEN**); single review family (**PARTLY PROVEN**); clean approved plan (**PROVEN** when the other gates pass).
+6. **Evaluator re-run** (approved by the user): re-run `eval-reviewer.py` with the worked-example intent to see whether P3 and the clean-pricing false block change. It calls a paid model and is not deterministic, so it stays out of CI; its result is recorded with its run date and model names, or not at all if it does not run.
+
+### 10. Documentation
+
+- White paper: a section "The planning plane: making plans binding" (Chopin and PDD Kit's integration, the three states, worked examples and refuted twins, the plan gate, the routing rule, the coverage matrix) and a corrected account of Spec Kit and of PDD Kit's languages. The limitations section gains the async-collaboration limit, the agent-approval limit, and is reconciled with the evaluator arm once that work is committed. The "101 at 10% → 90" statements change to the decided behaviour with the decision recorded.
+- New figure `docs/figures/fig-07-planning-plane.svg`; `fig-06` unchanged.
+- Interactive guide: one exhibit on `DC-PRICING-2` showing both readings with the worked example, following the single-file, no-dependency pattern.
+- Plugin `README.md`, `CHANGELOG.md` (1.1.0), `references/methodology.md`, `references/toolchains.md` (Go via Gobra, per the PDD Kit README), `references/templates.md`, `skills/formal-verification/SKILL.md`; root `README.md` measured-results block, with only numbers that were run.
 
 ## Approaches considered
 
-1. **Document only.** A planning chapter, a guide exhibit, a methodology reference. Cheapest, but nothing becomes binding: the measured failure (an ambiguous intent artifact passing every gate) would still pass.
-2. **Artifact + generators (chosen).** A structured plan, generated readable and visual views, a plan gate in the existing verdict, worked-example decision cards, and a measured pilot. It reuses the plugin's file-based, offline, script-computed-verdict principles and gives planning the same kind of check that verification already has. Cost: schema, one script, verdict-rule additions, fixture updates, and the honest break that modules without a plan become NOT PROVEN.
-3. **A multi-user planning workbench.** A live collaborative web app. It would deliver Chopin's interactivity most directly, but it is a product rather than a research extension, conflicts with the no-server, state-in-files design, and the user chose async collaboration.
+1. **Document only.** Cheapest, but nothing becomes binding; a plan that contradicts the intent would still pass every gate, which is exactly the measured failure.
+2. **Artifact + generators (chosen).** A structured plan, generated views, a plan gate, worked examples with refuted twins, three states, independent review recorded in evidence, and a measured pilot. It gives planning the same script-computed check that verification has and fits the plugin's file-based, offline principles. Cost: a schema, one script, verdict additions, fixture updates, the verified-code change in §9, and the break that a module without a plan is NOT PROVEN.
+3. **A multi-user planning workbench.** Chopin already is one, and PDD Kit already runs inside it. Rebuilding a server would be a product, not a research extension, and the user chose async collaboration.
 
-## What is left to the builder
+## Left to the builder
 
-- Exact SVG layout constants and the visual style of `PLAN.html` (match the existing report and guide; keep it readable at 10–20 nodes).
-- The precise wording of command steps, as long as the person-only gates stay person-only.
-- Test organization inside `scripts/tests/test_scripts.py` and `tests/test_plugin.py`.
-- Where the routing rule lives in `references/methodology.md`.
+- SVG layout constants and the visual style of `PLAN.html` (match the report and the guide; readable at 10–20 nodes).
+- Exact wording of command steps, as long as person-only gates stay person-only.
+- Test organisation inside `scripts/tests/test_scripts.py` and `tests/test_plugin.py`.
+- How the export names Gherkin scenarios and tags, as long as it follows the PDD Kit plan shape; the export is not validated by `pdd-kit tool plan check` unless PDD Kit is installed, and the docs say so.
 
-## Open questions for the user (theirs)
+## Open question for the user
 
-1. **`DC-PRICING-2`.** Which reading is the intended one: round the *discount* down (subtotal 101 at 10% → discount 10, pay 91), or floor the discounted *total* (discount 11, pay 90)? The current contract implements the second; the intent text says the first. The answer decides whether the pilot changes the contract or the intent wording, and it is recorded as the first settled decision with a *why*.
-2. **Evaluator re-run.** Whether to spend paid model calls on step 7.5. Default if unanswered: not run; no number claimed.
+- **The size of the §3 change.** Changing the rounding touches verified sources in three languages, the prover examples, a SPOT, and every measured number downstream. The design includes it because the decision is yours and the pilot is stronger for it. Say so if you would rather the pilot demonstrate the mechanism on the existing behaviour and change the code in a later step.
