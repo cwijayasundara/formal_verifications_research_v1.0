@@ -59,6 +59,45 @@ test("expired is terminal and refresh marks expired", () => {
   assert.equal(token.state, "expired");
 });
 
+test("expiry may equal the largest u64 but not pass it", () => {
+  assert.equal(Token.issue(1, "user", U64_MAX - 1n, 1n).expiresAt, U64_MAX);
+
+  const token = activeToken(U64_MAX - 3n, 2n);
+  expectCode(() => token.refresh(U64_MAX - 3n, 4n), "overflow");
+  assert.equal(token.state, "active");
+  assert.equal(token.expiresAt, U64_MAX - 1n);
+  token.refresh(U64_MAX - 3n, 3n);
+  assert.equal(token.expiresAt, U64_MAX);
+});
+
+test("refresh needs an active token", () => {
+  const token = Token.issue(1, "user", 0n, 10n);
+  expectCode(() => token.refresh(1n, 5n), "not_active");
+  assert.equal(token.state, "issued");
+  assert.equal(token.expiresAt, 10n);
+});
+
+test("revoking a finished token says how it finished", () => {
+  const revoked = activeToken();
+  revoked.revoke();
+  expectCode(() => revoked.revoke(), "revoked");
+
+  const expired = activeToken(0n, 10n);
+  assert.equal(expired.expireIfDue(10n), true);
+  expectCode(() => expired.revoke(), "expired");
+});
+
+test("expire only when due and not finished", () => {
+  const token = activeToken(0n, 10n);
+  assert.equal(token.expireIfDue(9n), false);
+  assert.equal(token.state, "active");
+
+  const revoked = activeToken(0n, 10n);
+  revoked.revoke();
+  assert.equal(revoked.expireIfDue(10n), false);
+  assert.equal(revoked.state, "revoked");
+});
+
 test("role and id are immutable", () => {
   const token = activeToken();
   token.refresh(1n, 5n);

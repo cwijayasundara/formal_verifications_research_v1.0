@@ -43,5 +43,6 @@ class BoundaryTests(unittest.TestCase):
 
     def test_normalize_coupon_code_is_idempotent(self):
         self.assertEqual(normalize_coupon_code("  saVe10% "), "SAVE10%")
+        self.assertEqual(normalize_coupon_code("azAZ`{"), "AZAZ`{")  # both ends of a-z, and their neighbours
         self.assertEqual(normalize_coupon_code("é"), "é")
         self.assertEqual(normalize_coupon_code(normalize_coupon_code(" saVe10% ")), "SAVE10%")

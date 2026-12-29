@@ -29,10 +29,10 @@ A research package, formal-verification white paper, runnable reference harness 
 - Spec-clause mutation: **9/9 killed**, 0 survived.
 - Code mutation (`cargo-mutants`): 19 tested, **18 caught**, 1 unviable, 0 missed (pricing 0 mutants due `verus!` macro blind spot, reported honestly).
 - Trust gate: 1 verified source, 2 trusted boundaries, 0 escapes; tests pruned 28 → 24 after proofs superseded examples.
-- Phase 3: Rust 32 tests; Python **21 tests** and TypeScript **21 tests** (Hypothesis/fast-check 800 generated cases/runs each; TLA+ trace replay 95 traces / 332 steps); DST seed 42/100 steps identical `trace_hash=e4c23079b3050775` / `final_digest=3972e90693deaa90` in Rust/Python/TS; 200-seed sweep 705 write failures, 2,510 reloads, 0 violations; boundary fuzz 0 failures (Rust 10k, Python/TS 2k iterations); TCB report 6 trusted items / 81 trusted LoC / 1,815 source LoC (ratio 0.044628). Honest scope: demo token service and parsers, no hosted 24/7 fuzzing, no in-place proof backend for Python/TS (`docs/phase3-rd-watchlist.md`).
+- Phase 3: Rust 32 tests; Python **26 tests** and TypeScript **26 tests** (Hypothesis/fast-check 800 generated cases/runs each; TLA+ trace replay 95 traces / 332 steps); DST seed 42/100 steps identical `trace_hash=e4c23079b3050775` / `final_digest=3972e90693deaa90` in Rust/Python/TS; 200-seed sweep 705 write failures, 2,510 reloads, 0 violations; boundary fuzz 0 failures (Rust 10k, Python/TS 2k iterations); TCB report 6 trusted items / 81 trusted LoC / 1,797 source LoC (ratio 0.045075). Honest scope: demo token service and parsers, no hosted 24/7 fuzzing, no in-place proof backend for Python/TS (`docs/phase3-rd-watchlist.md`).
 - Polyglot contract prover (`prover/`): **96 tests**; Python and TypeScript pricing examples **3/3 proved** each with identical canonical IR parity; 3 seeded defects per language caught with counterexamples; cache and opaque/unfold behavior tested. Honest scope: pure Int/Bool subset, Z3 trusted oracle (no proof certificates), `prover/THREAT_MODEL.md` (`prover/RESULTS.md`).
 - Planning plane (`plugins/formal-verification/scripts/plan.py`, 2026-12-29): plan gate **13** fixture tests (9 **NOT PROVEN**, 2 **PARTLY PROVEN**, 1 **PROVEN**, 1 take-stability); refuted twin `apply_coupon(101, 10) == 91` rejected by Verus, **`refuted: 1/1`**; approved `pricing` and `auth` pilot plans validate (**3** tests); plugin scripts **94** tests and plugin structure **9** tests; `ci-local: ok`.
-- Maintainability sensors (`reference/scripts/sensors.py`, 2026-12-22): **11 tests**; clean baseline lint/dependency pass (0 findings, 0 suppressions); measured coverage gap: **4/6** Python and TypeScript files have 80% or more of their lines run but let small code changes through (12 of 144 changes unnoticed); cargo-mutants report reads actual outcomes (`tested=19 caught=18 missed=0 unviable=1`, `src/pricing.rs` 0 mutants). Honest scope: Python lint/deps only, no LLM inferential review, no durable sensor history (`reference/RESULTS.md`).
+- Maintainability sensors (`reference/scripts/sensors.py`, 2026-12-22): **8 tests**; size, complexity, layer and cycle limits pass on 23 Python and TypeScript files (0 findings, 0 exceptions); measured coverage gap: **0 of 144** small code changes go unnoticed in six Python and TypeScript files (12 before tests were added); cargo-mutants report reads actual outcomes (`tested=19 caught=18 missed=0 unviable=1`, `src/pricing.rs` 0 mutants). Honest scope: small files only, no LLM inferential review, no durable sensor history (`reference/RESULTS.md`).
 
 All figures are reproducible from [`reference/RESULTS.md`](reference/RESULTS.md) and [`prover/RESULTS.md`](prover/RESULTS.md). Seeded defects/checklist items are synthetic demonstration artifacts, not production incident data.
 
@@ -95,9 +95,9 @@ Expected green markers:
 | --- | --- |
 | Local CI | exit 0 and final line `ci-local: ok`; full log in git-ignored `reference/RESULTS-ci.log` |
 | Rust harness | `verify.sh` passes (fmt, clippy `-D warnings`, **32 tests**) |
-| Polyglot harnesses | Python **21 tests**, TypeScript **21 tests**; cross-language DST parity |
+| Polyglot harnesses | Python **26 tests**, TypeScript **26 tests**; cross-language DST parity |
 | Contract prover | **96 tests**; clean/buggy example CLI checks pass |
-| Maintainability sensors | **11 tests**; clean baseline pass (0 findings, 0 suppressions); measured coverage gap: **4/6** Python and TypeScript files have 80% or more of their lines run but let small code changes through (12 of 144 changes unnoticed); cargo-mutants report `19 tested / 18 caught / 0 missed / 1 unviable` |
+| Maintainability sensors | **8 tests**; clean baseline pass on 23 Python and TypeScript files (0 findings, 0 exceptions); measured coverage gap: **0 of 144** small code changes go unnoticed in six Python and TypeScript files (12 before tests were added); cargo-mutants report `19 tested / 18 caught / 0 missed / 1 unviable` |
 | Formal layer | Verus `verification results:: 14 verified, 0 errors` for `prooflab` (+`2408 verified, 0 errors` for `vstd`); TLC **49 distinct states**, depth **9**; trace replay **95 traces / 332 steps / 0 divergences**; spec mutation **9/9 killed**; seeded defects **8/12 → 12/12** (**9/12** with the pruned examples restored) |
 | Gates & hygiene | stamp gate **7/7**, receipt **4/4**, trust gate **6/6**, TCB audit **6/6**, diff checklist **4/4**; code mutation **18 caught / 1 unviable / 0 missed** |
 | DST & fuzzing | `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90 (rust=python=ts)`; 200-seed sweep **705 write failures / 2,510 reloads / 0 violations**; boundary fuzz **0 failures** |
@@ -153,15 +153,15 @@ Exit codes: `0` all proved; `1` any counterexample/unknown/error/diagnostic; `2`
 # Phase 0/1: fmt, clippy -D warnings, all Rust tests (32 tests)
 bash reference/scripts/verify.sh
 
-# Maintainability sensor demo (Python lint/deps, measured coverage gap, mutation report)
+# Maintainability sensors (size, complexity and layer limits, measured coverage gap, mutation report)
 python3 reference/scripts/sensors.test.py
 python3 reference/scripts/sensors.py run --json
 python3 reference/scripts/sensors.py gap --json
 python3 reference/scripts/sensors.py mutation-report
 
 # Phase 3 polyglot harnesses
-bash reference/scripts/verify-py.sh          # 21 Python tests + trace replay
-bash reference/scripts/verify-ts.sh          # tsc --noEmit + 21 TypeScript tests
+bash reference/scripts/verify-py.sh          # 26 Python tests + trace replay
+bash reference/scripts/verify-ts.sh          # tsc --noEmit + 26 TypeScript tests
 
 # Phase 3 DST / fuzzing / parity
 bash reference/scripts/dst-replay.sh --seed 42 --steps 100   # trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90

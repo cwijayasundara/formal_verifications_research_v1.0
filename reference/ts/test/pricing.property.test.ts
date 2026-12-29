@@ -59,6 +59,14 @@ test("differential legacy only differs when allowlisted", () => {
   );
 });
 
+test("empty order, and totals that are not whole or not positive", () => {
+  assert.equal(applyCoupon(0, 10), 0);
+  assert.equal(orderTotal(0, 10), SHIPPING_FEE_CENTS);
+  for (const total of [-1, 0.5, 5_000.5, Number.NaN]) {
+    assert.throws(() => shippingFee(total), RangeError);
+  }
+});
+
 test("invalid inputs throw RangeError", () => {
   for (const [s, p] of [
     [-1, 10],

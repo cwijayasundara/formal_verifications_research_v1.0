@@ -59,6 +59,22 @@ function digestTokens(tokens: Map<number, Token>): bigint {
   return fnv1a64Update(fnv1a64Init(), Uint8Array.from(out));
 }
 
+function pickToken(rng: SplitMix64, tokens: Map<number, Token>): Token {
+  const ids = [...tokens.keys()].sort((a, b) => a - b);
+  return tokens.get(ids[rng.below(ids.length)])!;
+}
+
+/** Did the change succeed? An AuthError is a refusal the simulation expects. */
+function attempt(change: () => void): boolean {
+  try {
+    change();
+    return true;
+  } catch (error) {
+    if (!(error instanceof AuthError)) throw error;
+    return false;
+  }
+}
+
 export function runSeed(seed: bigint, steps: number): SimReport {
   const rng = new SplitMix64(seed);
   let clock = INITIAL_CLOCK;
@@ -77,54 +93,22 @@ export function runSeed(seed: bigint, steps: number): SimReport {
     if (op === 0) {
       const id = rng.below(4);
       const ttl = 1 + rng.below(5);
-      try {
-        const tok = Token.issue(id, "user", clock, BigInt(ttl));
-        tokens.set(id, tok);
+      persist = attempt(() => {
+        tokens.set(id, Token.issue(id, "user", clock, BigInt(ttl)));
         terminalIds.delete(id);
-        persist = true;
-      } catch (error) {
-        if (!(error instanceof AuthError)) throw error;
-      }
-    } else if (op === 1) {
+      });
+    } else if (op <= 4) {
       if (tokens.size > 0) {
-        const idx = rng.below(tokens.size);
-        const id = [...tokens.keys()].sort((a, b) => a - b)[idx];
-        try {
-          tokens.get(id)!.activate();
-          persist = true;
-        } catch (error) {
-          if (!(error instanceof AuthError)) throw error;
-        }
-      }
-    } else if (op === 2) {
-      if (tokens.size > 0) {
-        const idx = rng.below(tokens.size);
-        const ttl = 1 + rng.below(4);
-        const id = [...tokens.keys()].sort((a, b) => a - b)[idx];
-        try {
-          tokens.get(id)!.refresh(clock, BigInt(ttl));
-          persist = true;
-        } catch (error) {
-          if (!(error instanceof AuthError)) throw error;
-        }
-      }
-    } else if (op === 3) {
-      if (tokens.size > 0) {
-        const idx = rng.below(tokens.size);
-        const id = [...tokens.keys()].sort((a, b) => a - b)[idx];
-        try {
-          tokens.get(id)!.revoke();
-          persist = true;
-        } catch (error) {
-          if (!(error instanceof AuthError)) throw error;
-        }
-      }
-    } else if (op === 4) {
-      if (tokens.size > 0) {
-        const idx = rng.below(tokens.size);
-        const id = [...tokens.keys()].sort((a, b) => a - b)[idx];
-        if (tokens.get(id)!.expireIfDue(clock)) {
-          persist = true;
+        const token = pickToken(rng, tokens);
+        if (op === 1) {
+          persist = attempt(() => token.activate());
+        } else if (op === 2) {
+          const ttl = 1 + rng.below(4);
+          persist = attempt(() => token.refresh(clock, BigInt(ttl)));
+        } else if (op === 3) {
+          persist = attempt(() => token.revoke());
+        } else {
+          persist = token.expireIfDue(clock);
         }
       }
     } else if (op === 5) {

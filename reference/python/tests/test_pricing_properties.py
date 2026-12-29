@@ -46,6 +46,12 @@ class PricingPropertyTests(unittest.TestCase):
         differs = legacy_order_total(subtotal, percent) != order_total(subtotal, percent)
         self.assertEqual(differs, is_allowlisted_difference(subtotal, percent))
 
+    def test_empty_order_and_negative_total(self):
+        self.assertEqual(apply_coupon(0, 10), 0)
+        self.assertEqual(order_total(0, 10), SHIPPING_FEE_CENTS)
+        with self.assertRaises(ValueError):
+            shipping_fee(-1)
+
     def test_invalid_inputs_raise_value_error(self):
         for args in [(-1, 10), (MAX_SUBTOTAL_CENTS + 1, 10), (100, -1), (100, 101)]:
             with self.assertRaises(ValueError):

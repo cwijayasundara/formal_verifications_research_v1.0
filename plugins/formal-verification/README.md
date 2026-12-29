@@ -52,6 +52,7 @@ Each step stands alone, so you can stop and review after any of them. A person d
 | — | `/formal-verification:formalize-status <name>` | Where you are, what is stale, and the exact next command to paste. |
 | — | `/formal-verification:formalize-gate` | Reviews what the commit gate reported, or sets it up for the project. |
 | — | `/formal-verification:formalize-verify-skill` | Writes the project's own verify skill (what to run, when to stop) and tests that the check is steady, fast and notices small code changes. |
+| — | `/formal-verification:formalize-quality` | Checks Python and TypeScript for long files and functions, deep branching, imports across layers and import cycles; on a branch, only what is new or worse. |
 | — | `/formal-verification:formalize-decide <name>` | For a teammate: lists open decisions and takes, and records what a person asks for (settle with a reason, take a stance, reopen) and what changed since the last approval. |
 
 **A person decides at the gates:** approving the intent artifact, approving any specification change, approving a new `// TRUSTED:` assumption, accepting any surviving spec mutant as equivalent (with an independent reviewer from a different model family), applying source patches, and signing the receipt. The plugin never ticks these for you.
@@ -98,6 +99,7 @@ Hooks watch the check commands Claude runs. At each `git commit` they ask whethe
 | Go | **Gobra** (per the PDD Kit README; not installed here, so `preflight` reports it missing) | In-place contracts where the toolchain accepts the code |
 | Python, other | Property + differential tests; explicit trusted boundary, or isolate a pure core in Verus/Dafny/Lean for a proof | Honest layered assurance without inventing an in-place backend |
 | Python or TypeScript with tests | `test_gap.py` (included; TypeScript needs Node 22.18+) | Line coverage beside the small code changes that no test noticed |
+| Python or TypeScript | `quality.py` (included) | Size, complexity, layer and cycle limits. Easier review, not correctness |
 | Any language with tests | `cargo-mutants`, `StrykerJS`, or a project mutator | Checks that tests/specs can fail; catches weak or vacuous assertions |
 
 When a tool is missing, `preflight` says so plainly. Empirical oracles can still run; formal claims wait until a backend is installed or a person chooses one. Never install tools silently.
