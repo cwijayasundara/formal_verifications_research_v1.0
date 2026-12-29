@@ -297,3 +297,234 @@ class ScriptTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------------------
+# PLAN.json: validate, hash, state and gate (Task 1)
+# ---------------------------------------------------------------------------
+sys.path.insert(0, str(SCRIPTS))
+try:
+    import plan as plan_mod
+except ImportError:  # module does not exist yet: tests must fail, not error at import
+    plan_mod = None
+plan = plan_mod
+
+
+def minimal_plan() -> dict:
+    """A valid plan/v1 with one requirement, one settled decision and an approval."""
+    return {
+        "schema": "plan/v1",
+        "name": "demo",
+        "source_commit": None,
+        "state": "draft",
+        "intent": "Total the order.",
+        "requirements": [
+            {"id": "R1", "statement": "Coupon leaves the discounted total.", "critical": True,
+             "disposition": "prove",
+             "entrypoint": {"file": "src/pricing.rs", "symbol": "apply_coupon"},
+             "files": ["src/pricing.rs"], "decisions": ["DC-1"], "evidence": "Verus ensures"}
+        ],
+        "decisions": [
+            {"id": "DC-1",
+             "question": "What is rounded?",
+             "why_it_matters": "The two readings differ at 101 and 10%.",
+             "origin": "agent",
+             "status": "settled",
+             "anchor": {"node": "apply_coupon"},
+             "options": [
+                 {"id": "a", "label": "Round the discount down",
+                  "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"payable": 91}}]},
+                 {"id": "b", "label": "Floor the discounted total",
+                  "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"payable": 90}}]},
+             ],
+             "settled": {"option": "b", "by": "Ana", "role": "author", "on": "2026-12-29",
+                         "why": "Keep the shipped behaviour."},
+             "takes": [],
+             "history": [{"event": "opened", "by": "intent-elicitor", "role": "agent", "on": "2026-12-29",
+                          "question": "What is rounded?"},
+                         {"event": "settled", "by": "Ana", "role": "author", "on": "2026-12-29", "option": "b"}]}
+        ],
+        "flow": {"nodes": [{"id": "apply_coupon", "kind": "step", "label": "apply_coupon"}], "edges": []},
+        "out_of_scope": ["latency"],
+        "trusted_inputs": [],
+        "readiness": {"plan_check": None, "reviews": [
+            {"reviewer": "rev-a", "model_family": "family-a", "verdict": "approve", "on": "2026-12-29"},
+            {"reviewer": "rev-b", "model_family": "family-b", "verdict": "approve", "on": "2026-12-29"},
+        ]},
+        "approvals": [],
+    }
+
+
+def write_plan(root: pathlib.Path, approvals=None, **overrides) -> pathlib.Path:
+    """Write a minimal plan under root/verification/demo and approve it with its own hash."""
+    data = minimal_plan()
+    for key, value in overrides.items():
+        data[key] = value
+    plan_dir = root / "verification" / "demo"
+    plan_dir.mkdir(parents=True, exist_ok=True)
+    if approvals is None:
+        data["approvals"] = [{"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
+                             "plan_sha256": plan.plan_hash(data)}]
+    else:
+        data["approvals"] = approvals
+    plan.save_plan(plan_dir, data)
+    return plan_dir
+
+
+class PlanValidateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.assertIsNotNone(plan, "plan.py is required for the plan tests")
+        sys.path.insert(0, str(SCRIPTS))
+        import importlib
+        self.plan = importlib.import_module("plan")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_validate_accepts_minimal_plan(self):
+        plan_dir = write_plan(self.root)
+        self.assertEqual(self.plan.validate(self.plan.load_plan(plan_dir)), [])
+
+    def test_load_plan_refuses_missing_or_wrong_schema(self):
+        with self.assertRaises(self.plan.PlanError):
+            self.plan.load_plan(self.root / "verification" / "missing")
+        bad = self.root / "verification" / "bad"
+        bad.mkdir(parents=True)
+        (bad / "PLAN.json").write_text('{"schema": "other"}')
+        with self.assertRaises(self.plan.PlanError):
+            self.plan.load_plan(bad)
+
+    def test_validate_reports_missing_examples_agent_settle_and_indistinguishable_options(self):
+        plan_dir = write_plan(self.root)
+        p = self.plan.load_plan(plan_dir)
+        del p["decisions"][0]["options"][0]["examples"]
+        findings = self.plan.validate(p)
+        self.assertTrue(any(f.startswith("DC-1") and "example" in f for f in findings), findings)
+
+        p = self.plan.load_plan(plan_dir)
+        p["decisions"][0]["settled"]["role"] = "agent"
+        findings = self.plan.validate(p)
+        self.assertTrue(any(f.startswith("DC-1") and "agent" in f for f in findings), findings)
+
+        p = self.plan.load_plan(plan_dir)
+        p["decisions"][0]["options"][0]["examples"][0]["output"] = {"payable": 90}
+        findings = self.plan.validate(p)
+        self.assertTrue(any(f.startswith("DC-1") and "indistinguishable" in f for f in findings), findings)
+
+    def test_validate_reports_dangling_references_and_empty_why(self):
+        p = minimal_plan()
+        p["requirements"][0]["decisions"] = ["DC-9"]
+        p["decisions"][0]["anchor"] = {"node": "nope"}
+        p["decisions"][0]["settled"]["why"] = ""
+        findings = self.plan.validate(p)
+        self.assertTrue(any(f.startswith("R1") and "DC-9" in f for f in findings), findings)
+        self.assertTrue(any(f.startswith("DC-1") and "nope" in f for f in findings), findings)
+        self.assertTrue(any(f.startswith("DC-1") and "why" in f for f in findings), findings)
+
+    def test_validate_reports_changed_question_without_edited_event(self):
+        p = minimal_plan()
+        p["decisions"][0]["question"] = "A different question?"
+        findings = self.plan.validate(p)
+        self.assertTrue(any("question" in f and "edited" in f for f in findings), findings)
+
+    def test_plan_hash_ignores_takes_history_and_readiness(self):
+        plan_dir = write_plan(self.root)
+        before = self.plan.plan_hash(self.plan.load_plan(plan_dir))
+        p = self.plan.load_plan(plan_dir)
+        p["decisions"][0]["takes"].append({"by": "Bo", "stance": "supports", "note": "ok"})
+        p["decisions"][0]["history"].append({"event": "take", "by": "Bo"})
+        p["readiness"]["reviews"].append({"reviewer": "r", "model_family": "f", "verdict": "approve"})
+        self.assertEqual(self.plan.plan_hash(p), before)
+        p["decisions"][0]["settled"]["why"] = "changed binding content"
+        self.assertNotEqual(self.plan.plan_hash(p), before)
+
+    def test_effective_state_draft_ready_approved_and_revert_on_edit(self):
+        pdir = write_plan(self.root, approvals=[])
+        p = self.plan.load_plan(pdir)
+        self.assertEqual(self.plan.effective_state(p), "draft")
+        p["approvals"].append({"event": "ready", "by": "Ana", "role": "author", "on": "2026-12-29",
+                               "plan_sha256": self.plan.plan_hash(p)})
+        self.assertEqual(self.plan.effective_state(p), "ready")
+        p["approvals"].append({"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
+                               "plan_sha256": self.plan.plan_hash(p)})
+        self.assertEqual(self.plan.effective_state(p), "approved")
+        p["intent"] = "changed after approval"
+        self.assertEqual(self.plan.effective_state(p), "draft")
+
+    def test_gate_clean_plan_and_required_partials(self):
+        plan_dir = write_plan(self.root)
+        src = self.root / "src"
+        src.mkdir()
+        (src / "pricing.rs").write_text("pub fn ok() {}\n")
+        requirements = [{"id": "R1", "module": "pricing", "statement": "x", "critical": True, "status": "proven"}]
+        formal = [{"kind": "proof", "exit_code": 0, "errors": 0,
+                   "source_hashes": {"src/pricing.rs": sha(src / "pricing.rs")}}]
+        res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
+        self.assertEqual(res["failures"], [])
+        self.assertEqual(res["partial"], [])
+        self.assertEqual(res["summary"]["state"], "approved")
+        self.assertEqual(res["summary"]["review_families"], ["family-a", "family-b"])
+
+        res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
+        # open decision on a requirement -> PARTLY PROVEN; single review family -> PARTLY PROVEN
+        p = self.plan.load_plan(plan_dir)
+        p["decisions"][0]["status"] = "open"
+        p["decisions"][0]["settled"] = None
+        # reopening is a binding change: the plan reverts to draft until approved again
+        self.assertEqual(self.plan.effective_state(p), "draft")
+        p["approvals"].append({"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
+                               "plan_sha256": self.plan.plan_hash(p)})
+        res = self.plan.plan_gate(p, [], requirements, formal, self.root, None)
+        self.assertEqual(res["failures"], [])
+        self.assertTrue(any("DC-1" in s for s in res["partial"]), res["partial"])
+
+        p = self.plan.load_plan(plan_dir)
+        p["readiness"]["reviews"] = p["readiness"]["reviews"][:1]
+        res = self.plan.plan_gate(p, [], requirements, formal, self.root, None)
+        self.assertTrue(any("review" in s for s in res["partial"]), res["partial"])
+
+    def test_gate_failures(self):
+        plan_dir = write_plan(self.root)
+        src = self.root / "src"
+        src.mkdir()
+        (src / "pricing.rs").write_text("pub fn ok() {}\n")
+        (src / "extra.rs").write_text("pub fn extra() {}\n")
+        requirements = [{"id": "R1", "module": "pricing", "statement": "x", "critical": True, "status": "proven"}]
+        hashes = {"src/pricing.rs": sha(src / "pricing.rs"), "src/extra.rs": sha(src / "extra.rs")}
+        formal = [{"kind": "proof", "exit_code": 0, "errors": 0, "source_hashes": hashes}]
+        p = self.plan.load_plan(plan_dir)
+        # unplanned file change
+        res = self.plan.plan_gate(p, [], requirements, formal, self.root, None)
+        self.assertTrue(any("src/extra.rs" in s for s in res["failures"]), res["failures"])
+        # unknown requirement id (Review Focus 4)
+        res = self.plan.plan_gate(p, [], [dict(requirements[0], id="R99")],
+                                  [dict(formal[0], source_hashes={"src/pricing.rs": hashes["src/pricing.rs"]})],
+                                  self.root, None)
+        self.assertTrue(any("R99" in s for s in res["failures"]), res["failures"])
+        # entrypoint not in the proof evidence
+        only_extra = [{"kind": "proof", "exit_code": 0, "errors": 0, "source_hashes": {"src/extra.rs": hashes["src/extra.rs"]}}]
+        res = self.plan.plan_gate(p, [], requirements, only_extra, self.root, None)
+        self.assertTrue(any("R1" in s and "entrypoint" in s for s in res["failures"]), res["failures"])
+        # missing plan, draft plan, source_commit mismatch
+        res = self.plan.plan_gate(None, ["plan missing"], requirements, formal, self.root, None)
+        self.assertTrue(res["failures"])
+        p["source_commit"] = "0" * 40
+        res = self.plan.plan_gate(p, [], requirements,
+                                  [dict(formal[0], source_hashes={"src/pricing.rs": hashes["src/pricing.rs"]})],
+                                  self.root, "1" * 40)
+        self.assertTrue(any("source_commit" in s for s in res["failures"]), res["failures"])
+
+    def test_cli_validate_and_gate(self):
+        plan_dir = write_plan(self.root)
+        ok = run("plan.py", "--dir", str(plan_dir), "validate")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertTrue(json.loads(ok.stdout)["ok"])
+        p = json.loads((plan_dir / "PLAN.json").read_text())
+        p["decisions"][0]["settled"]["role"] = "agent"
+        (plan_dir / "PLAN.json").write_text(json.dumps(p))
+        bad = run("plan.py", "--dir", str(plan_dir), "validate")
+        self.assertEqual(bad.returncode, 1)
+        self.assertFalse(json.loads(bad.stdout)["ok"])
+

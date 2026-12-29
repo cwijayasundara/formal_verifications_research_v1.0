@@ -31,6 +31,7 @@ AGENTS = [
     "proof-auditor",
 ]
 SCRIPTS = [
+    "plan.py",
     "scan_repo.py",
     "check_preflight.py",
     "capture_evidence.py",
