@@ -23,6 +23,7 @@ COMMANDS = [
     "formalize-verify",
     "formalize-status",
     "formalize-decide",
+    "formalize-gate",
 ]
 AGENTS = [
     "intent-elicitor",
@@ -46,6 +47,7 @@ SCRIPTS = [
     "receipt.py",
     "status.py",
     "common.py",
+    "gate.py",
 ]
 
 
@@ -78,7 +80,7 @@ class PluginStructureTests(unittest.TestCase):
             self.assertIn("argument-hint:", fm, name)
             text = (PLUGIN / "commands" / f"{name}.md").read_text()
             self.assertNotIn("VERIFICATION.json", text)
-            if name != "formalize":
+            if name not in ("formalize", "formalize-gate"):
                 self.assertIn("$name", text, name)
 
     def test_agents_exist_with_frontmatter(self):
@@ -98,6 +100,16 @@ class PluginStructureTests(unittest.TestCase):
         for ref in ("methodology.md", "toolchains.md", "verdict-rules.md", "templates.md"):
             path = PLUGIN / "references" / ref
             self.assertTrue(path.exists() and len(path.read_text()) > 300, ref)
+
+    def test_hooks_call_the_gate_and_start_in_observe_mode(self):
+        hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]
+        self.assertEqual(set(hooks), {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"})
+        for entries in hooks.values():
+            for hook in entries[0]["hooks"]:
+                self.assertEqual(hook["args"], ["${CLAUDE_PLUGIN_ROOT}/scripts/gate.py", "hook"])
+        options = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["userConfig"]
+        self.assertEqual(options["commit_gate"]["default"], "observe")
+        self.assertIs(options["check_on_finish"]["default"], False)
 
     def test_scripts_exist_and_compile(self):
         for name in SCRIPTS:
@@ -212,7 +224,7 @@ class PluginStructureTests(unittest.TestCase):
         self.assertIn("never", decide)
         self.assertIn("Gobra", (PLUGIN / "references" / "toolchains.md").read_text())
         self.assertIn("Which layers each requirement needs", (PLUGIN / "references" / "methodology.md").read_text())
-        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.2.0")
+        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.3.0")
         self.assertIn("## 1.2.0", (PLUGIN / "CHANGELOG.md").read_text())
 
 

@@ -2,6 +2,12 @@
 
 Each release gets a new number in `.claude-plugin/plugin.json`; Claude Code only offers an update when that number changes.
 
+## 1.3.0
+
+- **A commit gate.** Hooks record which checks passed and on which files, and report (`observe`, the default) or block (`enforce`) a commit that no passing check covers or whose message does not say how it was verified. Two blocks in a row, then an escape that is logged. Projects set it in `verification/gate.json`, read from the base branch.
+- **A finish check (opt-in).** Runs the project's own check when Claude finishes with unchecked changes; at most three rounds before a person is asked.
+- **`formalize-gate`** reviews the gate's log and sets it up. `gate.py commits` lists how each commit was verified.
+
 ## 1.2.0
 
 - **Python and TypeScript proofs.** `prove.py` proves planned entrypoints with Nagini or LemmaScript + Dafny, or searches for counterexamples with CrossHair; runs each worked example on the code and proves it from the contract; checks that rejected options are refuted; and mutates function bodies. `fetch_provers.py` installs pinned verifiers after a person approves.

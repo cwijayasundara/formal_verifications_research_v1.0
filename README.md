@@ -16,7 +16,7 @@ A research package, formal-verification white paper, runnable reference harness 
 - `reference/` — ProofLab: a Rust crate with in-place Verus contracts and SPOTs for pricing, a TLA+/TLC-checked auth token state machine with trace replay, property/differential/mutation checks, trust gate, seeded-defect benchmark, PR receipt, and verification scripts — plus Phase 3 DST, seeded boundary fuzzing, TCB audit, Python/TypeScript parity harnesses, and a deterministic maintainability-sensor demo (lint thresholds/guidance, dependency rules, coverage-mutation gap report, cargo-mutants querying, sensor history/trends).
 - `reference/scenarios/` — business invariants that span services, tested under reordering, duplication and crashes. In the first scenario, per-service contract tests catch **3/6** seeded defects and whole-system checks catch **6/6** ([details](reference/scenarios/README.md)).
 - `prover/` — an agent-friendly contract/VC prover for a pure Python + TypeScript subset: shared JSON IR, Python `ast` and TypeScript compiler API frontends, SMT-LIB2 → Z3, opaque-by-default calls with `--unfold`, declaration-level cache, deterministic JSON diagnostics, and a Rattle-adapted `THREAT_MODEL.md`.
-- `plugins/formal-verification/` — a Claude Code plugin implementing the intent-first formal verification workflow: 9 commands, 6 specialist agents, deterministic evidence and verdict scripts (`PROVEN` / `PARTLY PROVEN` / `NOT PROVEN`), references, tests, and a local marketplace manifest at `.claude-plugin/marketplace.json`.
+- `plugins/formal-verification/` — a Claude Code plugin implementing the intent-first formal verification workflow: 12 commands, 6 specialist agents, a commit gate, deterministic evidence and verdict scripts (`PROVEN` / `PARTLY PROVEN` / `NOT PROVEN`), references, tests, and a local marketplace manifest at `.claude-plugin/marketplace.json`.
 - `reference/polyglot/` — a cart pilot with one plan and two languages: Python proved with Nagini, TypeScript with LemmaScript + Dafny (`bash reference/scripts/polyglot-check.sh`). Verdict: PARTLY PROVEN, because both plan reviewers were from one model family.
 - `docs/` — white paper, interactive guide, sourced research synthesis, implementation plan, SVG figures, and Superpowers design/plan notes.
 - VS Code / tooling and CI guardrails: `REVIEW.md`, `AGENTS.md`, `.github/workflows/verification.yml`.
@@ -101,7 +101,7 @@ Expected green markers:
 | Formal layer | Verus `verification results:: 14 verified, 0 errors` for `prooflab` (+`2408 verified, 0 errors` for `vstd`); TLC **49 distinct states**, depth **9**; trace replay **95 traces / 332 steps / 0 divergences**; spec mutation **9/9 killed**; seeded defects **8/12 → 12/12** (**9/12** with the pruned examples restored) |
 | Gates & hygiene | stamp gate **7/7**, receipt **4/4**, trust gate **6/6**, TCB audit **6/6**, diff checklist **4/4**; code mutation **18 caught / 1 unviable / 0 missed** |
 | DST & fuzzing | `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90 (rust=python=ts)`; 200-seed sweep **705 write failures / 2,510 reloads / 0 violations**; boundary fuzz **0 failures** |
-| Plugin tests | `Ran 94 tests ... OK` (scripts) and `Ran 9 tests ... OK` (structure) |
+| Plugin tests | `Ran 123 tests ... OK` (scripts) and `Ran 10 tests ... OK` (structure) |
 | Docs & guide | `docs check: ok` (local links, anchors, HTML balance, inline JS) |
 
 `ci-local.sh` runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report, cross-service scenarios, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. It does **not** run the plugin tests (part B) or the docs checks (part C), so run those too for a full verification. A cold run can take several minutes because of Verus and `cargo-mutants`.
@@ -264,7 +264,7 @@ python3 plugins/formal-verification/tests/test_plugin.py
 claude plugin validate --strict --profile directory plugins/formal-verification
 ```
 
-Expected: `Ran 9 tests ... OK` and `Ran 8 tests ... OK`; validation succeeds if the Claude CLI is installed.
+Expected: `Ran 123 tests ... OK` and `Ran 10 tests ... OK`; validation succeeds if the Claude CLI is installed.
 
 ### 6. Troubleshooting
 

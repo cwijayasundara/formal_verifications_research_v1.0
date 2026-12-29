@@ -50,6 +50,7 @@ Each step stands alone, so you can stop and review after any of them. A person d
 | 6 | `/formal-verification:formalize-prove <name>` | The proof or model check (Verus, Kani, TLA+/TLC, Quint, LemmaScript, Pulse, Dafny, Lean…), the trust gate (escapes, `// TRUSTED:` justification + empirical test mapping, verified-source hashes), captured evidence, and a PR receipt. |
 | 7 | `/formal-verification:formalize-verify <name>` | **The verdict.** Re-runs everything from clean in a fresh session, refreshes evidence, recomputes the verdict with `proof_pack.py`, and writes `VERIFICATION.md` + offline `REPORT.html` + `RECEIPT.md`. |
 | — | `/formal-verification:formalize-status <name>` | Where you are, what is stale, and the exact next command to paste. |
+| — | `/formal-verification:formalize-gate` | Reviews what the commit gate reported, or sets it up for the project. |
 | — | `/formal-verification:formalize-decide <name>` | For a teammate: lists open decisions and takes, and records what a person asks for (settle with a reason, take a stance, reopen) and what changed since the last approval. |
 
 **A person decides at the gates:** approving the intent artifact, approving any specification change, approving a new `// TRUSTED:` assumption, accepting any surviving spec mutant as equivalent (with an independent reviewer from a different model family), applying source patches, and signing the receipt. The plugin never ticks these for you.
@@ -67,6 +68,21 @@ Formal verification fails quietly too: a proof can be green on a vacuous or one-
 - **One verdict per module.** `proof_pack.py` computes **PROVEN**, **PARTLY PROVEN**, or **NOT PROVEN** from the rules in `references/verdict-rules.md`. The overall verdict is the worst module verdict. `VERIFICATION.md`, `VERDICT.json`, `REPORT.html`, and `RECEIPT.md` are written from that computation; the model does not edit them to improve a result.
 
 ![The proof tab of the report: what passed for one module, a table of checks with their evidence, and counts for requirements and trusted boundaries.](assets/media/report-proof.svg)
+
+## The commit gate
+
+Hooks watch the check commands Claude runs. At each `git commit` they ask whether a check passed **on the files as they are now**, and whether the message says which one:
+
+| Commit | Result |
+| --- | --- |
+| A check passed, nothing changed since, and the message has `Verified-By: <check>` | Goes through |
+| `Verified-By: none` with `Verification-Skip-Reason: <why>` | Goes through, and is listed as unverified |
+| No check, a failed check, files changed since, or a stamp for a check nobody saw run | Reported (`observe`) or blocked (`enforce`); after two blocks in a row the next one goes through and is logged |
+
+- **It starts in `observe`** and blocks nothing. Change it in the plugin's settings, or for a whole project in `verification/gate.json`, which is read from the base branch so a change cannot loosen its own gate.
+- **A hidden result does not count:** a check followed by a pipe (without `pipefail`), `;` or `||`, run in the background, or followed by a command that may change files.
+- **Finish check (off by default).** With "Run the project check when Claude finishes" on (it applies to every repository you open), the project's `on_stop` command runs when files changed and nothing has checked them. In `enforce` a failure sends Claude back, at most three times, then asks a person.
+- **It is a reminder, not a security boundary.** It reads shell commands without running them, so unusual ones can be misjudged: a folder held in a variable (`cd "$DIR"`) counts as the current one, and `tee` is assumed to write a log. A repository with tens of thousands of untracked files makes each check slow. It sees only Claude Code's Bash tool, cannot tell a thorough check from a narrow one unless the project lists its `checks`, and lets work continue if the gate itself fails. Keep the checks in CI; `gate.py commits --range origin/main..HEAD` lists every commit's stamp there.
 
 ## Choose how to prove
 
@@ -138,7 +154,7 @@ The commands keep production source read-only by convention. A `.claude/settings
 
 - File writes are matched through the `Edit` rule, which also covers the Write tool. A leading `/` anchors a rule at the workspace root.
 - When a proof needs an in-place contract in a protected source file, `/formal-verification:formalize-prove` writes a proposed patch under `verification/<name>/patches/`; a person reviews and applies it, or explicitly relaxes the deny rule for that file.
-- Shell commands still ask according to your permission mode. The scripts (`plan.py`, `prove.py`, `scan_repo.py`, `check_preflight.py`, `capture_evidence.py`, `spec_mutate.py`, `trust_gate.py`, `proof_pack.py`, `receipt.py`, `status.py`) only read files, write under `verification/` (or a scratch temp dir for mutation), and run the verification commands you approve.
+- Shell commands still ask according to your permission mode. The scripts (`plan.py`, `prove.py`, `scan_repo.py`, `check_preflight.py`, `capture_evidence.py`, `spec_mutate.py`, `trust_gate.py`, `proof_pack.py`, `receipt.py`, `status.py`, `gate.py`) only read files, write under `verification/` (or a scratch temp dir for mutation, or the plugin's own data folder for the gate), and run the verification commands you approve.
 - `python3` is the only hard runtime requirement; formal backends are optional and detected by `preflight`.
 - There is no telemetry. Everything runs offline except `fetch_provers.py --yes`, which downloads the pinned Python and TypeScript verifiers into `.tools/polyglot` after a person approves.
 
@@ -152,11 +168,11 @@ The commands keep production source read-only by convention. A `.claude/settings
 
 ## Telemetry
 
-None. This plugin collects no usage data. There are no hooks or background processes, and the only network use is `fetch_provers.py --yes`, run after a person approves the downloads; all scripts are local Python files you can read in `scripts/`.
+None. This plugin collects no usage data. The hooks run `scripts/gate.py`, which keeps a local log of gate results and check commands in the plugin's data folder and sends nothing. There are no background processes, and the only network use is `fetch_provers.py --yes`, run after a person approves the downloads; all scripts are local Python files you can read in `scripts/`.
 
 ## Working in a team
 
-State lives in files under `verification/<name>/`, not in chat. A second person or fresh session can run `/formal-verification:formalize-status` and continue. The plugin never commits to your repository.
+State lives in files under `verification/<name>/`, not in chat. A second person or fresh session can run `/formal-verification:formalize-status` and continue. The plugin never commits to your repository; its hooks only check commits that Claude makes.
 
 | Artifact | Suggested reviewer |
 | --- | --- |

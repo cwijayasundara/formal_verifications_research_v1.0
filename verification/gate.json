@@ -1,0 +1,11 @@
+{
+  "mode": "observe",
+  "checks": [
+    "bash reference/scripts/ci-local.sh",
+    "bash reference/scripts/verify.sh",
+    "bash reference/scripts/polyglot-check.sh",
+    "bash prover/scripts/verify-prover.sh",
+    "python3 -m unittest discover -s plugins/formal-verification/scripts/tests"
+  ],
+  "on_stop": "bash reference/scripts/verify.sh"
+}
