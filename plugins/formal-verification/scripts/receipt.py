@@ -98,6 +98,8 @@ def main() -> int:
     summary = mutation.get("summary", {}) if isinstance(mutation, dict) else {}
     boundaries = trust.get("trusted_boundaries", []) if isinstance(trust, dict) else []
     escapes = trust.get("escapes", []) if isinstance(trust, dict) else []
+    verdicts = verdict.get("verdicts") if isinstance(verdict, dict) else None
+    plan = ((verdicts or [{}])[0].get("plan") or {}) if isinstance(verdicts, list) and verdicts else {}
     text = "\n".join(
         [
             f"# PR Verification Receipt — {args.name}",
@@ -116,6 +118,13 @@ def main() -> int:
             f"({summary.get('survived', 0)} survived, {summary.get('unviable', 0)} unviable)",
             f"- **Proof Escapes (`assume`/`admit`/`sorry`):** `{len(escapes)}`",
             f"- **New `// TRUSTED:` Assumptions:** `{len(boundaries)}`",
+            "## Plan",
+            "",
+            f"- **Plan state:** `{plan.get('state') or 'missing'}`"
+            + (f", approved by {plan.get('approver')} on {plan.get('approved_on')}" if plan.get("approver") else ""),
+            f"- **Requirements traced:** `{plan.get('traced', 0)}/{plan.get('requirements', 0)}`",
+            f"- **Independent review:** `{', '.join(plan.get('review_families') or []) or 'none'}`",
+            f"- **Assumed, not yet approved:** `{', '.join(plan.get('open_decisions') or []) or 'none'}`",
             "",
             "Generated from `VERDICT.json` and current evidence; human review belongs to the commit/PR.",
             "",

@@ -161,6 +161,19 @@ class PluginStructureTests(unittest.TestCase):
                 "mutants": [{"id": "M1", "status": "killed"}],
                 "summary": {"total": 1, "killed": 1, "survived": 0, "unviable": 0, "timeout": 0},
             }))
+            (ws / "verification/demo/PLAN.json").write_text(json.dumps({
+                "schema": "plan/v1", "name": "demo", "source_commit": None, "intent": "Total.",
+                "requirements": [{"id": "R1", "statement": "Total", "critical": True, "disposition": "prove",
+                                  "entrypoint": {"file": "src/pricing.rs", "symbol": "total"},
+                                  "files": ["src/pricing.rs"], "decisions": [], "evidence": "proof"}],
+                "decisions": [], "flow": {"nodes": [], "edges": []}, "out_of_scope": [], "trusted_inputs": [],
+                "readiness": {"plan_check": None, "reviews": [
+                    {"reviewer": "a", "model_family": "f1", "verdict": "approve"},
+                    {"reviewer": "b", "model_family": "f2", "verdict": "approve"}]},
+                "approvals": [],
+            }))
+            script("plan.py", "--dir", str(ws / "verification/demo"), "mark-ready", "--by", "Ana", "--role", "author")
+            script("plan.py", "--dir", str(ws / "verification/demo"), "approve", "--by", "Ana", "--role", "author")
             self.assertEqual(script("proof_pack.py", "--root", str(ws), "--name", "demo").returncode, 0)
             verdict = json.loads((ws / "verification/demo/VERDICT.json").read_text())
             self.assertEqual(verdict["overall"], "PROVEN")

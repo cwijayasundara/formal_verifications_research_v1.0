@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import md_table, read_json, sha256_file, write_json  # noqa: E402
+import plan as plan_mod  # noqa: E402
 
 VALID_STATUS = {"proven", "tested", "trusted", "not_applicable"}
 
@@ -132,6 +133,23 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path) -> dict
             "unviable": summary.get("unviable", 0),
         }
 
+    # Plan gate: an approved, traced, independently reviewed plan (spec §5).
+    plan_summary: dict = {}
+    try:
+        plan_data = plan_mod.load_plan(verification_dir)
+    except plan_mod.PlanError:
+        plan_data, plan_findings = None, []
+    else:
+        plan_findings = plan_mod.validate(plan_data)
+    head = None
+    if plan_data is not None and plan_data.get("source_commit"):
+        head = plan_mod._git_head(root)
+    gate = plan_mod.plan_gate(plan_data, plan_findings, requirements if isinstance(requirements, list) else [],
+                              [formal_files[k] for k in passing_formal], root, head)
+    failures.extend(gate["failures"])
+    partial.extend(gate["partial"])
+    plan_summary = gate["summary"]
+
     # Requirements grouped by module.
     modules: dict[str, list[dict]] = {}
     for req in requirements if isinstance(requirements, list) else []:
@@ -178,6 +196,7 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path) -> dict
             },
             "requirements": reqs,
             "source_hashes": checked_hashes,
+            "plan": plan_summary,
         })
 
     if not verdicts:
@@ -187,6 +206,7 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path) -> dict
             "reasons": failures or ["no requirements judged"],
             "checks": {},
             "requirements": [],
+            "plan": plan_summary,
         }]
 
     order = {"NOT PROVEN": 0, "PARTLY PROVEN": 1, "PROVEN": 2}
@@ -227,8 +247,16 @@ def render_html(name: str, result: dict) -> str:
     <tbody>{req_rows or '<tr><td colspan="4">No requirements recorded.</td></tr>'}</tbody>
   </table>
 </section>""")
+    plan0 = (result["verdicts"][0].get("plan") or {}) if result["verdicts"] else {}
     color = {"PROVEN": "#15803d", "PARTLY PROVEN": "#b45309", "NOT PROVEN": "#b91c1c"}[result["overall"]]
     bg = {"PROVEN": "#dcfce7", "PARTLY PROVEN": "#fef3c7", "NOT PROVEN": "#fee2e2"}[result["overall"]]
+    plan_section = (
+        f'<section class="card"><h2>Plan</h2><p>State: <strong>{esc(plan0.get("state") or "missing")}</strong>'
+        + (f'; approved by {esc(plan0["approver"])} on {esc(plan0["approved_on"])}</p>' if plan0.get("approver") else "</p>")
+        + f'<p>Requirements traced: {esc(plan0.get("traced", 0))}/{esc(plan0.get("requirements", 0))} · '
+          f'Independent review: {esc(", ".join(plan0.get("review_families") or []) or "none")} · '
+          f'Open decisions: {esc(", ".join(plan0.get("open_decisions") or []) or "none")}</p></section>'
+    )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -256,6 +284,7 @@ def render_html(name: str, result: dict) -> str:
 </head>
 <body>
 <main>
+{plan_section}
   <h1>Verification report — {esc(name)}</h1>
   <div class="meta">Computed by <code>proof_pack.py</code> from current evidence files. A model's claim is never counted; only recorded evidence and live source hashes are.</div>
   <div class="overall"><strong>Overall: {esc(result['overall'])}</strong><br><span class="sub">Next step: <code>/formal-verification:formalize-verify {esc(name)}</code> to re-run evidence from clean and recompute.</span></div>
@@ -283,6 +312,10 @@ def render_markdown(name: str, result: dict) -> str:
             f"- Formal evidence: {', '.join(v['checks'].get('formal_evidence', [])) or 'none'}",
             f"- Spec mutation: {v['checks'].get('spec_mutation', {}).get('killed', '—')}/{v['checks'].get('spec_mutation', {}).get('total', '—')} killed",
             f"- Trust gate: {v['checks'].get('trust', {}).get('escapes', '—')} escapes, {v['checks'].get('trust', {}).get('trusted_boundaries', '—')} trusted boundaries",
+            f"- Plan: {v.get('plan', {}).get('state') or 'missing'}"
+            + (f", approved by {v['plan']['approver']} on {v['plan']['approved_on']}" if v.get("plan", {}).get("approver") else "")
+            + (f", open decisions: {', '.join(v['plan']['open_decisions'])}" if v.get("plan", {}).get("open_decisions") else "")
+            + (f", reviewed by {', '.join(v['plan']['review_families'])}" if v.get("plan", {}).get("review_families") else ""),
             "",
             "### Reasons",
             "",
@@ -297,6 +330,11 @@ def render_markdown(name: str, result: dict) -> str:
             "",
         ]
     lines += [
+        "## Plan", "",
+        f"- State: {result['verdicts'][0].get('plan', {}).get('state') or 'missing'}",
+        f"- Requirements traced: {result['verdicts'][0].get('plan', {}).get('traced', 0)}/{result['verdicts'][0].get('plan', {}).get('requirements', 0)}",
+        f"- Independent review: {', '.join(result['verdicts'][0].get('plan', {}).get('review_families') or []) or 'none'}",
+        "",
         "## Next step",
         "",
         f"`/formal-verification:formalize-verify {name}`",

@@ -113,7 +113,9 @@ def validate(plan: dict) -> list[str]:
         entry = r.get("entrypoint") or {}
         if r.get("disposition") == "prove" and not str(entry.get("file") or "").strip():
             findings.append(f"{rid}: a prove requirement needs entrypoint.file")
-        if not isinstance(r.get("files"), list) or not r.get("files"):
+        files = r.get("files")
+        needs_files = r.get("disposition") in ("prove", "test")
+        if not isinstance(files, list) or (needs_files and not files):
             findings.append(f"{rid}: files missing (list the files this requirement governs)")
         for did in r.get("decisions") or []:
             findings += [f"{rid}: unknown decision {did}"] if did not in plan_ids(plan) else []

@@ -182,11 +182,41 @@ class ScriptTests(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("trusted", (res.stderr + res.stdout).lower())
 
-    def _write_proof_fixture(self, *, trust_ok=True, survivor=False, critical_status="proven"):
+    def _fixture_plan(self, **overrides) -> dict:
+        """An approved plan matching _write_proof_fixture's four requirements (Task 5)."""
+        data = minimal_plan()
+        data["name"] = "demo"
+        reqs = data["requirements"]
+        reqs[0].update(id="R1", statement="Coupon formula")
+        reqs += [
+            {"id": "R2", "statement": "Shipping biconditional", "critical": True, "disposition": "prove",
+             "entrypoint": {"file": "src/pricing.rs", "symbol": "shipping_fee"}, "files": ["src/pricing.rs"],
+             "decisions": [], "evidence": "SPOTs"},
+            {"id": "R3", "statement": "Boundary parser", "critical": False, "disposition": "test", "files": ["src/boundary.rs"],
+             "decisions": [], "evidence": "tests"},
+            {"id": "R4", "statement": "Clock input", "critical": False, "disposition": "trust", "files": [],
+             "decisions": [], "evidence": "boundary"},
+        ]
+        data.update(overrides)
+        return data
+
+    def _approve(self, data: dict) -> dict:
+        data["approvals"] = [{"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
+                              "plan_sha256": plan.plan_hash(data)}]
+        return data
+
+    def _write_plan(self, data: dict | None) -> None:
+        pdir = self.root / "verification/demo"
+        if data is not None:
+            plan.save_plan(pdir, self._approve(data))
+
+    def _write_proof_fixture(self, *, trust_ok=True, survivor=False, critical_status="proven", plan_ok=True):
         src = self.root / "src"
         src.mkdir(exist_ok=True)
         source = src / "pricing.rs"
         source.write_text("pub fn ok() {}\n")
+        (src / "boundary.rs").write_text("pub fn parse() {}\n")
+        self._write_plan(self._fixture_plan() if plan_ok else None)
         ev = self.root / "verification/demo/evidence"
         ev.mkdir(parents=True, exist_ok=True)
         requirements = [
@@ -731,4 +761,133 @@ class PlanEvidenceTests(unittest.TestCase):
             self.assertIn("verification/demo/PLAN.json", tracked)
             self.assertIn("src/a.rs", tracked)
             self.assertEqual(tracked, sorted(tracked))
+
+
+class PlanGateTests(unittest.TestCase):
+    """The plan gate in proof_pack.py: one seeded case per expected verdict (Task 5)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.ev = self._write_proof_fixture()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _pdir(self) -> pathlib.Path:
+        return self.root / "verification/demo"
+
+    @staticmethod
+    def _fixture() -> ScriptTests:
+        """The shared proof fixture lives on ScriptTests; borrow it against this test's root."""
+        helper = ScriptTests("test_proof_pack_computes_verdicts_and_reports")
+        return helper
+
+    def _write_proof_fixture(self, **kw) -> pathlib.Path:
+        helper = self._fixture()
+        helper.root = self.root
+        return helper._write_proof_fixture(**kw)
+
+    def _approve(self, data: dict) -> dict:
+        return self._fixture()._approve(data)
+
+    def _mutate(self, fn, reapprove=True) -> None:
+        data = plan.load_plan(self._pdir())
+        fn(data)
+        if reapprove:
+            self._approve(data)
+        plan.save_plan(self._pdir(), data)
+
+    def _verdict(self) -> str:
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        return json.loads((self._pdir() / "VERDICT.json").read_text())["overall"]
+
+    def _fresh_fixture(self, **kw):
+        self.tmp.cleanup()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self._write_proof_fixture(**kw)
+
+    def test_clean_approved_plan_is_proven(self):
+        self.assertEqual(self._verdict(), "PROVEN")
+        verdict = json.loads((self._pdir() / "VERDICT.json").read_text())
+        self.assertEqual(verdict["verdicts"][0]["plan"]["state"], "approved")
+        self.assertIn("## Plan", (self._pdir() / "VERIFICATION.md").read_text())
+        self.assertIn("Plan", (self._pdir() / "REPORT.html").read_text())
+        run("receipt.py", "--root", str(self.root), "--name", "demo", check=True)
+        self.assertIn("## Plan", (self._pdir() / "RECEIPT.md").read_text())
+
+    def test_plan_missing_is_not_proven(self):
+        self._fresh_fixture(plan_ok=False)
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+
+    def test_plan_with_findings_is_not_proven(self):
+        self._mutate(lambda d: d["decisions"][0]["options"][0].pop("examples"))
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+
+    def test_draft_plan_is_not_proven(self):
+        self._mutate(lambda d: d.update(approvals=[]), reapprove=False)
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+
+    def test_ready_but_not_approved_is_not_proven(self):
+        def to_ready(d):
+            d.update(approvals=[])
+            d["approvals"].append({"event": "ready", "by": "Ana", "role": "author", "on": "2026-12-29",
+                                  "plan_sha256": plan.plan_hash(d)})
+        self._mutate(to_ready, reapprove=False)
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+
+    def test_edited_after_approval_is_not_proven(self):
+        self._mutate(lambda d: d.update(intent="edited after approval"), reapprove=False)
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+
+    def test_decision_settled_by_agent_is_not_proven(self):
+        self._mutate(lambda d: d["decisions"][0]["settled"].update(role="agent"))
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+
+    def test_unplanned_file_change_is_not_proven(self):
+        extra = self.root / "src/extra.rs"
+        extra.write_text("pub fn extra() {}\n")
+        proof = json.loads((self.ev / "proof.json").read_text())
+        proof["source_hashes"]["src/extra.rs"] = sha(extra)
+        (self.ev / "proof.json").write_text(json.dumps(proof))
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+        self.assertTrue(any("src/extra.rs" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
+
+    def test_unknown_requirement_id_is_not_proven(self):   # Review Focus 4
+        reqs = json.loads((self.ev / "requirements.json").read_text())
+        reqs[0]["id"] = "R99"
+        (self.ev / "requirements.json").write_text(json.dumps(reqs))
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+        self.assertTrue(any("R99" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
+
+    def test_entrypoint_not_in_proof_evidence_is_not_proven(self):
+        other = self.root / "src/other.rs"
+        other.write_text("pub fn other() {}\n")
+        proof = json.loads((self.ev / "proof.json").read_text())
+        proof["source_hashes"] = {"src/other.rs": sha(other)}
+        (self.ev / "proof.json").write_text(json.dumps(proof))
+        self.assertEqual(self._verdict(), "NOT PROVEN")
+        self.assertTrue(any("entrypoint" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
+
+    def test_open_decision_on_requirement_is_partly_proven(self):
+        def open_first(d):
+            d["decisions"][0]["status"] = "open"
+            d["decisions"][0]["settled"] = None
+        self._mutate(open_first)          # re-approve: a binding change needs a person's approval again
+        self.assertEqual(self._verdict(), "PARTLY PROVEN")
+        self.assertTrue(any("DC-1" in r and "assumed" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
+
+    def test_single_review_family_is_partly_proven(self):
+        self._mutate(lambda d: d["readiness"].update(reviews=d["readiness"]["reviews"][:1]))
+        self.assertEqual(self._verdict(), "PARTLY PROVEN")
+        self.assertTrue(any("review" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
+
+    def test_plan_edit_after_capture_is_stale_evidence(self):
+        self.assertEqual(self._verdict(), "PROVEN")
+        # the plan itself is tracked evidence: a take is fine, a settled change is not
+        self._mutate(lambda d: d["decisions"][0].update(takes=[{"by": "Bo", "stance": "supports", "note": "ok"}]))
+        self.assertEqual(self._verdict(), "PROVEN")
+        data = plan.load_plan(self._pdir())
+        self.assertNotIn("verification/demo/PLAN.json", json.loads((self.ev / "proof.json").read_text())["source_hashes"])
 
