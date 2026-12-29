@@ -1,14 +1,14 @@
 # Planning and Verification Planes — Design Doc
 
 **Date:** 2026-12-29 (revised the same day after a deep dive of the primary sources)
-**Status:** awaiting approval
+**Status:** approved 2026-12-29 (the rounding decision resolved as the current behaviour)
 **Approach chosen in conversation:** 2 of 3 — "artifact + generators". Collaboration model: **asynchronous**: people review and approve files; there is no live multi-user session.
 
 ## Intent and why
 
 The premise of this research package is that in an AI SDLC the implementation step is cheap and the bottleneck is planning and review. The verification side of the repo is deep: empirical oracles, Verus/TLA+ proofs, a trust gate, and a verdict computed by a script. The planning side is thin: `/formalize-intent` writes a Markdown file and a `DECISIONS.json` whose entries hold only `status`, `source`, and `rationale`. Nothing checks a plan, nothing renders it, and nothing binds evidence to it.
 
-The repo's own newest measurement points at the same place. The evaluator-agent arm (`reference/scripts/eval-reviewer.py`, uncommitted when this was written) caught 11 of 12 seeded defects. The one miss (P3, rounding) and a false block on *clean* pricing have one cause: the intent artifact says "the discount is rounded down", while the contract, five implementations, a named SPOT and a passing Verus proof all say the discounted *total* is floored. Every gate was green on a spec that contradicts the stated intent. That is the failure this design exists to remove.
+The repo's own newest measurement points at the same place. The evaluator-agent arm (`reference/scripts/eval-reviewer.py`, uncommitted when this was written) caught 11 of 12 seeded defects. The one miss (P3, rounding) and a false block on *clean* pricing have one cause: the intent artifact says "the discount is rounded down", while the contract, five implementations, a named SPOT and a passing Verus proof all say the discounted *total* is floored. Every gate was green on a spec that contradicts the stated intent. That is the failure this design exists to remove. On 2026-12-29 the author resolved the ambiguity in favour of the current behaviour: the discounted total is floored. The code was right; the intent text was wrong.
 
 The goal is a comprehensive, file-based, offline workflow for both steps — planning and verification — for teams that do not run GitHub Next's Chopin server, and that stays compatible with the upstream tools.
 
@@ -98,7 +98,8 @@ Replaces the hand-written `DECISIONS.json`. `INTENT_ARTIFACT.md`, `DECISIONS.jso
   "intent": "Plain-language intent.",
   "requirements": [
     {"id": "R1",
-     "statement": "A percentage coupon takes floor(subtotal × percent / 100) cents off the subtotal.",
+     "statement": "A percentage coupon leaves floor(subtotal × (100 − percent) / 100) cents payable.",
+     "notes": "Intent wording corrected on 2026-12-29; the earlier text said the discount is rounded down.",
      "critical": true,
      "disposition": "prove",
      "entrypoint": {"file": "reference/src/pricing.rs", "symbol": "apply_coupon"},
@@ -113,6 +114,7 @@ Replaces the hand-written `DECISIONS.json`. `INTENT_ARTIFACT.md`, `DECISIONS.jso
      "origin": "agent",
      "status": "settled",
      "anchor": {"node": "apply_coupon"},
+     "basis": [{"file": "reference/src/pricing.rs", "symbol": "apply_coupon"}],
      "options": [
        {"id": "a", "label": "Round the discount down",
         "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"discount": 10, "payable": 91}}]},
@@ -120,8 +122,8 @@ Replaces the hand-written `DECISIONS.json`. `INTENT_ARTIFACT.md`, `DECISIONS.jso
         "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"discount": 11, "payable": 90}}]}
      ],
      "criteria": ["matches stated intent", "migration"],
-     "settled": {"option": "a", "by": "Chaminda Wijayasundara", "role": "author",
-                 "on": "2026-12-29", "why": "The intent says the discount is rounded down; customers never pay more than the exact discount."},
+     "settled": {"option": "b", "by": "Chaminda Wijayasundara", "role": "author",
+                 "on": "2026-12-29", "why": "Keep the shipped, proved behaviour; the intent wording is corrected to match it."},
      "takes": [],
      "history": [{"event": "opened", "by": "intent-elicitor", "role": "agent", "on": "2026-12-29"}]}
   ],
@@ -231,22 +233,22 @@ And, from Rattle: a proof is run, not only checked. Empirical layers stay mandat
 
 ### 9. Pilot on ProofLab, and what the rounding decision changes
 
-The user's decision on 2026-12-29: **the discount is rounded down.** At subtotal 101 and 10%, the discount is 10 cents and the customer pays 91.
+The author's decision on 2026-12-29: **keep the current behaviour.** A percentage coupon leaves `floor(subtotal × (100 − percent) / 100)` cents payable, so at subtotal 101 and 10% the customer pays 90.
 
-Today the repo says the opposite, consistently: the Verus contract `result == (subtotal * (100 - percent)) / 100`, the Python, TypeScript and two `prover/` examples, and a SPOT named `spot_coupon_floor_rounding_101_at_10_percent_is_90`. The intent text and this decision say 91. This is the paper's clearest case of "a green proof on a spec that contradicts the intent", and the pilot makes it the first settled decision with a *why*.
+The code, the Verus contract, the Python and TypeScript implementations, the two `prover/` examples and the SPOT `spot_coupon_floor_rounding_101_at_10_percent_is_90` already say this and do not change. What changes is the intent text in `reference/verification/intent/pricing-intent.md`, which says "the discount is rounded down to whole cents". It is corrected to state the decided behaviour, with the decision recorded. The paper gains its clearest case of "a green proof on a spec that contradicts the stated intent", resolved by a person, not by an agent.
 
-The pilot therefore includes a change to verified code, made because a person decided it, never by an agent to make a check pass:
+The pilot:
 
 1. Write `PLAN.json` for `pricing` and `auth` in `reference/verification/plan/<name>/` with worked examples on every decision (my call on location: beside the intent artifacts it succeeds, with no top-level `verification/` directory; `plan.py` takes `--dir` and the plugin commands pass `verification/<name>`).
-2. Settle `DC-PRICING-2` as option *a* and mark the plan `approved`.
-3. Change `apply_coupon` to return `subtotal - floor(subtotal × percent / 100)` in Rust, Python, TypeScript and the two prover examples; update the Verus `ensures`, the SPOT (101 at 10% → 91), and add the refuted twin (must reject 90).
-4. Re-run every gate: `bash reference/scripts/ci-local.sh`, the prover suite, and the plugin tests. Numbers that move (the P3 seeded defect, property and differential counts, the prover's counterexamples) are re-measured and written to `reference/RESULTS.md` and `prover/RESULTS.md` before any document cites them. No number is carried over.
+2. Settle `DC-PRICING-2` as option *b* with its *why*, record a take from the intent text as overruled, and mark the plan `approved`.
+3. Add the refuted twin for the rejected reading (the verifier must reject 91 at subtotal 101, 10%). No production code, contract or existing SPOT changes.
+4. Correct the intent wording and re-run every gate to show nothing moved: `bash reference/scripts/ci-local.sh`, the prover suite, and the plugin tests. Numbers are recorded in `reference/RESULTS.md` only if they were run.
 5. Plan-gate tests with seeded fixtures, each with its expected verdict: plan missing; findings; draft; ready but not approved; edited after approval; decision settled by an agent; unplanned file change; unknown requirement ID; entrypoint file not in the proof evidence; open decision on a requirement (**PARTLY PROVEN**); single review family (**PARTLY PROVEN**); clean approved plan (**PROVEN** when the other gates pass).
 6. **Evaluator re-run** (approved by the user): re-run `eval-reviewer.py` with the worked-example intent to see whether P3 and the clean-pricing false block change. It calls a paid model and is not deterministic, so it stays out of CI; its result is recorded with its run date and model names, or not at all if it does not run.
 
 ### 10. Documentation
 
-- White paper: a section "The planning plane: making plans binding" (Chopin and PDD Kit's integration, the three states, worked examples and refuted twins, the plan gate, the routing rule, the coverage matrix) and a corrected account of Spec Kit and of PDD Kit's languages. The limitations section gains the async-collaboration limit, the agent-approval limit, and is reconciled with the evaluator arm once that work is committed. The "101 at 10% → 90" statements change to the decided behaviour with the decision recorded.
+- White paper: a section "The planning plane: making plans binding" (Chopin and PDD Kit's integration, the three states, worked examples and refuted twins, the plan gate, the routing rule, the coverage matrix) and a corrected account of Spec Kit and of PDD Kit's languages. The limitations section gains the async-collaboration limit, the agent-approval limit, and is reconciled with the evaluator arm once that work is committed. The rounding example is told as it happened: ambiguous intent, green proof, a person's decision, corrected wording.
 - New figure `docs/figures/fig-07-planning-plane.svg`; `fig-06` unchanged.
 - Interactive guide: one exhibit on `DC-PRICING-2` showing both readings with the worked example, following the single-file, no-dependency pattern.
 - Plugin `README.md`, `CHANGELOG.md` (1.1.0), `references/methodology.md`, `references/toolchains.md` (Go via Gobra, per the PDD Kit README), `references/templates.md`, `skills/formal-verification/SKILL.md`; root `README.md` measured-results block, with only numbers that were run.
@@ -264,6 +266,6 @@ The pilot therefore includes a change to verified code, made because a person de
 - Test organisation inside `scripts/tests/test_scripts.py` and `tests/test_plugin.py`.
 - How the export names Gherkin scenarios and tags, as long as it follows the PDD Kit plan shape; the export is not validated by `pdd-kit tool plan check` unless PDD Kit is installed, and the docs say so.
 
-## Open question for the user
+## Resolved in conversation
 
-- **The size of the §3 change.** Changing the rounding touches verified sources in three languages, the prover examples, a SPOT, and every measured number downstream. The design includes it because the decision is yours and the pilot is stronger for it. Say so if you would rather the pilot demonstrate the mechanism on the existing behaviour and change the code in a later step.
+- **The rounding decision.** Resolved on 2026-12-29 as the current behaviour (§9). The earlier answer, "round the discount down", was withdrawn by the author in the same conversation; the design records only the final decision.
