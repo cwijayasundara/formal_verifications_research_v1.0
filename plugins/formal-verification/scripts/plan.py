@@ -221,6 +221,298 @@ def _indistinguishable_pairs(options: list) -> list:
 
 
 
+
+# --- renderers -------------------------------------------------------------
+
+def _md_text(value) -> str:
+    return html.escape(str(value if value is not None else ""), quote=False).replace("\n", " ").replace("|", "\\|")
+
+
+def _fmt(value) -> str:
+    if isinstance(value, dict):
+        return ", ".join(f"{k}={_fmt(v)}" for k, v in sorted(value.items()))
+    if isinstance(value, list):
+        return ", ".join(_fmt(v) for v in value)
+    return str(value)
+
+
+def _examples_table(option: dict) -> str:
+    rows = [[_fmt(e.get("input")), _fmt(e.get("output")), str(e.get("outcome") or "accepts")]
+            for e in option.get("examples") or [] if isinstance(e, dict)]
+    return "\n".join(["| Input | Output | Outcome |", "| --- | --- | --- |"] +
+                     ["| " + " | ".join(c.replace("|", "\\|") for c in r) + " |" for r in rows])
+
+
+def render_markdown(plan: dict) -> str:
+    """INTENT_ARTIFACT.md: intent, decision cards with worked examples, spec landscape, approvals."""
+    name = str(plan.get("name") or "plan")
+    lines = [f"# {name} Intent Artifact", "",
+             f"Generated from `PLAN.json` by `plan.py`. Do not edit by hand; edit the plan and run `plan.py render`.", "",
+             "## Intent", "", str(plan.get("intent") or "").strip(), "", "## Decision cards", ""]
+    for d in plan.get("decisions") or []:
+        lines += [f"### {d.get('id')} — {_md_text(d.get('question'))}", "",
+                  f"- **Status:** {d.get('status')}",
+                  f"- **Why it matters:** {_md_text(d.get('why_it_matters'))}"]
+        opts = d.get("options") or []
+        for o in opts:
+            lines += [f"- **Option {o.get('id')}: {_md_text(o.get('label'))}** — {_md_text(o.get('tradeoff'))}",
+                      "", "  " + _examples_table(o).replace("\n", "\n  "), ""]
+        settled = d.get("settled")
+        if isinstance(settled, dict) and settled:
+            label = next((o.get("label") for o in opts if o.get("id") == settled.get("option")), settled.get("option"))
+            lines += [f"- **Decision:** {_md_text(label)}, settled by **{_md_text(settled.get('by'))}** "
+                      f"(role {_md_text(settled.get('role'))}) on {_md_text(settled.get('on'))}."]
+            lines += [f"- **Why:** {_md_text(settled.get('why'))}"]
+        lines += [""]
+        takes = d.get("takes") or []
+        if takes:
+            lines += ["| Take | Stance | Note |", "| --- | --- | --- |"]
+            lines += [f"| {_md_text(t.get('by'))} | {t.get('stance')} | {_md_text(t.get('note'))} |" for t in takes]
+            lines += [""]
+        lines += ["History: " + "; ".join(
+            f"{h.get('event')} by {h.get('by')} on {h.get('on')}" for h in d.get("history") or []) + "", ""]
+    lines += ["## Spec landscape", "",
+              "| Requirement | Disposition | Critical | Entrypoint | Decisions | Evidence |",
+              "| --- | --- | --- | --- | --- | --- |"]
+    for r in plan.get("requirements") or []:
+        entry = (r.get("entrypoint") or {}).get("symbol") or (r.get("entrypoint") or {}).get("file") or "—"
+        lines.append(f"| {r.get('id')} | **{str(r.get('disposition') or '').capitalize()}** | "
+                     f"{'yes' if r.get('critical') else 'no'} | {_md_text(entry)} | "
+                     f"{', '.join(r.get('decisions') or []) or '—'} | {_md_text(r.get('evidence'))} |")
+    lines += ["", "## Assumed, not yet approved", ""]
+    open_ids = [d.get("id") for d in plan.get("decisions") or [] if d.get("status") in ("open", "reopened")]
+    lines += [f"- **{i}**: {_md_text(next(d.get('question') for d in plan.get('decisions') or [] if d.get('id') == i))}"
+              for i in open_ids] or ["None."]
+    lines += ["", "## Out of scope", ""] + ([f"- {_md_text(x)}" for x in plan.get("out_of_scope") or []] or ["- None."])
+    lines += ["", "## Trusted inputs", ""] + ([f"- {_md_text(x)}" for x in plan.get("trusted_inputs") or []] or ["- None."])
+    lines += ["", "## Approval", ""]
+    approvals = plan.get("approvals") or []
+    if approvals:
+        lines += [f"- {_md_text(a.get('event'))} by **{_md_text(a.get('by'))}** (role {_md_text(a.get('role'))}) "
+                  f"on {_md_text(a.get('on'))}, plan `plan_sha256` `{str(a.get('plan_sha256'))[:12]}`"
+                  for a in approvals]
+    else:
+        lines.append("- Not approved. The plan is in draft.")
+    lines += ["", f"Current state: **{effective_state(plan)}**", ""]
+    return "\n".join(lines)
+
+
+def render_decisions_compat(plan: dict) -> list[dict]:
+    rows = []
+    for d in plan.get("decisions") or []:
+        settled = d.get("settled") if d.get("status") == "settled" and isinstance(d.get("settled"), dict) else None
+        label = "open"
+        if settled:
+            label = next((o.get("label") for o in d.get("options") or [] if o.get("id") == settled.get("option")),
+                          settled.get("option"))
+        rows.append({"id": d.get("id"), "question": d.get("question"), "decision": label,
+                     "status": "confirmed" if settled else str(d.get("status") or "open"),
+                     "source": "human" if settled else "recommended",
+                     "rationale": settled.get("why") if settled else ""})
+    return rows
+
+
+def _scenarios(plan: dict) -> list[tuple[str, str, str, str]]:
+    """(tag, scenario_name, gherkin, requirement_id) for settled examples and their refuted twins."""
+    out = []
+    reqs = plan.get("requirements") or []
+    decs = {d.get("id"): d for d in plan.get("decisions") or [] if isinstance(d, dict)}
+    for r in reqs:
+        rid = str(r.get("id"))
+        n = 0
+        for did in r.get("decisions") or []:
+            d = decs.get(did)
+            if not d or d.get("status") != "settled":
+                continue
+            chosen = (d.get("settled") or {}).get("option")
+            for o in d.get("options") or []:
+                for ex in o.get("examples") or []:
+                    if not isinstance(ex, dict):
+                        continue
+                    n += 1
+                    kind = "spot" if o.get("id") == chosen else "refuted"
+                    then = "do not expect " if kind == "refuted" else ""
+                    gherkin = (f"Given {_fmt(ex.get('input'))}\nWhen {r.get('entrypoint', {}).get('symbol') or rid} runs\n"
+                               f"Then {then}{_fmt(ex.get('output'))}")
+                    out.append((f"@test @{kind}_{rid}_{n}", f"{kind} {rid} {n} ({o.get('id')})", gherkin, rid))
+    return out
+
+
+def export_pdd(plan: dict) -> str:
+    """A plan in the shape of a PDD Kit operation plan (plans/<key>.md)."""
+    name = str(plan.get("name") or "plan")
+    state = effective_state(plan)
+    lines = [f"Status: {'ready to prove' if state != 'draft' else 'draft'}", "",
+             f"# {name.capitalize()} Specification", "",
+             "| Author(s) | Tags |", "| --- | --- |",
+             f"| {_md_text(plan.get('author') or (plan.get('approvals') or [{}])[-1].get('by') or 'unknown')} | "
+             "verification, plan, generated |", ""]
+    reqs = plan.get("requirements") or []
+    lines += ["# Summary", "", f"- {_md_text(plan.get('intent'))}", "- Entrypoints: " +
+              ", ".join(f"`{r.get('id')}`" for r in reqs), "",
+              "## Scope", "", "State scope, preconditions, postconditions, observable effects and security boundaries here.", "",
+              "## Decisions", ""]
+    for d in plan.get("decisions") or []:
+        lines += [f"### {d.get('id')} — {_md_text(d.get('question'))}", ""]
+        for o in d.get("options") or []:
+            lines.append(f"- Option {o.get('id')}: {_md_text(o.get('label'))}")
+        settled = d.get("settled")
+        if d.get("status") == "settled" and isinstance(settled, dict):
+            lines += [f"**Answer:** {_md_text(settled.get('option'))} — {_md_text(settled.get('why'))} "
+                      f"(settled by {_md_text(settled.get('by'))} on {_md_text(settled.get('on'))})", ""]
+        else:
+            lines += ["Still open. Until someone answers, the plan assumes the recommended option.", ""]
+    lines += ["# Entrypoints", ""]
+    for i, r in enumerate(reqs, 1):
+        entry = r.get("entrypoint") or {}
+        lines += [f"## {i}. {_md_text(r.get('statement'))}", "",
+                  f"- **Description:** {_md_text(r.get('statement'))}", "",
+                  "<details><summary>Formal spec</summary>", "", "```text",
+                  f"// proposed: {entry.get('symbol')} in {entry.get('file')}" if entry else "// not written yet",
+                  "```", "", "</details>", "", "### Invariants", "",
+                  f"<details><summary>{_md_text(r.get('statement'))}</summary>", "",
+                  f"**Disposition:** {r.get('disposition')}", ""]
+        for tag, title, gherkin, rid in _scenarios(plan):
+            if rid == r.get("id"):
+                lines += [f"<details><summary>Scenario: {title}</summary>", "", tag, "", "```gherkin", gherkin,
+                           "```", "", "</details>", ""]
+        lines += ["</details>", ""]
+    lines += ["# Glossary", "", "<details><summary>Glossary</summary>", "", "Shared vocabulary for humans and agents.",
+              ""]
+    for d in plan.get("decisions") or []:
+        lines.append(f"- **{d.get('id')}**:{_md_text(d.get('question'))}")
+    for r in reqs:
+        entry = r.get("entrypoint") or {}
+        if entry.get("symbol"):
+            lines.append(f"- **{entry.get('symbol')}**:{_md_text(r.get('statement'))}")
+    lines += ["", "</details>", "", "## Trusted Computing Base", ""]
+    trusted = [f"- {_md_text(x)} (caller-owned input; tested, not proved)" for x in plan.get("trusted_inputs") or []]
+    trusted += [f"- **{r.get('id')}**:{_md_text(r.get('statement'))} (`// TRUSTED:` boundary with an empirical test)"
+                for r in reqs if r.get("disposition") == "trust"]
+    lines += trusted or ["- None named in this plan."]
+    lines += ["", "## Flagged ambiguities", ""]
+    lines += [f"- {_md_text(d.get('question'))} (open)" for d in plan.get("decisions") or [] if d.get("status") == "open"] \
+        or ["- None."]
+    return "\n".join(lines) + "\n"
+
+
+def render_html(plan: dict) -> str:
+    """PLAN.html: one offline page; flow map in inline SVG; every plan string escaped."""
+    esc = lambda v: html.escape(str(v if v is not None else ""), quote=True)  # noqa: E731
+    name = str(plan.get("name") or "plan")
+    state = effective_state(plan)
+    nodes = [n for n in (plan.get("flow") or {}).get("nodes") or [] if isinstance(n, dict)]
+    by_id = {n.get("id"): n for n in nodes}
+    columns = {"input": 40, "step": 320, "output": 600}
+    lower = {"external": 40, "trusted": 320}
+    pos: dict[str, tuple[int, int]] = {}
+    count = {"input": 0, "step": 0, "output": 0, "external": 0, "trusted": 0}
+    for n in nodes:
+        kind = n.get("kind") if n.get("kind") in columns | lower else "step"
+        x = (columns | lower)[kind]
+        y = 60 + 70 * count[kind] if kind in columns else 60 + 70 * max(count["input"], count["step"], count["output"]) + 110 + 70 * (count[kind])
+        count[kind] += 1
+        pos[n.get("id")] = (x, y)
+    width = 880
+    height = max([p[1] for p in pos.values()] + [60]) + 160
+    dec_count: dict[str, int] = {}
+    for d in plan.get("decisions") or []:
+        node = (d.get("anchor") or {}).get("node")
+        if node:
+            dec_count[node] = dec_count.get(node, 0) + 1
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" role="img" '
+             f'aria-label="Flow map for {esc(name)}">']
+    dashed_y = 60 + 70 * max(count["input"], count["step"], count["output"]) + 90
+    if count["external"] or count["trusted"]:
+        parts.append(f'<rect x="20" y="{dashed_y - 20}" width="{width - 40}" height="200" rx="8" '
+                     f'fill="none" stroke="#888" stroke-dasharray="6,4"/>')
+        parts.append(f'<text x="32" y="{dashed_y - 4}" font-size="12" fill="#555">external and trusted (not proved)</text>')
+    for e in (plan.get("flow") or {}).get("edges") or []:
+        a, b = pos.get(e.get("from")), pos.get(e.get("to"))
+        if not a or not b:
+            continue
+        parts.append(f'<line x1="{a[0] + 200}" y1="{a[1] + 18}" x2="{b[0]}" y2="{b[1] + 18}" stroke="#333" '
+                     f'marker-end="url(#arrow)"/>')
+        if e.get("label"):
+            parts.append(f'<text x="{(a[0] + b[0]) // 2 + 100}" y="{min(a[1], b[1]) + 8}" font-size="11" '
+                         f'fill="#333">{esc(e.get("label"))}</text>')
+    parts.append('<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">'
+                 '<path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>')
+    for n in nodes:
+        x, y = pos[n.get("id")]
+        kind = n.get("kind") or "step"
+        fill = {"input": "#eef", "step": "#fff", "output": "#efe", "external": "#fee", "trusted": "#fed"}[kind]
+        parts.append(f'<rect x="{x}" y="{y}" width="200" height="36" rx="6" fill="{fill}" stroke="#333"/>')
+        parts.append(f'<text x="{x + 10}" y="{y + 23}" font-size="13">{esc(n.get("label") or n.get("id"))}</text>')
+        for i, d in enumerate(d for d in plan.get("decisions") or [] if (d.get("anchor") or {}).get("node") == n.get("id")):
+            bx = x + 150 - i * 36
+            colour = "#b00" if d.get("status") in ("open", "reopened") else "#080"
+            parts.append(f'<a href="#card-{esc(d.get("id"))}"><circle cx="{bx}" cy="{y}" r="12" fill="{colour}"/>'
+                         f'<text x="{bx - 9}" y="{y + 4}" font-size="11" fill="#fff">{esc(d.get("id")).replace("DC-", "")[:2]}</text></a>')
+    parts.append("</svg>")
+
+    approved = [a for a in plan.get("approvals") or [] if a.get("event") == "approved"]
+    approver = approved[-1] if approved else None
+    open_ids = [d.get("id") for d in plan.get("decisions") or [] if d.get("status") in ("open", "reopened")]
+    body = [
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+        f"<title>Plan: {esc(name)}</title>"
+        "<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#111}"
+        "h1,h2{font-weight:600}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left}"
+        ".state{display:inline-block;padding:2px 8px;border-radius:6px;background:#eef}"
+        ".open{background:#fdd}.settled{background:#dfd}details{margin:.5rem 0}</style></head><body>",
+        f"<h1>Plan: {esc(name)}</h1>",
+        f'<p>State: <span class="state">{esc(state)}</span>'
+        + (f"; approved by {esc(approver.get('by'))} (role {esc(approver.get('role'))}) on {esc(approver.get('on'))}"
+           if approver else "; not approved") + "</p>",
+        f"<p>Open decisions: {esc(', '.join(str(i) for i in open_ids) or 'none')}</p>",
+        f"<p>{esc(plan.get('intent'))}</p>",
+        "<h2>Flow map</h2>", *parts,
+        "<h2>Decision cards</h2>",
+    ]
+    for d in plan.get("decisions") or []:
+        did = esc(d.get("id"))
+        cls = {"open": "open", "reopened": "open", "settled": "settled"}.get(d.get("status"), "")
+        body.append(f'<details id="card-{did}" class="{cls}"><summary>{did} — {esc(d.get("question"))} '
+                     f'[{esc(d.get("status"))}]</summary>')
+        body.append(f"<p>{esc(d.get('why_it_matters'))}</p>")
+        for o in d.get("options") or []:
+            body.append(f"<p><strong>Option {esc(o.get('id'))}: {esc(o.get('label'))}</strong>")
+            if o.get("tradeoff"):
+                body.append(f" — {esc(o.get('tradeoff'))}")
+            body.append("</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>")
+            for ex in o.get("examples") or []:
+                body.append(f"<tr><td>{esc(_fmt(ex.get('input')))}</td><td>{esc(_fmt(ex.get('output')))}</td>"
+                            f"<td>{esc(ex.get('outcome') or 'accepts')}</td></tr>")
+            body.append("</table>")
+        settled = d.get("settled")
+        if isinstance(settled, dict) and d.get("status") == "settled":
+            body.append(f"<p><em>Settled: option {esc(settled.get('option'))} by {esc(settled.get('by'))} "
+                        f"(role {esc(settled.get('role'))}) on {esc(settled.get('on'))}. Why: {esc(settled.get('why'))}</em></p>")
+        for t in d.get("takes") or []:
+            body.append(f"<p>Take by {esc(t.get('by'))}: <strong>{esc(t.get('stance'))}</strong> {esc(t.get('note'))}</p>")
+        body.append("<p>History: " + "; ".join(
+            f"{esc(h.get('event'))} by {esc(h.get('by'))} on {esc(h.get('on'))}" for h in d.get("history") or []) + "</p>")
+        body.append("</details>")
+    body += ["<h2>Spec landscape</h2>", "<table><tr><th>Requirement</th><th>Statement</th><th>Disposition</th>"
+              "<th>Critical</th><th>Entrypoint</th><th>Decisions</th></tr>"]
+    for r in plan.get("requirements") or []:
+        entry = r.get("entrypoint") or {}
+        body.append(f"<tr><td>{esc(r.get('id'))}</td><td>{esc(r.get('statement'))}</td><td>{esc(r.get('disposition'))}</td>"
+                    f"<td>{'yes' if r.get('critical') else 'no'}</td><td>{esc(entry.get('symbol') or '—')}</td>"
+                    f"<td>{esc(', '.join(r.get('decisions') or []))}</td></tr>")
+    body.append("</table>")
+    body.append("<h2>Assumed, not yet approved</h2>")
+    body += [f"<p><strong>{esc(i)}</strong>: {esc(next(d.get('question') for d in plan.get('decisions') or [] if d.get('id') == i))}</p>"
+             for i in open_ids] or ["<p>None.</p>"]
+    body.append("<h2>Approval history</h2><table><tr><th>Event</th><th>By</th><th>Role</th><th>On</th><th>Plan hash</th></tr>")
+    for a in plan.get("approvals") or []:
+        body.append(f"<tr><td>{esc(a.get('event'))}</td><td>{esc(a.get('by'))}</td><td>{esc(a.get('role'))}</td>"
+                    f"<td>{esc(a.get('on'))}</td><td>{esc(str(a.get('plan_sha256'))[:12])}</td></tr>")
+    body.append("</table>")
+    body.append(f"<p>Generated by <code>plan.py</code> from <code>PLAN.json</code>. Do not edit by hand.</p></body></html>")
+    return "\n".join(body)
+
 # --- person-only events ----------------------------------------------------
 
 PERSON_ONLY = ("settle", "reopen", "discard", "mark-ready", "approve", "convert-to-draft")
@@ -473,6 +765,9 @@ def main() -> int:
         return sp
 
     sub.add_parser("validate")
+    for view in ("render", "export-pdd", "html"):
+        v = sub.add_parser(view)
+        v.add_argument("--out")
     gate = sub.add_parser("gate")
     gate.add_argument("--root", required=True)
     gate.add_argument("--evidence", required=True)
@@ -508,6 +803,25 @@ def main() -> int:
         findings = validate(data)
         print(json.dumps({"ok": not findings, "findings": findings, "state": effective_state(data)}, indent=2))
         return 0 if not findings else 1
+
+    if args.command in ("render", "export-pdd", "html"):
+        try:
+            data = load_plan(plan_dir)
+        except PlanError as exc:
+            print(json.dumps({"ok": False, "refusals": [str(exc)]}, indent=2))
+            return 1
+        if args.command == "render":
+            (args.out and pathlib.Path(args.out) or plan_dir / "INTENT_ARTIFACT.md").write_text(render_markdown(data))
+            if not args.out:
+                (plan_dir / "DECISIONS.json").write_text(json.dumps(render_decisions_compat(data), indent=2, ensure_ascii=False) + "\n")
+        elif args.command == "export-pdd":
+            target = pathlib.Path(args.out) if args.out else plan_dir / "plans" / f"{data.get('name') or 'plan'}.md"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(export_pdd(data))
+        else:
+            (pathlib.Path(args.out) if args.out else plan_dir / "PLAN.html").write_text(render_html(data))
+        print(json.dumps({"ok": True, "view": args.command, "state": effective_state(data)}))
+        return 0
 
     if args.command == "gate":
         try:

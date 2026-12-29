@@ -635,3 +635,83 @@ class PlanEventsTests(unittest.TestCase):
         self.assertEqual((rv["reviewer"], rv["model_family"], rv["verdict"]), ("rev-c", "family-c", "findings"))
         self.assertEqual(plan.effective_state(plan.load_plan(pdir)), "approved")   # reviews do not revert
 
+
+class PlanRenderTests(unittest.TestCase):
+    """Generated views of PLAN.json (Task 3)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.pdir = write_plan(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_render_is_deterministic_and_escaped(self):            # Review Focus 3
+        p = plan.load_plan(self.pdir)
+        p["decisions"][0]["question"] = "<script>alert(1)</script>"
+        p["intent"] = 'Intent with <img src=x onerror="alert(2)"> & "quotes"'
+        out1, out2 = plan.render_html(p), plan.render_html(p)
+        self.assertEqual(out1, out2)
+        self.assertIn("&lt;script&gt;", out1)
+        self.assertNotIn("<script>alert(1)</script>", out1)
+        self.assertNotIn("<img", out1)
+        self.assertNotIn("<svg onload", out1)
+        self.assertNotIn("http://", out1.replace("http://www.w3.org", ""))
+        self.assertIn("&amp;", out1)
+
+    def test_render_html_shows_state_header_and_flow(self):
+        out = plan.render_html(plan.load_plan(self.pdir))
+        self.assertIn("approved", out)
+        self.assertIn("Ana", out)
+        self.assertIn("<svg", out)
+        self.assertIn("apply_coupon", out)
+        self.assertIn("Assumed, not yet approved", out)
+
+    def test_render_markdown_has_spec_landscape_and_assumed_section(self):
+        p = plan.load_plan(self.pdir)
+        p["decisions"][0]["status"] = "open"
+        p["decisions"][0]["settled"] = None
+        md = plan.render_markdown(p)
+        self.assertIn("| R1 |", md)
+        self.assertIn("Assumed, not yet approved", md)
+        self.assertIn("DC-1", md)
+        self.assertIn("## Approval", md)
+        self.assertIn("90", md)          # the worked example is rendered
+        self.assertNotIn("<script", md)  # markdown needs no escaping but must not carry raw html from question
+        md_settled = plan.render_markdown(plan.load_plan(self.pdir))
+        self.assertIn("Keep the shipped behaviour.", md_settled)
+
+    def test_render_decisions_compat_shape(self):
+        rows = plan.render_decisions_compat(plan.load_plan(self.pdir))
+        self.assertEqual(rows, [{"id": "DC-1", "question": "What is rounded?", "decision": "Floor the discounted total",
+                                 "status": "confirmed", "source": "human", "rationale": "Keep the shipped behaviour."}])
+        p = plan.load_plan(self.pdir)
+        p["decisions"][0]["status"] = "open"; p["decisions"][0]["settled"] = None
+        self.assertEqual(plan.render_decisions_compat(p)[0]["status"], "open")
+
+    def test_export_pdd_shape(self):
+        text = plan.export_pdd(plan.load_plan(self.pdir))
+        self.assertTrue(text.startswith("Status: ready to prove"), text[:40])
+        self.assertIn("## Decisions", text)
+        self.assertIn("**Answer:**", text)
+        self.assertIn("@test @spot_", text)
+        self.assertIn("@test @refuted_", text)
+        self.assertIn("# Glossary", text)
+        self.assertIn("Trusted Computing Base", text)
+        draft = plan.load_plan(write_plan(self.root / "other", approvals=[]))
+        self.assertTrue(plan.export_pdd(draft).startswith("Status: draft"))
+
+    def test_cli_writes_views(self):
+        run("plan.py", "--dir", str(self.pdir), "render", check=True)
+        run("plan.py", "--dir", str(self.pdir), "export-pdd", check=True)
+        run("plan.py", "--dir", str(self.pdir), "html", check=True)
+        for name in ("INTENT_ARTIFACT.md", "DECISIONS.json", "PLAN.html", "plans/demo.md"):
+            self.assertTrue((self.pdir / name).exists(), name)
+        rows = json.loads((self.pdir / "DECISIONS.json").read_text())
+        self.assertEqual(rows[0]["id"], "DC-1")
+        # bytes are stable across runs
+        first = (self.pdir / "PLAN.html").read_bytes()
+        run("plan.py", "--dir", str(self.pdir), "html", check=True)
+        self.assertEqual((self.pdir / "PLAN.html").read_bytes(), first)
+
