@@ -54,9 +54,11 @@ jobs:
       - name: Stamp gate (observe mode first)
         env:
           MODE: observe
+          # Passed as data: pasted into the script, text in a description would run as shell.
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          printf '%s\n' "${{ github.event.pull_request.body }}" \
-            | bash reference/scripts/check-verify-stamp.sh
+          printf '%s\n' "$PR_BODY" | bash reference/scripts/check-verify-stamp.sh
+          python3 plugins/formal-verification/scripts/gate.py commits --range "origin/${{ github.base_ref }}..HEAD"
       - name: Checklist and receipt unit tests
         run: |
           node --test reference/scripts/diff-checklist.test.mjs \
