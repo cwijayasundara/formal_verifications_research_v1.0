@@ -41,7 +41,7 @@ What a green verifier does **not** say, and how it is handled:
 - **Pure TypeScript functions are transparent.** Their worked examples can prove from the body, not the contract, so rely on the mutation result there.
 - **Escapes are refused:** `Assume`, `@ContractOnly`, `Requires(False)`, `# crosshair: off`, `//@ assume|skip|extern|axiom|declare-type`, and Dafny's `assume`, `{:axiom}`, `{:extern}`, `{:verify false}`.
 
-Name each accepted assumption in the plan's `trusted_inputs` as `<id>: why it holds`. If a true worked example over a list does not prove, add single assertions to `verification/<name>/proof-hints.json`; the verifier proves each hint, so it cannot hide a false one.
+Name each accepted assumption in the plan's `trusted_inputs` as `<id>: why it holds`. A person then accepts or rejects each one on its card in `PLAN.html`. If a true worked example over a list does not prove, add single assertions to `verification/<name>/proof-hints.json`; the verifier proves each hint, so it cannot hide a false one.
 
 Copy `runtime/nagini_contracts/` beside Python code that ships with Nagini contracts. It makes the contracts do nothing in production, and `FV_CONTRACTS=check` checks preconditions in tests.
 

@@ -1,0 +1,182 @@
+{
+  "schema": "test-gap/v1",
+  "synthetic": false,
+  "commands": [
+    "cd python && \"$PROOFLAB_PYTHON\" -m unittest discover -s tests",
+    "cd ts && node --test test/*.test.ts"
+  ],
+  "min_statement_coverage": 0.8,
+  "max_mutants_per_file": 40,
+  "files": [
+    {
+      "file": "python/prooflab/pricing.py",
+      "statement_coverage": 0.9474,
+      "branch_coverage": null,
+      "lines_not_run": [
+        22
+      ],
+      "mutants_total": 23,
+      "mutants_survived": 0,
+      "mutants_timeout": 0,
+      "mutants_unviable": 0,
+      "gap": false
+    },
+    {
+      "file": "python/prooflab/auth.py",
+      "statement_coverage": 0.973,
+      "branch_coverage": null,
+      "lines_not_run": [
+        65,
+        77
+      ],
+      "mutants_total": 26,
+      "mutants_survived": 4,
+      "mutants_timeout": 0,
+      "mutants_unviable": 0,
+      "gap": true
+    },
+    {
+      "file": "python/prooflab/boundary.py",
+      "statement_coverage": 1.0,
+      "branch_coverage": null,
+      "lines_not_run": [],
+      "mutants_total": 19,
+      "mutants_survived": 1,
+      "mutants_timeout": 0,
+      "mutants_unviable": 0,
+      "gap": true
+    },
+    {
+      "file": "ts/src/pricing.ts",
+      "statement_coverage": 0.9167,
+      "branch_coverage": null,
+      "lines_not_run": [
+        21
+      ],
+      "mutants_total": 28,
+      "mutants_survived": 3,
+      "mutants_timeout": 0,
+      "mutants_unviable": 0,
+      "gap": true
+    },
+    {
+      "file": "ts/src/auth.ts",
+      "statement_coverage": 0.9672,
+      "branch_coverage": null,
+      "lines_not_run": [
+        64,
+        81
+      ],
+      "mutants_total": 30,
+      "mutants_survived": 4,
+      "mutants_timeout": 0,
+      "mutants_unviable": 0,
+      "gap": true
+    },
+    {
+      "file": "ts/src/boundary.ts",
+      "statement_coverage": 1.0,
+      "branch_coverage": null,
+      "lines_not_run": [],
+      "mutants_total": 18,
+      "mutants_survived": 0,
+      "mutants_timeout": 0,
+      "mutants_unviable": 2,
+      "gap": false
+    }
+  ],
+  "survivors": [
+    {
+      "file": "python/prooflab/auth.py",
+      "line": 49,
+      "change": "Token.issue, line 49: > becomes >=",
+      "source": "if expires_at > U64_MAX:",
+      "status": "survived"
+    },
+    {
+      "file": "python/prooflab/auth.py",
+      "line": 76,
+      "change": "Token.refresh, line 76: > becomes >=",
+      "source": "if expires_at > U64_MAX:",
+      "status": "survived"
+    },
+    {
+      "file": "python/prooflab/auth.py",
+      "line": 84,
+      "change": "Token.revoke, line 84: == becomes !=",
+      "source": "if self.state == TokenState.REVOKED:",
+      "status": "survived"
+    },
+    {
+      "file": "python/prooflab/auth.py",
+      "line": 89,
+      "change": "Token.expire_if_due, line 89: and becomes or",
+      "source": "if self.state in (TokenState.ACTIVE, TokenState.ISSUED) and now >= self.expires_at:",
+      "status": "survived"
+    },
+    {
+      "file": "python/prooflab/boundary.py",
+      "line": 48,
+      "change": "normalize_coupon_code, line 48: <= becomes <",
+      "source": "return \"\".join(chr(ord(c) - 32) if \"a\" <= c <= \"z\" else c for c in trimmed)",
+      "status": "survived"
+    },
+    {
+      "file": "ts/src/pricing.ts",
+      "line": 6,
+      "change": "line 6: < becomes <=",
+      "source": "if (!Number.isInteger(subtotalCents) || subtotalCents < 0 || subtotalCents > MAX_SUBTOTAL_CENTS) {",
+      "status": "survived"
+    },
+    {
+      "file": "ts/src/pricing.ts",
+      "line": 6,
+      "change": "line 6: 0 becomes 1",
+      "source": "if (!Number.isInteger(subtotalCents) || subtotalCents < 0 || subtotalCents > MAX_SUBTOTAL_CENTS) {",
+      "status": "survived"
+    },
+    {
+      "file": "ts/src/pricing.ts",
+      "line": 20,
+      "change": "line 20: || becomes &&",
+      "source": "if (!Number.isInteger(totalAfterDiscountCents) || totalAfterDiscountCents < 0) {",
+      "status": "survived"
+    },
+    {
+      "file": "ts/src/auth.ts",
+      "line": 42,
+      "change": "line 42: > becomes >=",
+      "source": "if (expiresAt > U64_MAX) {",
+      "status": "survived"
+    },
+    {
+      "file": "ts/src/auth.ts",
+      "line": 80,
+      "change": "line 80: > becomes >=",
+      "source": "if (expiresAt > U64_MAX) {",
+      "status": "survived"
+    },
+    {
+      "file": "ts/src/auth.ts",
+      "line": 91,
+      "change": "line 91: === becomes !==",
+      "source": "if (this.state === \"revoked\") {",
+      "status": "survived"
+    },
+    {
+      "file": "ts/src/auth.ts",
+      "line": 98,
+      "change": "line 98: && becomes ||",
+      "source": "if ((this.state === \"active\" || this.state === \"issued\") && now >= this.expiresAt) {",
+      "status": "survived"
+    }
+  ],
+  "source_hashes": {
+    "python/prooflab/pricing.py": "c8aa9688e59d75439c08f3da36fd3a811c5669e552256510fa915038eee15999",
+    "python/prooflab/auth.py": "68defe1a9d7de43c620c8da1b0a6e06f5fe3bca5fbf4b753de603417445f222d",
+    "python/prooflab/boundary.py": "ae27b8b00b4efbbbc2c94f0a5fac1a793ff41d1f143e18e62b357110c6ee511f",
+    "ts/src/pricing.ts": "76b45f613d4df2874e37ef80bf549f11188c9a62181ca6915b98b11fdb5987a9",
+    "ts/src/auth.ts": "108bbf81c1bd62ce83150dd21a85d516909f8a7dda1d1e298ab4848246710ba5",
+    "ts/src/boundary.ts": "6b4958db81155c5a1438362985ee4cf229cac2371d25b710d4b878bc346a27aa"
+  }
+}

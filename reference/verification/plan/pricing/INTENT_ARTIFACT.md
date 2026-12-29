@@ -121,7 +121,7 @@ None.
 
 ## Trusted inputs
 
-- caller-supplied subtotal and percent text
+- caller-supplied subtotal and percent text (not signed off)
 
 ## Approval
 

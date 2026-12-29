@@ -11,7 +11,7 @@ One plan, two languages. The Python service and the TypeScript client must agree
 | `verification/cart/RECEIPT.md` | The computed verdict and what it rests on |
 | `verification/cart/proof-hints.json` | Extra assertions for some list examples; the verifier proves each one |
 
-**Verdict: PARTLY PROVEN.** Every proof, example and mutation check passes. The cap is the review rule: both reviewers were Claude models, and two different model families must approve.
+**Verdict: PARTLY PROVEN.** Every proof, example and mutation check passes. Two things cap it. Both reviewers were Claude models, and two different model families must approve. And since plugin 1.4.0 a person must accept each of the two trusted inputs, `js-number` and `python-types`, on its card in `PLAN.html`; nobody has yet.
 
 **Who decided.** Claude chose the four answers and recorded the approval on the author's instruction, and each reason says so. To change one, open `PLAN.html`, or run `plan.py reopen`; the plan then needs approval again.
 

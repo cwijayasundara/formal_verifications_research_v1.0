@@ -23,7 +23,7 @@ Write `verification/$name/PLAN.json` (`schema: "plan/v1"`, validated by `plan.py
 - For a Python or TypeScript entrypoint, give each decision a `binding`: `{"file", "symbol", "args": [input keys in call order], "result": output key}`, or a list of them, one per language. It ties the worked examples to the real function, so they are run and proved.
 - `recommended`: the option you would choose. `source_commit`: the current commit, so later unplanned changes are found. Optional `scope`: globs of code this plan governs.
 - Optional `diagrams`: `{id, kind, title, nodes, edges}` with kind `flow`, `state`, `sequence`, `data` or `deployment`. Add one when it explains the plan better than text.
-- `out_of_scope`, `trusted_inputs`, and empty `readiness` and `approvals` lists.
+- `out_of_scope`, `trusted_inputs` (one assumption per entry, `<id>: why it holds`; each gets its own card to accept or reject), and empty `readiness` and `approvals` lists.
 
 Then run:
 

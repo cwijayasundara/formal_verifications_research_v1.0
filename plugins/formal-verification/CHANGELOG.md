@@ -2,6 +2,12 @@
 
 Each release gets a new number in `.claude-plugin/plugin.json`; Claude Code only offers an update when that number changes.
 
+## 1.4.0
+
+- **One card for each trusted input.** `PLAN.html` shows every assumption separately, and a person accepts or rejects each one (`plan.py sign-trust`, or `apply`). A missing sign-off or a rejection caps the verdict at PARTLY PROVEN. A sign-off counts only for the wording it was given for, and does not change the plan's approval.
+- **`formalize-verify-skill`** writes a project's own verify skill. `verify_skill.py` tests it: complete, passes every time, fast, changes no tracked files, and notices small code changes.
+- **`test_gap.py`** measures line coverage and unnoticed code changes for Python and TypeScript, using the project's own tests.
+
 ## 1.3.0
 
 - **A commit gate.** Hooks record which checks passed and on which files, and report (`observe`, the default) or block (`enforce`) a commit that no passing check covers or whose message does not say how it was verified. Two blocks in a row, then an escape that is logged. Projects set it in `verification/gate.json`, read from the base branch.

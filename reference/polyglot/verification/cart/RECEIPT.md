@@ -27,6 +27,7 @@
 - **Plan state:** `approved`, approved by Chaminda Wijayasundara on 2026-12-29
 - **Requirements traced:** `10/10`
 - **Independent review:** `claude`
+- **Trusted inputs:** `js-number not signed off; python-types not signed off`
 - **Assumed, not yet approved:** `none`
 
 Generated from `VERDICT.json` and current evidence; human review belongs to the commit/PR.

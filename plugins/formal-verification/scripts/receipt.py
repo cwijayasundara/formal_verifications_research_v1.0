@@ -124,6 +124,7 @@ def main() -> int:
             + (f", approved by {plan.get('approver')} on {plan.get('approved_on')}" if plan.get("approver") else ""),
             f"- **Requirements traced:** `{plan.get('traced', 0)}/{plan.get('requirements', 0)}`",
             f"- **Independent review:** `{', '.join(plan.get('review_families') or []) or 'none'}`",
+            f"- **Trusted inputs:** `{'; '.join(t['id'] + ' ' + t['state'] for t in plan.get('trust') or []) or 'none'}`",
             f"- **Assumed, not yet approved:** `{', '.join(plan.get('open_decisions') or []) or 'none'}`",
             "",
             "Generated from `VERDICT.json` and current evidence; human review belongs to the commit/PR.",

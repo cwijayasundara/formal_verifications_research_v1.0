@@ -13,6 +13,8 @@ Computed by `proof_pack.py` from current evidence files; model claims are not co
 
 ### Reasons
 
+- plan: trusted input js-number is not signed off
+- plan: trusted input python-types is not signed off
 - plan: independently reviewed by 1 model family(ies); two different families must approve the current plan content
 
 ### Requirements

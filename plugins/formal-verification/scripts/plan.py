@@ -272,6 +272,7 @@ def anchors(plan: dict) -> set[str]:
     out = {"plan"}
     out |= {f"requirement:{r.get('id')}" for r in plan.get("requirements") or [] if isinstance(r, dict)}
     out |= {f"decision:{i}" for i in plan_ids(plan)}
+    out |= {f"trust:{t['id']}" for t in trust_items(plan)}
     out |= {f"diagram:{g.get('id')}" for g in plan.get("diagrams") or [] if isinstance(g, dict)}
     return out | ({"diagram:flow"} if (plan.get("flow") or {}).get("nodes") else set())
 
@@ -376,7 +377,7 @@ def render_markdown(plan: dict) -> str:
     lines += [f"- **{i}**: {_md_text(next(d.get('question') for d in plan.get('decisions') or [] if d.get('id') == i))}"
               for i in open_ids] or ["None."]
     lines += ["", "## Out of scope", ""] + ([f"- {_md_text(x)}" for x in plan.get("out_of_scope") or []] or ["- None."])
-    lines += ["", "## Trusted inputs", ""] + ([f"- {_md_text(x)}" for x in plan.get("trusted_inputs") or []] or ["- None."])
+    lines += ["", "## Trusted inputs", ""] + ([f"- {_md_text(t['text'])} ({_md_text(trust_mark(t))})" for t in trust_items(plan)] or ["- None."])
     lines += ["", "## Approval", ""]
     approvals = plan.get("approvals") or []
     if approvals:
@@ -547,10 +548,37 @@ def diff_since(plan: dict, event: str = "approved") -> str:
 
 # --- person-only events ----------------------------------------------------
 
-PERSON_ONLY = ("settle", "reopen", "discard", "mark-ready", "approve", "convert-to-draft", "resolve-comment")
+PERSON_ONLY = ("settle", "reopen", "discard", "mark-ready", "approve", "convert-to-draft", "resolve-comment",
+               "sign-trust")
 HISTORY_NAMES = {"reopen": "reopened", "discard": "discarded", "settle": "settled", "take": "take"}
 TAKES = ("supports", "objects")
 REVIEW_VERDICTS = ("approve", "findings")
+TRUST_STANCES = ("accepts", "rejects")
+
+
+def trust_items(plan: dict) -> list[dict]:
+    """One entry per trusted input, with who accepts or rejects it as it is worded now.
+
+    The id is the text before the first colon ("js-number: ..."), or T1, T2 by position. A sign-off keeps the
+    wording it was given for, so editing the assumption drops it. Each person's latest answer stands."""
+    out, used = [], set()
+    for i, raw in enumerate(plan.get("trusted_inputs") or [], 1):
+        text = str(raw)
+        head = text.split(":", 1)[0].strip()
+        tid = head if ":" in text and head and not any(c.isspace() for c in head) and head not in used else f"T{i}"
+        used.add(tid)
+        latest = {str(s.get("by")): s for s in plan.get("trust_signoffs") or []
+                  if isinstance(s, dict) and s.get("trust") == tid and s.get("text") == text}
+        out.append({"id": tid, "text": text, "signoffs": list(latest.values()),
+                    "accepted_by": sorted(w for w, s in latest.items() if s.get("stance") == "accepts"),
+                    "rejected_by": sorted(w for w, s in latest.items() if s.get("stance") != "accepts")})
+    return out
+
+
+def trust_mark(item: dict) -> str:
+    if item["rejected_by"]:
+        return "rejected by " + ", ".join(item["rejected_by"])
+    return "accepted by " + ", ".join(item["accepted_by"]) if item["accepted_by"] else "not signed off"
 
 
 def _decision(plan: dict, did: str) -> dict | None:
@@ -652,6 +680,20 @@ def apply_event(plan: dict, args: dict) -> list[str]:
         c["resolved"] = {"by": args["by"], "role": args.get("role"), "on": args.get("on")}
         return []
 
+    if event == "sign-trust":
+        item = next((t for t in trust_items(plan) if t["id"] == args.get("trust")), None)
+        if item is None:
+            return [f"trusted input {args.get('trust')} not found"]
+        if args.get("stance") not in TRUST_STANCES:
+            return [f"stance must be one of {', '.join(TRUST_STANCES)}"]
+        note = str(args.get("note") or "").strip()
+        if args["stance"] == "rejects" and not note:
+            return [f"trusted input {item['id']}: say why you reject it"]
+        plan.setdefault("trust_signoffs", []).append(
+            {"trust": item["id"], "text": item["text"], "stance": args["stance"], "note": note, "by": args["by"],
+             "role": args.get("role"), "on": args.get("on")})
+        return []
+
     if event == "record-review":
         verdict = str(args.get("verdict") or "")
         if verdict not in REVIEW_VERDICTS:
@@ -695,7 +737,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
     return [f"unknown event {event}"]
 
 
-RESPONSE_EVENTS = ("reopen", "settle", "take", "comment", "resolve-comment", "mark-ready", "approve")
+RESPONSE_EVENTS = ("reopen", "settle", "take", "comment", "resolve-comment", "sign-trust", "mark-ready", "approve")
 
 
 def apply_responses(plan: dict, answers: dict, on: str) -> tuple[dict, list[str]]:
@@ -845,7 +887,7 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
     summary: dict = {
         "state": None, "approver": None, "approved_on": None, "open_decisions": [],
         "review_families": [], "requirements": 0, "traced": 0, "identity": "unattested",
-        "objections": [], "open_comments": [],
+        "objections": [], "open_comments": [], "trust": [],
     }
     if plan is None:
         failures.append("plan: PLAN.json missing")
@@ -871,8 +913,9 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
         signers = {str(summary["approver"])} if approved else set()
         signers |= {str(d["settled"].get("by")) for d in plan.get("decisions") or []
                     if isinstance(d, dict) and d.get("status") == "settled" and isinstance(d.get("settled"), dict)}
+        signers |= {w for t in trust_items(plan) for w in t["accepted_by"]}
         for who in sorted(signers - names):
-            failures.append(f"plan: '{who}' settled or approved but is not in verification/approvers.json")
+            failures.append(f"plan: '{who}' settled, approved or signed off but is not in verification/approvers.json")
     if pr is not None and approved:
         why_not = review_identity(str(summary["approver"]), people or [], pr["reviews"], pr["head"], pr["author"],
                                   root, plan_rel)
@@ -944,6 +987,12 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
     for key in sorted({a.get("id") for f in passing_formal for a in f.get("assumptions") or []}):
         if f"{key}:" not in acknowledged:
             partial.append(f"plan: the proof assumes '{key}', which trusted_inputs does not name")
+
+    trust = trust_items(plan)
+    summary["trust"] = [{"id": t["id"], "state": trust_mark(t)} for t in trust]
+    for t in trust:
+        if t["rejected_by"] or not t["accepted_by"]:
+            partial.append(f"plan: trusted input {t['id']} is {trust_mark(t)}")
 
     for did, who in open_objections(plan):
         summary["objections"].append(f"{did} by {who}")
@@ -1037,6 +1086,10 @@ def main() -> int:
     comment = person("comment")
     comment.add_argument("--anchor", required=True, help="plan, requirement:R1, decision:DC-1 or diagram:flow")
     comment.add_argument("--text", required=True)
+    trust = person("sign-trust")
+    trust.add_argument("--trust", required=True, help="the id before the colon, or T1, T2 by position")
+    trust.add_argument("--stance", required=True, choices=TRUST_STANCES)
+    trust.add_argument("--note", default="")
     person("resolve-comment").add_argument("--comment", required=True)
     apply = sub.add_parser("apply", help="apply answers exported from PLAN.html")
     apply.add_argument("--responses", required=True)

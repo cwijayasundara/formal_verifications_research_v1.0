@@ -5,6 +5,8 @@
       "module": "cart",
       "verdict": "PARTLY PROVEN",
       "reasons": [
+        "plan: trusted input js-number is not signed off",
+        "plan: trusted input python-types is not signed off",
         "plan: independently reviewed by 1 model family(ies); two different families must approve the current plan content"
       ],
       "checks": {
@@ -124,7 +126,17 @@
         "traced": 10,
         "identity": "unattested",
         "objections": [],
-        "open_comments": []
+        "open_comments": [],
+        "trust": [
+          {
+            "id": "js-number",
+            "state": "not signed off"
+          },
+          {
+            "id": "python-types",
+            "state": "not signed off"
+          }
+        ]
       }
     }
   ],

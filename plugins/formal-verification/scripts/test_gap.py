@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Which well-covered files have tests that check too little? (Python and TypeScript)
+
+Coverage says a line ran, not that anyone looked at the result. This runs the project's tests once to
+measure line coverage, then again on copies of the code with one small change each. A change no test
+notices is a survivor. High coverage with survivors is the gap to close.
+
+  test_gap.py --root . --file src/cart.py --file src/cart.ts \
+      --tests "python3 -m unittest discover -s tests" --tests "node --test tests/cart.test.ts"
+
+Changes are the ones prove.py uses: comparisons, arithmetic, and/or, and whole numbers. A survivor may be
+an equivalent change, so read it before writing a test. Standard library only. Node 22.18+ for TypeScript.
+Python coverage is read through PYTHONPATH, so a test command must not overwrite that variable.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import concurrent.futures
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+import prove
+from common import run_bounded, sha256_file, tail, workspace_copy, write_json
+
+TRACER = '''
+import atexit, json, os, sys, threading
+_want, _hit = set(json.loads(os.environ["FV_GAP_FILES"])), {}
+def _line(frame, event, arg):
+    if event == "line":
+        _hit[frame.f_code.co_filename].add(frame.f_lineno)
+    return _line
+_real = {}
+def _call(frame, event, arg):
+    name = frame.f_code.co_filename
+    if name not in _real:
+        _real[name] = os.path.realpath(name)
+    if _real[name] not in _want:
+        return None
+    _hit.setdefault(name, set()).add(frame.f_lineno)
+    return _line
+def _save():
+    sys.settrace(None)
+    if _hit:
+        with open(os.path.join(os.environ["FV_GAP_OUT"], "py-%d.json" % os.getpid()), "w") as f:
+            json.dump({_real[k]: sorted(v) for k, v in _hit.items()}, f)
+atexit.register(_save)
+threading.settrace(_call)
+sys.settrace(_call)
+'''
+
+
+# --- line coverage --------------------------------------------------------------------------
+
+def py_statements(text: str) -> list[range]:
+    """The lines of each statement; for a compound one, only its header."""
+    out = []
+    for node in ast.walk(ast.parse(text)):
+        if not isinstance(node, ast.stmt) or isinstance(node, (ast.Global, ast.Nonlocal)):
+            continue
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            continue                                 # a docstring runs no line of its own
+        first = min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", [])])
+        body = getattr(node, "body", None)
+        last = max(node.lineno, body[0].lineno - 1) if isinstance(body, list) and body else node.end_lineno
+        out.append(range(first, last + 1))
+    return out
+
+
+def ts_spans(text: str) -> list[tuple[int, int]]:
+    """Top-level blocks that hold code: functions, classes and objects, not types or imports."""
+    mask, out, depth, start, since = prove.code_mask(text), [], 0, 0, 0
+    for i, ch in enumerate(mask):
+        if ch in "{([":
+            if depth == 0 and ch == "{":
+                start = i
+            depth += 1
+        elif ch in "})]":
+            depth -= 1
+            if depth == 0 and ch == "}":
+                head = mask[since:start]
+                if not re.search(r"^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum|import|export\s*$)\b|^\s*export\s*$", head) \
+                        and not head.rstrip().endswith((":", "|", "&", "<")):
+                    out.append((start, i + 1))
+                    since = i + 1
+                elif not head.rstrip().endswith((":", "|", "&", "<")):
+                    since = i + 1
+        elif ch == ";" and depth == 0:
+            since = i + 1
+    return out
+
+
+def ts_lines(text: str) -> list[range]:
+    """Code lines inside those blocks. A line of only brackets runs nothing."""
+    mask, out = prove.code_mask(text), []
+    for a, b in ts_spans(text):
+        line = text.count("\n", 0, a) + 1
+        for piece in mask[a:b].split("\n"):
+            if re.search(r"[\w]", piece) and not re.fullmatch(r"[\s})\];,]*(?:else)?[\s{(\[]*", piece):
+                out.append(range(line, line + 1))
+            line += 1
+    return out
+
+
+def v8_lines(text: str, functions: list[dict]) -> set[int]:
+    """Lines that ran, from V8's nested ranges. Node strips types in place, so offsets match the source."""
+    ran = bytearray(b"\x01") * len(text)
+    for r in sorted((r for f in functions for r in f["ranges"]), key=lambda r: (r["startOffset"], -r["endOffset"])):
+        a, b = max(0, r["startOffset"]), min(len(text), r["endOffset"])
+        ran[a:b] = (b"\x01" if r["count"] else b"\x00") * (b - a)
+    mask, lines, line = prove.code_mask(text), set(), 1
+    for i, ch in enumerate(mask):
+        if ch == "\n":
+            line += 1
+        elif ran[i] and (ch.isalnum() or ch == "_"):
+            lines.add(line)
+    return lines
+
+
+def coverage(work: pathlib.Path, files: list[str], commands: list[str], timeout: float) -> dict[str, set[int] | None]:
+    """The lines of each file that the tests ran; None when nothing loaded it."""
+    real = {os.path.realpath(work / f): f for f in files}
+    hits: dict[str, set[int] | None] = {f: None for f in files}
+    with tempfile.TemporaryDirectory() as td:
+        (pathlib.Path(td) / "site").mkdir()
+        (pathlib.Path(td) / "site" / "sitecustomize.py").write_text(TRACER)
+        env = {**os.environ, "FV_GAP_FILES": json.dumps([p for p, f in real.items() if f.endswith(".py")]), "FV_GAP_OUT": td,
+               "PYTHONPATH": os.pathsep.join(filter(None, [td + "/site", os.environ.get("PYTHONPATH")])),
+               "NODE_V8_COVERAGE": td + "/v8", "PYTHONDONTWRITEBYTECODE": "1"}
+        for command in commands:
+            code, out, err = run_bounded(["bash", "-c", command], cwd=work, env=env, timeout=timeout)
+            if code != 0:
+                raise SystemExit(f"the tests must pass before their gaps can be measured: {command} exited {code}\n{tail(out + err, 1500)}")
+        for path in pathlib.Path(td).glob("py-*.json"):
+            for name, lines in json.loads(path.read_text()).items():
+                hits[real[name]] = (hits[real[name]] or set()) | set(lines)
+        for path in pathlib.Path(td, "v8").glob("*.json"):
+            for script in json.loads(path.read_text()).get("result", []):
+                rel = real.get(os.path.realpath(re.sub(r"^file://", "", script["url"])))
+                if rel and rel.endswith(".ts"):
+                    hits[rel] = (hits[rel] or set()) | v8_lines((work / rel).read_text(), script["functions"])
+    return hits
+
+
+# --- small changes ----------------------------------------------------------------------------
+
+def spec_only(text: str) -> set[str]:
+    """@Pure functions that only contracts call. They exist for the proof, so no test can notice a change in them."""
+    functions, used = prove.py_functions(text), set()
+
+    def calls(node, owner):
+        if isinstance(node, ast.Call):
+            if getattr(node.func, "id", None) in prove.PY_CONTRACT_CALLS:
+                return
+            if getattr(node.func, "id", None) not in (None, owner):
+                used.add(node.func.id)
+        for child in ast.iter_child_nodes(node):
+            calls(child, owner)
+    for name, f in functions.items():
+        for stmt in f["node"].body:
+            calls(stmt, name)
+    pure = {n for n, f in functions.items() if any(getattr(d, "id", None) == "Pure" for d in f["node"].decorator_list)}
+    contracts = {c.func.id for f in functions.values() for s in f["node"].body for k in ast.walk(s) if isinstance(k, ast.Call)
+                 and getattr(k.func, "id", None) in prove.PY_CONTRACT_CALLS for c in ast.walk(k)
+                 if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)}
+    return (pure & contracts) - used
+
+
+def changes(text: str, rel: str, ran: set[int] | None, limit: int) -> list[tuple[int, int, str, str, int]]:
+    if rel.endswith(".py"):
+        found = prove._py_mutants(text, set(prove.py_functions(text)) - spec_only(text))
+    else:
+        found = prove.ts_swaps(text, prove.code_mask(text), ts_spans(text), "")
+    # A change on a line no test runs cannot be noticed; lines_not_run already reports it.
+    found = sorted(c for c in set(found) if ran and c[4] in ran)
+    return found if len(found) <= limit else [found[i * len(found) // limit] for i in range(limit)]
+
+
+def viable(path: pathlib.Path) -> bool:
+    """Does the changed file still parse? One that does not would fail every test and prove nothing."""
+    if path.suffix == ".py":
+        try:
+            compile(path.read_text(), str(path), "exec")
+            return True
+        except SyntaxError:
+            return False
+    parse = "require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync(process.argv[1], 'utf8'))"
+    done = subprocess.run(["node", "--no-warnings", "-e", parse, str(path)], capture_output=True, text=True, timeout=60)
+    if done.returncode != 0 and "ERR_INVALID_TYPESCRIPT_SYNTAX" not in done.stderr:
+        raise SystemExit("cannot check TypeScript syntax (Node 22.18 or newer is needed): " + tail(done.stderr, 400))
+    return done.returncode == 0
+
+
+def try_change(root: pathlib.Path, rel: str, change: tuple, commands: list[str], timeout: float) -> dict:
+    start, end, new, symbol, line = change
+    with workspace_copy(root) as work:
+        text = (work / rel).read_text()
+        where = f"{symbol}, " if symbol else ""
+        entry = {"file": rel, "line": line, "change": f"{where}line {line}: {text[start:end]} becomes {new}",
+                 "source": text.splitlines()[line - 1].strip()[:120]}
+        (work / rel).write_text(text[:start] + new + text[end:])
+        if not viable(work / rel):
+            return {**entry, "status": "unviable"}
+        for command in commands:
+            code, _, _ = run_bounded(["bash", "-c", command], cwd=work, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, timeout=timeout)
+            if code != 0:
+                return {**entry, "status": "timeout" if code == 124 else "caught"}
+    return {**entry, "status": "survived"}
+
+
+def measure(root: pathlib.Path, files: list[str], commands: list[str], limit: int = 40, jobs: int = 4, timeout: float = 300.0,
+            min_coverage: float = 0.8) -> dict:
+    with workspace_copy(root) as work:
+        hits = coverage(work, files, commands, timeout)
+    rows, survivors = [], []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        for rel in files:
+            text = (root / rel).read_text()
+            parts = py_statements(text) if rel.endswith(".py") else ts_lines(text)
+            ran = hits[rel]
+            share = None if ran is None else 1.0 if not parts else sum(bool(ran & set(p)) for p in parts) / len(parts)
+            missed = [] if ran is None else sorted({p[0] for p in parts if not ran & set(p)})
+            tried = list(pool.map(lambda c: try_change(root, rel, c, commands, timeout), changes(text, rel, ran, limit)))
+            count = {s: sum(t["status"] == s for t in tried) for s in ("caught", "timeout", "survived", "unviable")}
+            survivors += [t for t in tried if t["status"] == "survived"]
+            rows.append({"file": rel, "statement_coverage": None if share is None else round(share, 4), "branch_coverage": None,
+                         "lines_not_run": missed, "mutants_total": len(tried) - count["unviable"], "mutants_survived": count["survived"],
+                         "mutants_timeout": count["timeout"], "mutants_unviable": count["unviable"],
+                         "gap": share is not None and share >= min_coverage and count["survived"] > 0})
+    return {"schema": "test-gap/v1", "synthetic": False, "commands": commands, "min_statement_coverage": min_coverage,
+            "max_mutants_per_file": limit, "files": rows, "survivors": survivors,
+            "source_hashes": {f: sha256_file(root / f) for f in files}}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--file", action="append", required=True, help="source file to examine; repeatable")
+    parser.add_argument("--tests", action="append", required=True, help="test command, run from the root; repeatable")
+    parser.add_argument("--max-mutants", type=int, default=40, help="per file, spread over the file")
+    parser.add_argument("--min-coverage", type=float, default=0.8)
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--timeout", type=float, default=300.0, help="seconds per test command")
+    parser.add_argument("--out")
+    parser.add_argument("--fail-on-gap", action="store_true")
+    args = parser.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    bad = [f for f in args.file if not f.endswith((".py", ".ts")) or not (root / f).is_file()]
+    if bad:
+        print("not a Python or TypeScript file under the root: " + ", ".join(bad), file=sys.stderr)
+        return 2
+    report = measure(root, args.file, args.tests, args.max_mutants, args.jobs, args.timeout, args.min_coverage)
+    if args.out:
+        write_json(pathlib.Path(args.out), report)
+    for row in report["files"]:
+        cover = "not loaded by the tests" if row["statement_coverage"] is None else f"{row['statement_coverage']:.0%} of lines run"
+        print(f"{'GAP' if row['gap'] else 'ok '} {row['file']}: {cover}, {row['mutants_survived']} of {row['mutants_total']} changes unnoticed")
+    for s in report["survivors"]:
+        print(f"  {s['file']}: {s['change']}   | {s['source']}")
+    if report["survivors"]:
+        print("For each survivor, add a test that would notice it, or note why the change makes no difference.")
+    unmeasured = [r["file"] for r in report["files"] if r["statement_coverage"] is None]
+    return 1 if unmeasured or (args.fail_on_gap and any(r["gap"] for r in report["files"])) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

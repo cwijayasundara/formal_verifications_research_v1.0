@@ -43,7 +43,7 @@
 4. Fewer than two model families approved the current plan content (each review records the plan hash it saw), or a reviewer's latest verdict is `findings`.
 5. An objection is unanswered (the objector can support it later, or a person settles again), or a comment is unresolved.
 6. A requirement is weaker than planned, or was only `confirmed` by CrossHair.
-7. The proof rests on an assumption that `trusted_inputs` does not name as `<id>:`, such as `js-number:`.
+7. The proof rests on an assumption that `trusted_inputs` does not name as `<id>:`, such as `js-number:`; or a person has not accepted a trusted input as it is worded now, or has rejected it.
 8. `approvers.json` is missing, the plan has no `source_commit`, the approval predates `source_commit` binding, or a Python or TypeScript decision has no `binding`.
 
 `proof_pack.py --fail-under PROVEN|PARTLY` turns the verdict into an exit code for CI.

@@ -16,6 +16,7 @@ Scope: lint/dependency sensors scan reference/python/prooflab/*.py only.
 
 import argparse
 import ast
+import hashlib
 import json
 import pathlib
 import re
@@ -25,6 +26,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 DEFAULT_ROOT = HERE.parent
 DEFAULT_CONFIG = DEFAULT_ROOT / "evaluation" / "sensors-config.json"
 DEFAULT_GAP_FIXTURE = DEFAULT_ROOT / "evaluation" / "sensor-fixtures" / "coverage-mutation-gap.json"
+DEFAULT_GAP_DATA = DEFAULT_ROOT / "evaluation" / "coverage-gap.json"      # written by test-gap.sh
 DEFAULT_MUTATION_OUTCOMES = DEFAULT_ROOT / "evaluation" / "mutants.out" / "outcomes.json"
 
 SUPPRESS_RE = re.compile(r"#\s*sensor-suppress:\s*([A-Za-z0-9_-]+)(?:\s*--\s*(.*))?$")
@@ -310,7 +312,7 @@ def run_sensors(root, config, history_path=None):
 
 def gap_report(fixture_path=None, config=None):
     config = config or load_config()
-    path = pathlib.Path(fixture_path) if fixture_path else DEFAULT_GAP_FIXTURE
+    path = pathlib.Path(fixture_path) if fixture_path else DEFAULT_GAP_DATA
     data = json.loads(path.read_text())
     gap_cfg = config.get("coverage_gap", {})
     min_cov = gap_cfg.get("min_statement_coverage", 0.8)
@@ -318,7 +320,7 @@ def gap_report(fixture_path=None, config=None):
     files = []
     flagged = []
     for entry in data.get("files", []):
-        gap = entry["statement_coverage"] >= min_cov and entry["mutants_survived"] >= min_surv
+        gap = (entry["statement_coverage"] or 0) >= min_cov and entry["mutants_survived"] >= min_surv
         row = {
             "file": entry["file"],
             "statementCoverage": entry["statement_coverage"],
@@ -330,7 +332,14 @@ def gap_report(fixture_path=None, config=None):
         files.append(row)
         if gap:
             flagged.append(entry["file"])
+    stale = sorted(
+        name for name, digest in data.get("source_hashes", {}).items()
+        if not (DEFAULT_ROOT / name).is_file()
+        or hashlib.sha256((DEFAULT_ROOT / name).read_bytes()).hexdigest() != digest
+    )
     return {
+        "stale": stale,
+        "survivors": data.get("survivors", []),
         "synthetic": bool(data.get("synthetic", False)),
         "thresholds": {"minStatementCoverage": min_cov, "minSurvivors": min_surv},
         "files": files,
@@ -456,6 +465,10 @@ def cmd_gap(args):
                 f"  {row['file']}: statement={row['statementCoverage']} "
                 f"branch={row['branchCoverage']} survivors={row['mutantsSurvived']}/{row['mutantsTotal']} {mark}"
             )
+        for s in report["survivors"]:
+            print(f"    unnoticed: {s['file']}: {s['change']}")
+        if report["stale"]:
+            print("  changed since it was measured, run test-gap.sh again: " + ", ".join(report["stale"]))
         if report["flagged"] and report["guidance"]:
             print(f"guidance: {report['guidance']}")
     return 0
