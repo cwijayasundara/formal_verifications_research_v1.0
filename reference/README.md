@@ -51,7 +51,8 @@ Requirements: Rust (`cargo`, `rustup`), Node 26+ (with npm), Python 3.15+, OpenJ
 | Phase 1: rule promotion/pruning evidence | `REVIEW.md`, `RESULTS.md` (pruning 28 → 24 tests) |
 | Phase 0/1: maintainability sensors (lint thresholds + guidance, dependency rules, coverage-mutation gap, mutation report, sensor history/trends) | `scripts/sensors.py` + `scripts/sensors.test.py`, `evaluation/sensors-config.json`, `evaluation/sensor-fixtures/coverage-mutation-gap.json`; `REVIEW.md` SENS-1 (Python lint/deps only; gap fixture synthetic; no LLM inferential review) |
 | Phase 2: intent artifacts + decision cards | `verification/intent/pricing-intent.md`, `verification/intent/auth-intent.md` |
-| Phase 2: SPOTs | `verification/spots/pricing_spots.rs` |
+| Phase 2: SPOTs | `verification/spots/pricing_spots.rs`; the rejected rounding reading as a refuted twin: `scripts/refute-spot.py` + tests |
+| Planning plane: approved plans and generated views | `verification/plan/pricing/PLAN.json`, `PLAN.html`, `INTENT_ARTIFACT.md`, `plans/pricing.md`; same for `auth` |
 | Phase 2: Verus in-place proofs | `src/pricing.rs` (same source compiled by `cargo` and verified by `cargo verus verify`) |
 | Phase 2: TLA+ / model check + trace replay | `verification/tla/AuthToken.tla`, `.cfg`, `scripts/run-tlc.sh`, `scripts/tla-traces.py`, `tests/trace_replay.rs` |
 | Phase 2: spec mutation checks | `scripts/mutate-spec.py` + `scripts/mutate-spec.test.py` |

@@ -95,7 +95,7 @@ Every external dependency a proof must trust — a password hash, database looku
 
 ### What works, and what remains hard
 
-The backends mirror the state of the art: Rust via Verus; TypeScript via LemmaScript (a tech preview lowering `//@` contracts to Lean 4); C and C# via Pulse; protocols via TLA+/Apalache; Lean natively; and **no direct backend for Python or Go**, where the unit stays an explicit trusted boundary under empirical tests.
+The backends mirror the state of the art: Rust via Verus; TypeScript via LemmaScript (a tech preview lowering `//@` contracts to Lean 4); C and C# via Pulse; Go via Gobra (per the PDD Kit README fetched 2026-12-29); protocols via TLA+/Apalache; Lean natively; and **no direct backend for Python**, where the unit stays an explicit trusted boundary under empirical tests.
 
 The tool foregrounds its limitation: in the Pet Store demo the proofs hold only as strongly as six trusted wrappers, and the spec still has to come from a human. Independent reviewers are only as independent as their contexts and model families. ProofLab replicates the local mechanics — decision cards, SPOTs, spec mutation, trust gate, receipts — without the independent LLM reviewer layer, covered in the limitations section.
 
@@ -103,7 +103,38 @@ The tool foregrounds its limitation: in the Pet Store demo the proofs hold only 
 
 ---
 
-## 4. Rattle and the end-to-end frontier
+## 4. The planning plane: making plans binding
+
+PDD Kit's project page says it "runs inside Chopin as a planning partner", and Chopin's own documentation (fetched 2026-12-29) names four planning gaps: plans are not interactive, planning is single-player, decisions have no owner, and plans are walls of text where a diagram would be read faster. Chopin answers them with plan documents linked to a repository, a Planner that proposes edits, **decision cards** that people settle with an explicit Save, a one-sentence **why** on each settled decision, a **draft** or **ready** mark bound to an exact revision (any edit reverts it), and open decisions reported as "assumed, not yet approved".
+
+This package's plugin implemented PDD Kit's proving side closely and its planning side thinly: `/formalize-intent` wrote a free-text intent file and a `DECISIONS.json` with no owner, no history and no check. The paper's own falsification experiment showed the cost. An independent evaluator agent given the plain-language intent read the rounding sentence "the discount is rounded down" and blocked the shipped pricing module, whose contract floors the discounted total (101 cents at 10 percent leaves 90 payable, not 91). The Verus proof, the SPOTs and every property test were green — on the other reading. The defect was in the planning artifact.
+
+The plugin now has a **planning plane** built the way its verification side is built: state in files, offline scripts, a verdict no model computes by hand.
+
+- **A structured plan.** `verification/<name>/PLAN.json` holds the intent, requirements with stable IDs, an entrypoint (`file`, `symbol`) and a disposition (**Prove**, **Test**, **Trust**, **Not applicable**), decision cards with at least one **worked example** per option, a flow map, and approvals. `INTENT_ARTIFACT.md`, `DECISIONS.json`, a PDD Kit-shaped `plans/<name>.md` and an offline `PLAN.html` (flow map in inline SVG, decision cards on the nodes they govern) are generated from it, so the picture cannot drift from the plan.
+- **Decisions people own.** `settle`, `reopen`, `discard`, `take` and `record-review` append history; a settled decision carries who, when, their role, a one-sentence *why* (at most 300 characters), and keeps its earlier answer on reopen. A recorded role of `agent` cannot settle, mark ready, approve or convert to draft. Two options whose examples give the same output for the same input are reported as indistinguishable before anyone builds on them.
+- **Three states.** `draft` → `ready` → `approved` are separate person actions. Readiness means the plan validates; it is not permission to prove. Any change to the binding content after approval reverts the plan to draft, and `approved` is what evidence capture requires.
+- **Worked examples become tests.** The chosen option's examples become SPOTs proved from the spec; each rejected option's example becomes a **refuted twin** the verifier must reject. In the ProofLab pilot the rejected reading — `apply_coupon(101, 10) == 91` — was injected into a scratch copy and Verus rejected it: `refuted: 1/1`.
+- **The plan gate.** `proof_pack.py` is **NOT PROVEN** without an approved, valid plan in which every evidence requirement traces to the plan, every plan requirement has evidence, each `prove` requirement's entrypoint file is in the passing formal evidence (the entrypoint proved as itself), no tracked file is listed by no requirement, and `source_commit` is unchanged for the requirement files. An open decision on a requirement, or fewer than two approving model families, caps the verdict at **PARTLY PROVEN** and is listed in the receipt as assumed, not approved. `PLAN.json` is tracked evidence: editing the plan after capture makes the evidence stale.
+- **Async team review.** State stays in files, so a second person reviews a plan as a diff, settles a decision with their own name, records a support or objection take, and reads a generated digest of what changed since approval. No server and no live session; that is the deliberate departure from Chopin.
+
+![Figure 7. The planning plane: a plan that is binding, owned and visual](./figures/fig-07-planning-plane.svg)
+
+The routing rule below is what "predictable delivery" means operationally: each kind of requirement has a minimum set of empirical and formal layers, and exit gates a script can check.
+
+| Requirement kind | Empirical layers | Formal layers | Exit gates |
+| --- | --- | --- | --- |
+| Tier 0–1 feature or glue | `verify` skill (real app, under 2 minutes), E2E flow, lint and typecheck | None | Evidence fresh; verification stamp not `none`, or a stated reason |
+| Tier 2 pure decision logic | Property tests (round-trip, invariant, idempotency, equivalence), differential test with an approved-diff list, diff-scoped mutation | In-place contract on the entrypoint, SPOTs and refuted twins from worked examples, spec-clause mutation | Plan approved; zero escapes; every spec mutant killed or approved across model families; no open decision on the requirement; mutation score reported |
+| Tier 2–3 state machine or protocol | Deterministic simulation with injected faults, replay from a seed, trace replay | TLA+/Quint model with trace replay | Model check with zero violations; zero replay divergences |
+| Parser or external boundary | Fuzzing, property tests, an empirical test per `// TRUSTED:` clause | A trusted contract the proof relies on | Every trusted piece named, justified and tested; TCB not growing relative to verified code |
+| Anything a person must judge | E2E and human review | None | Listed `not applicable` in the plan |
+
+Two facts about neighbouring tools are worth stating precisely. **Spec Kit** is a spec-driven-development workflow — a constitution, specify, plan, tasks, implement, converge — whose artifacts are natural language and checklists; it produces no mathematical specification and nothing a verifier can check against code. PDD Kit is "roughly what Spec Kit is to Spec-Driven Development" for formal methods. And PDD Kit's language list has grown beyond the one this paper first described: its README (fetched 2026-12-29) now names **Go via Gobra** beside Lean, Rust (Verus), TypeScript (LemmaScript) and C/C# (Pulse); Python still has no in-place backend.
+
+---
+
+## 5. Rattle and the end-to-end frontier
 
 PC World's headline version of this story would be "AI can now prove entire systems." The repo says something more interesting and more disciplined.
 
@@ -121,7 +152,7 @@ The takeaway is not "deploy Rattle." It is that end-to-end verified toolchains a
 
 ---
 
-## 5. The industry landscape converges on hybrid verification
+## 6. The industry landscape converges on hybrid verification
 
 I surveyed the broader ecosystem in `docs/verifying-agent-code-at-scale.md`; GitHub metrics below were verified via the GitHub API on December 20, 2026. The tools are numerous, but the successful patterns are consistent.
 
@@ -151,7 +182,7 @@ The synthesis is a risk-tiered portfolio: Tier 0–1 gets empirical checks and d
 
 ---
 
-## 6. My build: ProofLab, from empirical baseline to formal gate
+## 7. My build: ProofLab, from empirical baseline to formal gate
 
 I wanted this paper's claims to rest on something I built and measured, not only primary-source reading. The repo already held the research synthesis, the phased plan, and the interactive guide, so I treated `docs/implementation-plan.md` as the specification, created the `formal-verification-whitepaper` branch, and implemented Phases 0–3 as a small Rust crate plus scripts under `reference/`: **ProofLab** (with Phase 3 extended to Python and TypeScript parity harnesses).
 
@@ -194,11 +225,15 @@ No independent LLM reviewer or adversary agents were run: this environment has n
 
 Phase 3 adds a deterministic simulation testing (DST) simulator over the auth token state machine: an injectable logical clock, SplitMix64 RNG, in-memory disk with injected write failures and crash/reload, and per-step usability/terminal-state invariants. A single integer seed replays a run, and the same seed produces identical `trace_hash` and `final_digest` in Rust, Python, and TypeScript. A deterministic seeded boundary fuzzer targets the `TRUSTED` parsers with input shrinking and seed replay, a `tcb-audit` script counts trusted annotations and trusted LoC across the three languages into a checked-in report, and a nightly workflow runs enlarged budgets. The Python and TypeScript harnesses mirror pricing, auth, boundary parsing, property/differential tests, and TLA+ trace replay against the same model and traces; neither has an in-place proof backend in this environment (TypeScript's LemmaScript is a tech preview and Python has none), so their formal artifact is model-based trace replay plus mirrored contracts of the Verus-proved pricing core. The R&D watchlist (Rattle/AnTT, `verify-rust-std`, Lean/Aeneas/LemmaScript) is documented in `docs/phase3-rd-watchlist.md`; no toolchain was graduated.
 
+### v4: the planning plane (2026-12-29)
+
+The planning plane adds `plugins/formal-verification/scripts/plan.py` and `PLAN.json` for the pricing and auth pilots (`reference/verification/plan/<name>/`), with generated `INTENT_ARTIFACT.md`, `DECISIONS.json`, PDD Kit-shaped `plans/<name>.md` and offline `PLAN.html`. Both plans are approved; the rounding decision `DC-PRICING-2` is settled for the shipped behaviour with the reason recorded, and the earlier intent wording is corrected. The rejected reading is kept as a refuted twin: `reference/scripts/refute-spot.py` appends `apply_coupon(101, 10) == 91` to a scratch copy of the SPOTs and Verus rejects it (`refuted: 1/1`). The plan gate is wired into `proof_pack.py` and exercised by 13 seeded fixture tests (9 expect **NOT PROVEN**, 2 **PARTLY PROVEN**, 1 **PROVEN**, and a take leaves an approved plan approved). No production source, contract or existing SPOT changed; `ci-local.sh` stays green (Verus 14 verified, 0 errors; TLC 49 distinct states; spec mutation 9/9 killed).
+
 ![Figure 4. ProofLab reference architecture and trust boundary](./figures/fig-04-prooflab-architecture.svg)
 
 ---
 
-## 7. What I measured
+## 8. What I measured
 
 All figures come from `reference/RESULTS.md` (core runs on December 20, 2026; Phase 3 added 2026-12-21; maintainability sensors added 2026-12-22): Rust 1.99.1, Verus `0.2026.12.13.c2ee748`, `vstd = 0.0.0-2026-12-13-1030`, TLA+ tools 1.8.0 on OpenJDK 21, Node 26, Python 3.15, `cargo-mutants` 27.1.0, and `proptest` 1.12.0.
 
@@ -235,6 +270,7 @@ The four v1 misses are what formal methods are for. An exclusive `$50` cutoff an
 | Phase 3 fuzzing | Rust `seed=1, iterations=10000, failures=0`; Python/TS `seed=1, iterations=2000, failures=0` |
 | Phase 3 polyglot harnesses | Python and TypeScript each **21 tests pass** (Hypothesis/fast-check 4 properties × 200 = 800 generated cases or runs; TLA+ trace replay 95 traces / 332 steps / 0 divergences) |
 | Phase 3 TCB audit | **6 trusted items** (2 per language), 81 trusted LoC, 1,815 source LoC, ratio 0.044628; 6/6 audit tests pass |
+| Planning plane (2026-12-29) | Plan gate: 13 fixture tests (9 **NOT PROVEN**, 2 **PARTLY PROVEN**, 1 **PROVEN**, 1 take-stability); refuted twin `apply_coupon(101, 10) == 91` rejected by Verus, `refuted: 1/1`; pilot plans validate and are approved (3 tests); plugin scripts **49** tests, plugin structure **9** tests; `ci-local: ok`; prover **96** tests; docs check ok |
 
 Two honest details matter. `cargo-mutants` generated no mutants for `pricing.rs` — a tooling limitation, not evidence that the pricing tests are strong: the `verus!` macro body is outside what it parses, so pricing mutation comes from the spec-mutation harness and seeded-defect evaluation. And the Verus count of 14 includes three pricing functions, seven SPOTs, and supporting definitions; the claim that matters is zero errors plus the contracts and SPOTs. The spec-mutation matrix shows those contracts constrain behavior: flipping the cutoff to strict `>`, changing the factor to `101 - percent`, weakening the postcondition to `<=`, dropping preconditions, claiming shipping is always zero, or swapping fee branches all fail verification; allowing refresh from revoked, expiring into active, or escalating role on refresh all produce TLC counterexamples.
 
@@ -242,7 +278,7 @@ The layered evaluation is the most useful result for a team deciding where to sp
 
 ---
 
-## 8. What is still open, honestly
+## 9. What is still open, honestly
 
 ProofLab is a small demonstration harness, and the paper is more useful if its limits are as explicit as Rattle's.
 
@@ -255,11 +291,13 @@ ProofLab is a small demonstration harness, and the paper is more useful if its l
 - **`cargo-mutants` has a macro blind spot.** It sees `src/auth.rs`, not the `verus!` pricing body. Spec mutation and seeded defects fill that gap here; a larger Verus codebase needs a macro-aware mutation strategy.
 - **Observe mode only.** The stamp gate tests all three modes, but CI configures `observe`, as the implementation plan requires before enforcement; false-positive rates need real team data.
 - **Phase 3 is a demo, not production hardening.** DST and seeded fuzzing run against an in-repo token-service simulation and boundary parsers, not a production distributed/storage service; there is no nightly-toolchain `cargo-fuzz`/libFuzzer or hosted 24/7 OSS-Fuzz deployment, and no Rattle/AnTT experiments were run. The nightly workflow is configured but was not executed on a schedule from the local environment. Python/TypeScript harnesses have no in-place proof backend here; TCB tracking has one snapshot, so the trend gate needs future audits. Rattle/AnTT, `verify-rust-std`, and Lean 4/Aeneas/LemmaScript remain on the watchlist in `docs/phase3-rd-watchlist.md`.
-- **Intent still belongs to humans.** ProofLab's decision cards were authored by me. The largest residual risk is a specification that is precise, two-sided, proved, and still wrong about what the user wanted; PDD Kit keeps that step visible rather than automating it away.
+- **The planning plane is asynchronous and file-based.** It follows Chopin's practices for decisions, worked examples and revisions, but not its live multi-user editing, hosted planner or runner pool. A team that wants real-time planning should use Chopin; this plugin's state lives in files under `verification/<name>/`.
+- **The pilot's approvals were recorded by the agent.** The settlements and approvals in `reference/verification/plan/` were run by the agent on the author's explicit instruction of 2026-12-29 and are recorded under the author's name and role. The scripts refuse an `agent` role, but a person can still instruct a model to act on their behalf; nothing cryptographically proves a human clicked. `readiness.reviews` is empty for the pilot plans (no subagent tool), so a verdict on them would be capped at **PARTLY PROVEN**.
+- **Intent still belongs to humans.** ProofLab's decision cards were authored by me. The evaluator arm's re-run on the corrected intent is pending: it needs the uncommitted evaluator script (`reference/scripts/eval-reviewer.py`) and a paid model run; no number is claimed for it here. The largest residual risk is a specification that is precise, two-sided, proved, and still wrong about what the user wanted; PDD Kit keeps that step visible rather than automating it away.
 
 ---
 
-## 9. The emerging way to build trustworthy systems in the agent era
+## 10. The emerging way to build trustworthy systems in the agent era
 
 Putting the sources and ProofLab results side by side, a consistent architecture emerges: a separation of powers where each layer has one job and a clear trust boundary, so no single check or author is the root of trust.
 
@@ -290,7 +328,7 @@ Putting the sources and ProofLab results side by side, a consistent architecture
 
 ---
 
-## 10. Conclusion
+## 11. Conclusion
 
 The agent era does not make formal verification obsolete. It makes it economically necessary — and dangerously easy to fake.
 

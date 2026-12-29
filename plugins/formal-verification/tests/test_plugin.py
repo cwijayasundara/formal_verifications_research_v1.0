@@ -16,11 +16,13 @@ COMMANDS = [
     "formalize-preflight",
     "formalize-assess",
     "formalize-intent",
+    "formalize-review",
     "formalize-oracles",
     "formalize-spec",
     "formalize-prove",
     "formalize-verify",
     "formalize-status",
+    "formalize-decide",
 ]
 AGENTS = [
     "intent-elicitor",
@@ -31,6 +33,7 @@ AGENTS = [
     "proof-auditor",
 ]
 SCRIPTS = [
+    "plan.py",
     "scan_repo.py",
     "check_preflight.py",
     "capture_evidence.py",
@@ -160,6 +163,19 @@ class PluginStructureTests(unittest.TestCase):
                 "mutants": [{"id": "M1", "status": "killed"}],
                 "summary": {"total": 1, "killed": 1, "survived": 0, "unviable": 0, "timeout": 0},
             }))
+            (ws / "verification/demo/PLAN.json").write_text(json.dumps({
+                "schema": "plan/v1", "name": "demo", "source_commit": None, "intent": "Total.",
+                "requirements": [{"id": "R1", "statement": "Total", "critical": True, "disposition": "prove",
+                                  "entrypoint": {"file": "src/pricing.rs", "symbol": "total"},
+                                  "files": ["src/pricing.rs"], "decisions": [], "evidence": "proof"}],
+                "decisions": [], "flow": {"nodes": [], "edges": []}, "out_of_scope": [], "trusted_inputs": [],
+                "readiness": {"plan_check": None, "reviews": [
+                    {"reviewer": "a", "model_family": "f1", "verdict": "approve"},
+                    {"reviewer": "b", "model_family": "f2", "verdict": "approve"}]},
+                "approvals": [],
+            }))
+            script("plan.py", "--dir", str(ws / "verification/demo"), "mark-ready", "--by", "Ana", "--role", "author")
+            script("plan.py", "--dir", str(ws / "verification/demo"), "approve", "--by", "Ana", "--role", "author")
             self.assertEqual(script("proof_pack.py", "--root", str(ws), "--name", "demo").returncode, 0)
             verdict = json.loads((ws / "verification/demo/VERDICT.json").read_text())
             self.assertEqual(verdict["overall"], "PROVEN")
@@ -168,6 +184,24 @@ class PluginStructureTests(unittest.TestCase):
             status = script("status.py", "--root", str(ws), "--name", "demo")
             self.assertEqual(status.returncode, 0)
             self.assertIn("PROVEN", status.stdout)
+
+    def test_plan_commands_and_references_mention_person_only_gates(self):
+        for name in ("formalize-intent", "formalize-review", "formalize-decide"):
+            text = (PLUGIN / "commands" / f"{name}.md").read_text()
+            self.assertIn("plan.py", text)
+        intent = (PLUGIN / "commands" / "formalize-intent.md").read_text()
+        self.assertIn("worked example", intent)
+        self.assertNotIn("AskUserQuestion for the cards", intent)
+        for name in COMMANDS:
+            # a command that produces evidence or proof needs an approved plan first
+            if name in ("formalize-oracles", "formalize-spec", "formalize-prove", "formalize-verify"):
+                self.assertIn("approved", (PLUGIN / "commands" / f"{name}.md").read_text(), name)
+        decide = (PLUGIN / "commands" / "formalize-decide.md").read_text()
+        self.assertIn("never", decide)
+        self.assertIn("Gobra", (PLUGIN / "references" / "toolchains.md").read_text())
+        self.assertIn("Which layers each requirement needs", (PLUGIN / "references" / "methodology.md").read_text())
+        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.1.0")
+        self.assertIn("## 1.1.0", (PLUGIN / "CHANGELOG.md").read_text())
 
 
 if __name__ == "__main__":

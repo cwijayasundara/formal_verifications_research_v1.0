@@ -10,7 +10,8 @@ Choose the lightest formal layer that answers the risk, and keep the trusted bou
 | TypeScript | **LemmaScript** (tech preview) | project `//@` contract command → `evidence/proof.json` | In-place TS contracts lowering to Lean 4 | Tech preview; subset/runtime limits; verify toolchain support before claiming |
 | C / C# | **Pulse (PAL / palcs)** | project verifier command → `evidence/proof.json` | Separation logic for C/C#, crypto/auth/policy libraries | Specialist tooling; language subset |
 | Multi-language / greenfield | **Dafny** or **Lean 4** | `dafny verify` / `lake build` → `evidence/proof.json` | Verification-aware reference modules, pure cores extracted behind thin bindings | Second implementation or spike; proof-engineering cost |
-| Python / Go / other | **Property + differential tests** plus explicit trusted boundary | test command → `evidence/oracles.json` | Empirical oracles on all reachable paths; isolate pure decision logic for a verified core | Not an all-input proof; state the trusted boundary in `requirements.json` |
+| Go | **Gobra** (per the PDD Kit README, fetched 2026-12-29; not installed here, so `preflight` reports it missing) or a TLA+ model for protocols | In-place contracts where the toolchain accepts the code |
+| Python / other | **Property + differential tests** plus explicit trusted boundary | test command → `evidence/oracles.json` | Empirical oracles on all reachable paths; isolate pure decision logic for a verified core | Not an all-input proof; state the trusted boundary in `requirements.json` |
 | Any language | **Mutation testing** | `cargo-mutants`, StrykerJS, or project mutator → `evidence/spec_mutation.json`/`oracles.json` | Checking that tests/specs can fail; anti-vibe-verification gate | Compute cost; equivalent mutants need a person + independent reviewer |
 
 ## Default recommendation by risk tier

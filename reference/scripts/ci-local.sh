@@ -35,6 +35,7 @@ step node reference/scripts/tcb-audit.mjs --check
 step node reference/scripts/check-receipt.mjs reference/PR_RECEIPT.md
 step bash reference/scripts/run-tlc.sh
 step python3 reference/scripts/mutate-spec.py --backend all
+step python3 reference/scripts/refute-spot.py
 step python3 reference/scripts/eval-layers.py --stage all
 step bash reference/scripts/mutate-code.sh
 step python3 reference/scripts/sensors.py mutation-report

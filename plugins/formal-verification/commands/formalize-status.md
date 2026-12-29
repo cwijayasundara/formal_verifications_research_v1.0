@@ -12,6 +12,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status.py" --root "<workspace>" --name "$
 
 If the script prints an error (for example python3 is missing), say so in one line and read the artifact table manually from `verification/$name/`.
 
+## The plan first
+
+Run `plan.py --dir "verification/$name" validate` and `plan.py --dir "verification/$name" diff --since approved`. Print the state (`draft`, `ready`, `approved`), open decisions, review families, and what changed since the last approval. If the plan is not approved, the next command is `/formal-verification:formalize-intent $name` or `/formal-verification:formalize-decide $name`.
+
 ## What to report
 
 1. Follow the script output:

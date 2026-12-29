@@ -691,6 +691,7 @@
         <a href="#crisis">1 · Crisis</a>
         <a href="#guarantees">2 · Guarantees</a>
         <a href="#pdd">3 · PDD Kit</a>
+        <a href="#planning">3b · Planning plane</a>
         <a href="#rattle">4 · Rattle</a>
         <a href="#landscape">5 · Landscape</a>
         <a href="#prooflab">6 · ProofLab</a>
@@ -955,6 +956,25 @@
         <p>Click any box or use Prev / Next to trace the pipeline. Spec changes go back to a human; code and proof bugs loop back for repair.</p>
       </div>
       <div class="card" id="pddArch"></div>
+
+      <div class="exhibit-head" id="planning">
+        <h3>Interactive exhibit · The planning plane: the rounding decision</h3>
+        <p>Two options of decision <code>DC-PRICING-2</code> with the same worked example. The plan shows both; a person settles one with a reason; the chosen example becomes a SPOT and the rejected one a refuted twin.</p>
+      </div>
+      <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+        <div style="border:1px solid #fca5a5;border-radius:10px;padding:14px;background:#fff7f7">
+          <strong>Option a · Round the discount down</strong>
+          <p style="font-size:13px;margin:8px 0 6px">Subtotal 101 cents, 10% coupon</p>
+          <table style="font-size:13px;border-collapse:collapse"><tr><th style="text-align:left;padding-right:10px">input</th><td>101, 10%</td></tr><tr><th style="text-align:left;padding-right:10px">output</th><td>discount 10 · <strong>pay 91</strong></td></tr></table>
+          <p style="font-size:12.5px;margin-top:8px;color:#7f1d1d">Rejected: the earlier intent wording said "the discount is rounded down". <strong>Refuted twin</strong>: Verus must reject <code>apply_coupon(101, 10) == 91</code>.</p>
+        </div>
+        <div style="border:1px solid #86efac;border-radius:10px;padding:14px;background:#f0fdf4">
+          <strong>Option b · Floor the discounted total — decided</strong>
+          <p style="font-size:13px;margin:8px 0 6px">Subtotal 101 cents, 10% coupon</p>
+          <table style="font-size:13px;border-collapse:collapse"><tr><th style="text-align:left;padding-right:10px">input</th><td>101, 10%</td></tr><tr><th style="text-align:left;padding-right:10px">output</th><td>discount 11 · <strong>pay 90</strong></td></tr></table>
+          <p style="font-size:12.5px;margin-top:8px;color:#14532d">Settled by <strong>Chaminda Wijayasundara</strong> (author), 2026-12-29. <em>Why:</em> "Keep the shipped, proved behaviour; the intent wording is corrected to match it." The SPOT proves 90; Verus rejected the 91 twin: <code>refuted: 1/1</code>.</p>
+        </div>
+      </div>
     </section>
 
     <!-- 4. RATTLE -->

@@ -10,6 +10,7 @@
 - `evidence/trace_replay.json` (kind `trace_replay`): captured replay run with `exit_code`, optional `divergences`, `source_hashes`.
 - `evidence/trust.json`: output of `trust_gate.py` with `ok`, `escapes`, `trusted_boundaries`, `verified_sources`, `findings`.
 - `evidence/spec_mutation.json`: output of `spec_mutate.py` with `mutants` and `summary`.
+- `PLAN.json`: the plan (`plan.py validate`), its approvals and independent reviews. A module without a plan is **NOT PROVEN** (plugin 1.1.0).
 - Optional `approved_equivalents.json`: list of `{id, approved_by, reviewer_model_family, reason}`. Only a person may add entries here.
 
 ## NOT PROVEN (any one fails)
@@ -22,10 +23,14 @@
 6. Trust gate evidence is missing, or `ok` is false, or there are proof escapes, or a trusted boundary lacks an existing empirical test, or a verified source in trust evidence changed after the gate ran.
 7. Spec-mutation evidence is missing, or a surviving mutant is not approved in `approved_equivalents.json` with a non-empty `approved_by`, `reviewer_model_family`, and `reason`.
 
+8. The plan gate fails (`plan.py gate`): `PLAN.json` is missing or has findings; the plan is not effectively `approved` (no approval, edited after approval, or converted to draft); an evidence requirement is not in the plan; a plan requirement other than `not_applicable` has no evidence; a `prove` requirement's `entrypoint.file` is not in the passing formal evidence; a tracked file is listed by no requirement (unplanned change); `source_commit` is set and differs from HEAD.
+
 ## PARTLY PROVEN (no NOT PROVEN failures, but any)
 
 1. A `critical` requirement is `tested` or `trusted` rather than `proven`.
 2. A surviving spec mutant was accepted by a human as equivalent with an independent reviewer model family.
+3. An open or reopened decision is attached to a requirement (listed in the receipt as assumed, not approved).
+4. Fewer than two model families approved the plan in `readiness.reviews`.
 
 ## PROVEN (none of the above)
 

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 520" role="img" aria-labelledby="title desc">
+  <title id="title">Figure 7. The planning plane: a plan that is binding, owned and visual</title>
+  <desc id="desc">Intent flows to decision cards a person settles, to worked examples, to SPOTs and refuted twins the verifier must decide, to an approved plan, to the plan gate, to a verdict. Only a person settles, approves or converts to draft.</desc>
+  <rect width="1100" height="520" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <text x="40" y="44" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#0f172a">Figure 7. The planning plane: a plan that is binding, owned and visual</text>
+  <text x="40" y="70" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#475569">Only a person settles a decision, marks a plan ready, approves it, or converts it to draft. The agent proposes; scripts validate, render and gate.</text>
+
+  <g font-family="system-ui, sans-serif">
+    <!-- row 1: pipeline -->
+    <rect x="40" y="100" width="140" height="72" rx="10" fill="#fefce8" stroke="#facc15"/>
+    <text x="54" y="126" font-size="12" font-weight="700" fill="#854d0e">Intent</text>
+    <text x="54" y="146" font-size="11" fill="#334155">plain language</text>
+    <text x="54" y="161" font-size="11" fill="#334155">+ requirements</text>
+
+    <rect x="200" y="100" width="160" height="72" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="214" y="126" font-size="12" font-weight="700" fill="#1e40af">Decision cards</text>
+    <text x="214" y="146" font-size="11" fill="#334155">options · a person settles</text>
+    <text x="214" y="161" font-size="11" fill="#334155">who · when · one-sentence why</text>
+
+    <rect x="380" y="100" width="150" height="72" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="394" y="126" font-size="12" font-weight="700" fill="#1e40af">Worked examples</text>
+    <text x="394" y="146" font-size="11" fill="#334155">every option has one</text>
+    <text x="394" y="161" font-size="11" fill="#334155">101 at 10% → 90 or 91</text>
+
+    <rect x="550" y="100" width="170" height="72" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="564" y="126" font-size="12" font-weight="700" fill="#166534">SPOTs + refuted twins</text>
+    <text x="564" y="146" font-size="11" fill="#334155">chosen option → must prove</text>
+    <text x="564" y="161" font-size="11" fill="#334155">rejected option → must fail</text>
+
+    <rect x="740" y="100" width="150" height="72" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="754" y="126" font-size="12" font-weight="700" fill="#166534">Approved plan</text>
+    <text x="754" y="146" font-size="11" fill="#334155">PLAN.json (hash)</text>
+    <text x="754" y="161" font-size="11" fill="#334155">views generated from it</text>
+
+    <rect x="910" y="100" width="150" height="72" rx="10" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="924" y="126" font-size="12" font-weight="700" fill="#9a3412">Plan gate</text>
+    <text x="924" y="146" font-size="11" fill="#334155">approved · traced</text>
+    <text x="924" y="161" font-size="11" fill="#334155">entrypoint proved as itself</text>
+
+    <g stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)">
+      <line x1="180" y1="136" x2="198" y2="136"/>
+      <line x1="360" y1="136" x2="378" y2="136"/>
+      <line x1="530" y1="136" x2="548" y2="136"/>
+      <line x1="720" y1="136" x2="738" y2="136"/>
+      <line x1="890" y1="136" x2="908" y2="136"/>
+    </g>
+
+    <!-- row 2: the three states -->
+    <text x="40" y="220" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#0f172a">Plan states (person-only actions)</text>
+    <rect x="40" y="234" width="150" height="46" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+    <text x="54" y="254" font-size="12" font-weight="700" fill="#334155">draft</text>
+    <text x="54" y="270" font-size="10.5" fill="#475569">being written; not provable</text>
+    <rect x="230" y="234" width="170" height="46" rx="10" fill="#e0f2fe" stroke="#38bdf8"/>
+    <text x="244" y="254" font-size="12" font-weight="700" fill="#075985">ready</text>
+    <text x="244" y="270" font-size="10.5" fill="#0c4a6e">validates; not permission to prove</text>
+    <rect x="440" y="234" width="190" height="46" rx="10" fill="#dcfce7" stroke="#4ade80"/>
+    <text x="454" y="254" font-size="12" font-weight="700" fill="#166534">approved</text>
+    <text x="454" y="270" font-size="10.5" fill="#14532d">evidence may be captured</text>
+    <g stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)">
+      <line x1="190" y1="257" x2="228" y2="257"/>
+      <line x1="400" y1="257" x2="438" y2="257"/>
+    </g>
+    <path d="M535,280 C535,320 115,320 115,282" fill="none" stroke="#b91c1c" stroke-width="1.3" marker-end="url(#arrow)"/>
+    <text x="300" y="332" font-size="10.5" fill="#b91c1c">any binding change (settle, reopen, requirement edit) reverts to draft</text>
+
+    <!-- row 3: verdict and honesty -->
+    <rect x="680" y="234" width="380" height="46" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
+    <text x="694" y="254" font-size="12" font-weight="700" fill="#991b1b">Verdict: PROVEN · PARTLY PROVEN · NOT PROVEN</text>
+    <text x="694" y="270" font-size="10.5" fill="#7f1d1d">open decision or &lt; 2 approving model families → at most PARTLY PROVEN</text>
+    <line x1="985" y1="172" x2="870" y2="232" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+    <rect x="40" y="356" width="500" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="54" y="380" font-size="12" font-weight="700" fill="#0f172a">The pilot: DC-PRICING-2</text>
+    <text x="54" y="398" font-size="11" fill="#334155">Intent text: "the discount is rounded down" → 101 at 10% pays 91. Contract, SPOT, proof: pay 90.</text>
+    <text x="54" y="414" font-size="11" fill="#334155">The author settled on 90, the wording was corrected, and Verus rejected the 91 twin (refuted: 1/1).</text>
+
+    <rect x="560" y="356" width="500" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="574" y="380" font-size="12" font-weight="700" fill="#0f172a">Async by design</text>
+    <text x="574" y="398" font-size="11" fill="#334155">State lives in files: a teammate reviews a plan as a diff, settles with their own name,</text>
+    <text x="574" y="414" font-size="11" fill="#334155">records a take, and reads what changed since the last approval. No server, no live session.</text>
+
+    <text x="40" y="474" font-family="system-ui, sans-serif" font-size="12" fill="#475569">A picture that is generated from PLAN.json cannot drift from the plan it describes; the plan gate is what makes "predictable delivery" a check rather than a promise.</text>
+  </g>
+</svg>

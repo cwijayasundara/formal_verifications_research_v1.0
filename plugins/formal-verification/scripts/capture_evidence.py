@@ -16,10 +16,15 @@ KINDS = ["oracles", "proof", "model_check", "trace_replay", "mutation"]
 
 
 def default_track(root: pathlib.Path) -> list[str]:
+    tracked = []
     src = root / "src"
-    if not src.exists():
-        return []
-    return sorted(p.relative_to(root).as_posix() for p in src.rglob("*") if p.is_file())
+    if src.exists():
+        tracked += [p.relative_to(root).as_posix() for p in src.rglob("*") if p.is_file()]
+    # The plan is evidence: editing it after capture makes the evidence stale.
+    verification = root / "verification"
+    if verification.exists():
+        tracked += [p.relative_to(root).as_posix() for p in sorted(verification.glob("*/PLAN.json"))]
+    return sorted(tracked)
 
 
 def main() -> int:

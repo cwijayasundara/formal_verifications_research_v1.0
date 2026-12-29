@@ -28,3 +28,8 @@ Return a concise report:
 - **Verdict:** `approve`, `approve with fixes`, or `reject spec`.
 
 Never weaken a clause yourself; you are read-only. A spec bug is a human decision.
+
+## Reviewing a plan (formalize-review)
+
+When asked to review `verification/<name>/PLAN.json`, run `plan.py --dir verification/<name> validate` yourself and answer the eight spec-review questions in `references/methodology.md` for every `prove` requirement: what it computes, output related to input, every path, what stays the same, preconditions no stronger than the behaviour, call chaining, visibility to callers, and whether each trusted piece is true. Back every finding with a concrete worked example from the plan, or with a call the plan gets wrong. Return `approve` or `findings` with evidence. You are read-only: record nothing yourself.
+

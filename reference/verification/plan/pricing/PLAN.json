@@ -1,0 +1,612 @@
+{
+  "schema": "plan/v1",
+  "name": "pricing",
+  "source_commit": "26df114436128275464d37fe4a1626ec72e40c6a",
+  "state": "draft",
+  "intent": "Customers receive a percentage coupon on a subtotal in cents. The discounted total is rounded down to whole cents. Shipping costs $5.00 unless the discounted total is at least $50.00, in which case shipping is free. The order total is the discounted subtotal plus the shipping fee. Inputs outside the supported domain (subtotal above MAX_SUBTOTAL_CENTS or percent above 100) are rejected at the trusted boundary.",
+  "requirements": [
+    {
+      "id": "R1",
+      "statement": "apply_coupon leaves floor(subtotal x (100 - percent) / 100) cents payable for every subtotal <= MAX_SUBTOTAL_CENTS and percent <= 100.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "reference/src/pricing.rs",
+        "symbol": "apply_coupon"
+      },
+      "files": [
+        "reference/src/pricing.rs",
+        "reference/verification/spots/pricing_spots.rs"
+      ],
+      "decisions": [
+        "DC-PRICING-2"
+      ],
+      "evidence": "Verus ensures on apply_coupon; SPOTs spot_coupon_floor_rounding_101_at_10_percent_is_90, spot_coupon_100_percent_is_zero, spot_apply_coupon_zero_percent_identity"
+    },
+    {
+      "id": "R2",
+      "statement": "shipping_fee(total) == 0 exactly when total >= 5000, and 500 otherwise.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "reference/src/pricing.rs",
+        "symbol": "shipping_fee"
+      },
+      "files": [
+        "reference/src/pricing.rs",
+        "reference/verification/spots/pricing_spots.rs"
+      ],
+      "decisions": [
+        "DC-PRICING-1"
+      ],
+      "evidence": "Verus ensures on shipping_fee; SPOTs spot_shipping_at_exactly_5000_is_free, spot_shipping_at_4999_costs_500"
+    },
+    {
+      "id": "R3",
+      "statement": "order_total applies the coupon first and then the shipping cutoff to the discounted total.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "reference/src/pricing.rs",
+        "symbol": "order_total"
+      },
+      "files": [
+        "reference/src/pricing.rs",
+        "reference/verification/spots/pricing_spots.rs"
+      ],
+      "decisions": [
+        "DC-PRICING-1",
+        "DC-PRICING-2"
+      ],
+      "evidence": "Verus ensures on order_total; SPOT spot_coupon_applied_before_cutoff_5000_at_10_percent_yields_5000"
+    },
+    {
+      "id": "R4",
+      "statement": "Subtotals above MAX_SUBTOTAL_CENTS or percents above 100 are rejected at the trusted boundary before the verified core runs.",
+      "critical": false,
+      "disposition": "trust",
+      "files": [
+        "reference/src/boundary.rs",
+        "reference/tests/trusted_boundary.rs"
+      ],
+      "decisions": [
+        "DC-PRICING-4"
+      ],
+      "evidence": "// TRUSTED: wrappers in src/boundary.rs; tests/trusted_boundary.rs"
+    },
+    {
+      "id": "R5",
+      "statement": "External rule text and coupon-percent text are parsed by trusted wrappers with empirical tests.",
+      "critical": false,
+      "disposition": "trust",
+      "files": [
+        "reference/src/boundary.rs",
+        "reference/tests/trusted_boundary.rs"
+      ],
+      "decisions": [],
+      "evidence": "// TRUSTED: decode_rule, parse_coupon_percent; TRUSTED-TEST in tests/trusted_boundary.rs; fuzz-boundary.sh"
+    },
+    {
+      "id": "R6",
+      "statement": "The new order total matches the legacy oracle except for the one intended change: the cutoff is checked after the coupon.",
+      "critical": false,
+      "disposition": "test",
+      "files": [
+        "reference/src/pricing_legacy.rs",
+        "reference/tests/differential.rs"
+      ],
+      "decisions": [
+        "DC-PRICING-3"
+      ],
+      "evidence": "tests/differential.rs with the approved-diff allowlist"
+    },
+    {
+      "id": "R7",
+      "statement": "Latency, memory and side channels.",
+      "critical": false,
+      "disposition": "not_applicable",
+      "files": [],
+      "decisions": [],
+      "evidence": "Outside this functional spec"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DC-PRICING-1",
+      "question": "Is exactly $50.00 (5000 cents) free shipping, evaluated after the coupon?",
+      "why_it_matters": "With >= the discounted total pays 5000; with > it pays 5500.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "shipping_fee"
+      },
+      "options": [
+        {
+          "id": "a",
+          "label": "Inclusive: free at total >= 5000",
+          "tradeoff": "Customers at exactly the threshold pay nothing for shipping",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 5000,
+                "percent": 0
+              },
+              "output": {
+                "shipping_cents": 0,
+                "total_cents": 5000
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Exclusive: free only above 5000",
+          "tradeoff": "The threshold itself is charged",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 5000,
+                "percent": 0
+              },
+              "output": {
+                "shipping_cents": 500,
+                "total_cents": 5500
+              }
+            }
+          ]
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "Exactly $50.00 after the coupon ships free; the boundary is inclusive."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29",
+          "question": "Is exactly $50.00 (5000 cents) free shipping, evaluated after the coupon?"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    },
+    {
+      "id": "DC-PRICING-2",
+      "question": "When a percentage coupon does not divide evenly, what is rounded and which way?",
+      "why_it_matters": "At subtotal 101 and 10 percent the two readings charge different totals.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "apply_coupon"
+      },
+      "options": [
+        {
+          "id": "a",
+          "label": "Round the discount down",
+          "tradeoff": "The customer never pays more than the exact discount",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 101,
+                "percent": 10
+              },
+              "output": {
+                "discount_cents": 10,
+                "payable_cents": 91
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Floor the discounted total",
+          "tradeoff": "The shipped, proved behaviour; the intent wording is corrected to match it",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 101,
+                "percent": 10
+              },
+              "output": {
+                "discount_cents": 11,
+                "payable_cents": 90
+              }
+            }
+          ]
+        }
+      ],
+      "settled": {
+        "option": "b",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "Keep the shipped, proved behaviour; the intent wording is corrected to match it."
+      },
+      "takes": [
+        {
+          "by": "evaluator-agent (Opus 5.6 and Sonnet 5.6 runs)",
+          "role": "agent",
+          "on": "2026-12-26",
+          "stance": "objects",
+          "note": "The evaluator runs blocked clean pricing over rounding, reading 'the discount is rounded down' in the earlier intent text; overruled by the author's decision."
+        }
+      ],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29",
+          "question": "When a percentage coupon does not divide evenly, what is rounded and which way?"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "b"
+        },
+        {
+          "event": "take",
+          "by": "evaluator-agent (Opus 5.6 and Sonnet 5.6 runs)",
+          "role": "agent",
+          "on": "2026-12-26",
+          "stance": "objects"
+        }
+      ]
+    },
+    {
+      "id": "DC-PRICING-3",
+      "question": "Is the legacy behaviour (cutoff checked before the coupon) a bug or an intended change?",
+      "why_it_matters": "The differential test allowlists exactly this difference.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "order_total"
+      },
+      "options": [
+        {
+          "id": "a",
+          "label": "Intended change: the cutoff applies to the discounted total",
+          "tradeoff": "The only allowlisted difference between legacy and new",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 5000,
+                "percent": 10
+              },
+              "output": {
+                "legacy_total_cents": 4500,
+                "new_total_cents": 5000
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Keep parity with the legacy order",
+          "tradeoff": "No migration difference",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 5000,
+                "percent": 10
+              },
+              "output": {
+                "legacy_total_cents": 4500,
+                "new_total_cents": 4500
+              }
+            }
+          ]
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "The cutoff applies to the discounted total; this is the one allowlisted migration change."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29",
+          "question": "Is the legacy behaviour (cutoff checked before the coupon) a bug or an intended change?"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    },
+    {
+      "id": "DC-PRICING-4",
+      "question": "What happens above the supported maximum subtotal or above 100 percent?",
+      "why_it_matters": "The verified core assumes valid inputs; the boundary must reject the rest.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "parse_percent"
+      },
+      "options": [
+        {
+          "id": "a",
+          "label": "Reject at the trusted boundary",
+          "tradeoff": "MAX_SUBTOTAL_CENTS = 100_000_000_000; the verified core assumes valid input",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 100,
+                "percent": 10
+              },
+              "output": {
+                "payable_cents": 90
+              },
+              "outcome": "accepts"
+            },
+            {
+              "input": {
+                "subtotal_cents": 100000000001,
+                "percent": 10
+              },
+              "output": {
+                "rejected": "subtotal exceeds supported maximum"
+              },
+              "outcome": "rejects"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Accept any subtotal",
+          "tradeoff": "Risk of overflow in the verified arithmetic",
+          "examples": [
+            {
+              "input": {
+                "subtotal_cents": 100000000001,
+                "percent": 10
+              },
+              "output": {
+                "payable_cents": 90000000000
+              },
+              "outcome": "accepts"
+            }
+          ]
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "The verified core assumes valid input; the trusted boundary rejects the rest."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29",
+          "question": "What happens above the supported maximum subtotal or above 100 percent?"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ],
+      "rejection_required": true
+    }
+  ],
+  "flow": {
+    "nodes": [
+      {
+        "id": "subtotal",
+        "kind": "input",
+        "label": "Subtotal (cents)"
+      },
+      {
+        "id": "parse_percent",
+        "kind": "trusted",
+        "label": "parse_coupon_percent (TRUSTED)"
+      },
+      {
+        "id": "apply_coupon",
+        "kind": "step",
+        "label": "apply_coupon"
+      },
+      {
+        "id": "discounted",
+        "kind": "output",
+        "label": "Discounted total"
+      },
+      {
+        "id": "shipping_fee",
+        "kind": "step",
+        "label": "shipping_fee"
+      },
+      {
+        "id": "order_total",
+        "kind": "step",
+        "label": "order_total"
+      },
+      {
+        "id": "total",
+        "kind": "output",
+        "label": "Order total"
+      },
+      {
+        "id": "legacy",
+        "kind": "external",
+        "label": "pricing_legacy (oracle)"
+      }
+    ],
+    "edges": [
+      {
+        "from": "subtotal",
+        "to": "apply_coupon"
+      },
+      {
+        "from": "parse_percent",
+        "to": "apply_coupon",
+        "label": "percent"
+      },
+      {
+        "from": "apply_coupon",
+        "to": "discounted"
+      },
+      {
+        "from": "discounted",
+        "to": "shipping_fee"
+      },
+      {
+        "from": "apply_coupon",
+        "to": "order_total"
+      },
+      {
+        "from": "shipping_fee",
+        "to": "order_total"
+      },
+      {
+        "from": "order_total",
+        "to": "total"
+      },
+      {
+        "from": "legacy",
+        "to": "total",
+        "label": "differential"
+      }
+    ]
+  },
+  "out_of_scope": [
+    "latency",
+    "memory",
+    "side channels"
+  ],
+  "trusted_inputs": [
+    "caller-supplied subtotal and percent text"
+  ],
+  "readiness": {
+    "plan_check": null,
+    "reviews": [],
+    "note": "No independent review was run for this pilot: this environment has no subagent tool. The plan is therefore not independently reviewed and a verdict would be capped at PARTLY PROVEN."
+  },
+  "approvals": [
+    {
+      "event": "ready",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "b1c48131b22a371e01d41664c6839c29d4143a47c932baecd8251757e8d03051"
+    },
+    {
+      "event": "approved",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "b1c48131b22a371e01d41664c6839c29d4143a47c932baecd8251757e8d03051",
+      "snapshot": {
+        "requirements": {
+          "R1": {
+            "statement": "apply_coupon leaves floor(subtotal x (100 - percent) / 100) cents payable for every subtotal <= MAX_SUBTOTAL_CENTS and percent <= 100.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "reference/src/pricing.rs",
+              "reference/verification/spots/pricing_spots.rs"
+            ]
+          },
+          "R2": {
+            "statement": "shipping_fee(total) == 0 exactly when total >= 5000, and 500 otherwise.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "reference/src/pricing.rs",
+              "reference/verification/spots/pricing_spots.rs"
+            ]
+          },
+          "R3": {
+            "statement": "order_total applies the coupon first and then the shipping cutoff to the discounted total.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "reference/src/pricing.rs",
+              "reference/verification/spots/pricing_spots.rs"
+            ]
+          },
+          "R4": {
+            "statement": "Subtotals above MAX_SUBTOTAL_CENTS or percents above 100 are rejected at the trusted boundary before the verified core runs.",
+            "disposition": "trust",
+            "critical": false,
+            "files": [
+              "reference/src/boundary.rs",
+              "reference/tests/trusted_boundary.rs"
+            ]
+          },
+          "R5": {
+            "statement": "External rule text and coupon-percent text are parsed by trusted wrappers with empirical tests.",
+            "disposition": "trust",
+            "critical": false,
+            "files": [
+              "reference/src/boundary.rs",
+              "reference/tests/trusted_boundary.rs"
+            ]
+          },
+          "R6": {
+            "statement": "The new order total matches the legacy oracle except for the one intended change: the cutoff is checked after the coupon.",
+            "disposition": "test",
+            "critical": false,
+            "files": [
+              "reference/src/pricing_legacy.rs",
+              "reference/tests/differential.rs"
+            ]
+          },
+          "R7": {
+            "statement": "Latency, memory and side channels.",
+            "disposition": "not_applicable",
+            "critical": false,
+            "files": []
+          }
+        },
+        "decisions": {
+          "DC-PRICING-1": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-PRICING-2": {
+            "status": "settled",
+            "option": "b"
+          },
+          "DC-PRICING-3": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-PRICING-4": {
+            "status": "settled",
+            "option": "a"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,591 @@
+{
+  "schema": "plan/v1",
+  "name": "auth",
+  "source_commit": "26df114436128275464d37fe4a1626ec72e40c6a",
+  "state": "draft",
+  "intent": "A token is issued with a positive lifetime and starts in `issued`. It becomes `active` only through `activate`. An active token is usable if and only if the current time is strictly before its expiry. `refresh` is accepted only for an active token before expiry; it extends the expiry without changing identity or role. `revoke` moves a live token to `revoked`; expiry moves a live token to `expired` once the clock reaches or passes expiry. Revoked and expired are terminal and never become usable or active again.",
+  "requirements": [
+    {
+      "id": "R1",
+      "statement": "Revoked and expired are terminal: refresh and activate never resurrect them, and refresh changes only expires_at.",
+      "critical": true,
+      "disposition": "prove",
+      "entrypoint": {
+        "file": "reference/src/auth.rs",
+        "symbol": "Token::refresh"
+      },
+      "files": [
+        "reference/src/auth.rs",
+        "reference/verification/tla/AuthToken.tla",
+        "reference/verification/tla/AuthToken.cfg"
+      ],
+      "decisions": [
+        "DC-AUTH-3",
+        "DC-AUTH-4"
+      ],
+      "evidence": "TLA+/TLC invariants TerminalNeverUsable, NoResurrection, RoleNeverChanges; trace replay"
+    },
+    {
+      "id": "R2",
+      "statement": "A token is usable exactly when it is active and now < expires_at; every other state or time is rejected.",
+      "critical": true,
+      "disposition": "test",
+      "entrypoint": {
+        "file": "reference/src/auth.rs",
+        "symbol": "Token::is_usable"
+      },
+      "files": [
+        "reference/src/auth.rs",
+        "reference/tests/auth_tests.rs"
+      ],
+      "decisions": [
+        "DC-AUTH-2"
+      ],
+      "evidence": "tests/auth_tests.rs"
+    },
+    {
+      "id": "R3",
+      "statement": "issue rejects a zero TTL and a time-plus-TTL overflow; valid tokens start issued.",
+      "critical": true,
+      "disposition": "test",
+      "entrypoint": {
+        "file": "reference/src/auth.rs",
+        "symbol": "Token::issue"
+      },
+      "files": [
+        "reference/src/auth.rs",
+        "reference/tests/auth_tests.rs"
+      ],
+      "decisions": [
+        "DC-AUTH-1"
+      ],
+      "evidence": "tests/auth_tests.rs"
+    },
+    {
+      "id": "R4",
+      "statement": "The implementation conforms to the TLA+ model over every action path the model checker explored.",
+      "critical": true,
+      "disposition": "test",
+      "files": [
+        "reference/scripts/tla-traces.py",
+        "reference/tests/trace_replay.rs",
+        "reference/verification/tla/traces.json"
+      ],
+      "decisions": [],
+      "evidence": "tests/trace_replay.rs: 95 traces, 0 divergences (reference/RESULTS.md)"
+    },
+    {
+      "id": "R5",
+      "statement": "The clock value `now` is supplied by the caller.",
+      "critical": false,
+      "disposition": "trust",
+      "files": [],
+      "decisions": [],
+      "evidence": "Explicit parameter; callers own the clock"
+    },
+    {
+      "id": "R6",
+      "statement": "Timing, side channels, persistence.",
+      "critical": false,
+      "disposition": "not_applicable",
+      "files": [],
+      "decisions": [],
+      "evidence": "Outside this state-machine spec"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DC-AUTH-1",
+      "question": "Is a zero TTL a valid issue request?",
+      "why_it_matters": "With zero TTL rejected nothing can be issued that is already expired.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "issue"
+      },
+      "options": [
+        {
+          "id": "a",
+          "label": "Reject: InvalidTtl",
+          "tradeoff": "A token must have a positive lifetime",
+          "examples": [
+            {
+              "input": {
+                "now": 0,
+                "ttl": 0
+              },
+              "output": {
+                "error": "InvalidTtl"
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Accept: a non-expiring token",
+          "tradeoff": "Needs an expires_at that never passes",
+          "examples": [
+            {
+              "input": {
+                "now": 0,
+                "ttl": 0
+              },
+              "output": {
+                "state": "issued",
+                "expires_at": null
+              }
+            }
+          ]
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "A token must have a positive lifetime."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29",
+          "question": "Is a zero TTL a valid issue request?"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    },
+    {
+      "id": "DC-AUTH-2",
+      "question": "Is a token usable at the exact moment `now == expires_at`?",
+      "why_it_matters": "The boundary decides whether the last instant of validity works.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "is_usable"
+      },
+      "options": [
+        {
+          "id": "a",
+          "label": "Not usable: usable iff active and now < expires_at",
+          "tradeoff": "Strictly before expiry only",
+          "examples": [
+            {
+              "input": {
+                "state": "active",
+                "now": 10,
+                "expires_at": 10
+              },
+              "output": {
+                "usable": false
+              }
+            },
+            {
+              "input": {
+                "state": "active",
+                "now": 9,
+                "expires_at": 10
+              },
+              "output": {
+                "usable": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Usable at expiry",
+          "tradeoff": "Inclusive at the boundary",
+          "examples": [
+            {
+              "input": {
+                "state": "active",
+                "now": 10,
+                "expires_at": 10
+              },
+              "output": {
+                "usable": true
+              }
+            }
+          ]
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "Usable strictly before expiry; rejecting everyone must not satisfy the rule."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29",
+          "question": "Is a token usable at the exact moment `now == expires_at`?"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    },
+    {
+      "id": "DC-AUTH-3",
+      "question": "Can refresh or activate resurrect a revoked or expired token?",
+      "why_it_matters": "If yes, revocation is not final.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "refresh"
+      },
+      "options": [
+        {
+          "id": "a",
+          "label": "No: revoked and expired are terminal",
+          "tradeoff": "Reaching a terminal state is permanent",
+          "examples": [
+            {
+              "input": {
+                "state": "revoked",
+                "action": "refresh",
+                "now": 10
+              },
+              "output": {
+                "error": "Revoked"
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Yes: refresh revives a revoked token",
+          "tradeoff": "Convenient for sessions, unsafe for revocation",
+          "examples": [
+            {
+              "input": {
+                "state": "revoked",
+                "action": "refresh",
+                "now": 10
+              },
+              "output": {
+                "state": "active"
+              }
+            }
+          ]
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "Revocation is final; terminal states never revive."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29",
+          "question": "Can refresh or activate resurrect a revoked or expired token?"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    },
+    {
+      "id": "DC-AUTH-4",
+      "question": "Can refresh change the role, id or issued_at of a token?",
+      "why_it_matters": "A role change on refresh would be a privilege escalation.",
+      "origin": "agent",
+      "status": "settled",
+      "anchor": {
+        "node": "refresh"
+      },
+      "options": [
+        {
+          "id": "a",
+          "label": "No: only expires_at changes",
+          "tradeoff": "Identity and role are immutable",
+          "examples": [
+            {
+              "input": {
+                "role": "admin",
+                "id": 7,
+                "issued_at": 0,
+                "expires_at": 10,
+                "action": "refresh",
+                "now": 5,
+                "ttl": 5
+              },
+              "output": {
+                "role": "admin",
+                "id": 7,
+                "issued_at": 0,
+                "expires_at": 10
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "label": "Refresh may change the role",
+          "tradeoff": "Lets a refresh escalate privileges",
+          "examples": [
+            {
+              "input": {
+                "role": "admin",
+                "id": 7,
+                "issued_at": 0,
+                "expires_at": 10,
+                "action": "refresh",
+                "now": 5,
+                "ttl": 5
+              },
+              "output": {
+                "role": "user",
+                "id": 7,
+                "issued_at": 0,
+                "expires_at": 10
+              }
+            }
+          ]
+        }
+      ],
+      "settled": {
+        "option": "a",
+        "by": "Chaminda Wijayasundara",
+        "role": "author",
+        "on": "2026-12-29",
+        "why": "Only expires_at changes on refresh; identity and role are immutable."
+      },
+      "takes": [],
+      "history": [
+        {
+          "event": "opened",
+          "by": "intent-elicitor",
+          "role": "agent",
+          "on": "2026-12-29",
+          "question": "Can refresh change the role, id or issued_at of a token?"
+        },
+        {
+          "event": "settled",
+          "by": "Chaminda Wijayasundara",
+          "role": "author",
+          "on": "2026-12-29",
+          "option": "a"
+        }
+      ]
+    }
+  ],
+  "flow": {
+    "nodes": [
+      {
+        "id": "issue",
+        "kind": "step",
+        "label": "issue"
+      },
+      {
+        "id": "activate",
+        "kind": "step",
+        "label": "activate"
+      },
+      {
+        "id": "refresh",
+        "kind": "step",
+        "label": "refresh"
+      },
+      {
+        "id": "revoke",
+        "kind": "step",
+        "label": "revoke"
+      },
+      {
+        "id": "expire",
+        "kind": "step",
+        "label": "expire_if_due"
+      },
+      {
+        "id": "is_usable",
+        "kind": "output",
+        "label": "is_usable"
+      },
+      {
+        "id": "clock",
+        "kind": "trusted",
+        "label": "caller-supplied now (TRUSTED)"
+      },
+      {
+        "id": "tla",
+        "kind": "external",
+        "label": "AuthToken.tla (model)"
+      }
+    ],
+    "edges": [
+      {
+        "from": "issue",
+        "to": "activate"
+      },
+      {
+        "from": "activate",
+        "to": "refresh"
+      },
+      {
+        "from": "refresh",
+        "to": "is_usable"
+      },
+      {
+        "from": "activate",
+        "to": "revoke"
+      },
+      {
+        "from": "activate",
+        "to": "expire"
+      },
+      {
+        "from": "revoke",
+        "to": "is_usable"
+      },
+      {
+        "from": "expire",
+        "to": "is_usable"
+      },
+      {
+        "from": "clock",
+        "to": "is_usable",
+        "label": "now"
+      },
+      {
+        "from": "clock",
+        "to": "refresh",
+        "label": "now"
+      },
+      {
+        "from": "tla",
+        "to": "refresh",
+        "label": "trace replay"
+      }
+    ]
+  },
+  "out_of_scope": [
+    "timing",
+    "side channels",
+    "persistence"
+  ],
+  "trusted_inputs": [
+    "caller-supplied clock (now)"
+  ],
+  "readiness": {
+    "plan_check": null,
+    "reviews": [],
+    "note": "No independent review was run for this pilot: this environment has no subagent tool. The plan is therefore not independently reviewed and a verdict would be capped at PARTLY PROVEN."
+  },
+  "approvals": [
+    {
+      "event": "ready",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "ce7a47b59ae2d172dcdefed451c0caa3ac3ee2321a254fc8e65c3ecf398ac595"
+    },
+    {
+      "event": "approved",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-29",
+      "plan_sha256": "ce7a47b59ae2d172dcdefed451c0caa3ac3ee2321a254fc8e65c3ecf398ac595",
+      "snapshot": {
+        "requirements": {
+          "R1": {
+            "statement": "Revoked and expired are terminal: refresh and activate never resurrect them, and refresh changes only expires_at.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "reference/src/auth.rs",
+              "reference/verification/tla/AuthToken.tla",
+              "reference/verification/tla/AuthToken.cfg"
+            ]
+          },
+          "R2": {
+            "statement": "A token is usable exactly when it is active and now < expires_at; every other state or time is rejected.",
+            "disposition": "test",
+            "critical": true,
+            "files": [
+              "reference/src/auth.rs",
+              "reference/tests/auth_tests.rs"
+            ]
+          },
+          "R3": {
+            "statement": "issue rejects a zero TTL and a time-plus-TTL overflow; valid tokens start issued.",
+            "disposition": "test",
+            "critical": true,
+            "files": [
+              "reference/src/auth.rs",
+              "reference/tests/auth_tests.rs"
+            ]
+          },
+          "R4": {
+            "statement": "The implementation conforms to the TLA+ model over every action path the model checker explored.",
+            "disposition": "test",
+            "critical": true,
+            "files": [
+              "reference/scripts/tla-traces.py",
+              "reference/tests/trace_replay.rs",
+              "reference/verification/tla/traces.json"
+            ]
+          },
+          "R5": {
+            "statement": "The clock value `now` is supplied by the caller.",
+            "disposition": "trust",
+            "critical": false,
+            "files": []
+          },
+          "R6": {
+            "statement": "Timing, side channels, persistence.",
+            "disposition": "not_applicable",
+            "critical": false,
+            "files": []
+          }
+        },
+        "decisions": {
+          "DC-AUTH-1": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-AUTH-2": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-AUTH-3": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-AUTH-4": {
+            "status": "settled",
+            "option": "a"
+          }
+        }
+      }
+    }
+  ]
+}

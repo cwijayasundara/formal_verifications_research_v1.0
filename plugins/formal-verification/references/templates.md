@@ -1,4 +1,27 @@
-# Templates and Schemas
+# Templates
+
+## The plan (PLAN.json)
+
+The source of truth for intent, requirements, decisions, flow and approvals is `verification/<name>/PLAN.json` (`schema: "plan/v1"`). `INTENT_ARTIFACT.md`, `DECISIONS.json`, `plans/<name>.md` and `PLAN.html` are generated from it by `plan.py render | export-pdd | html`; never edit them by hand. The smallest valid plan, with one worked example per option:
+
+```json
+{
+  "schema": "plan/v1", "name": "pricing", "source_commit": null, "state": "draft",
+  "intent": "Plain-language intent.",
+  "requirements": [{"id": "R1", "statement": "...", "critical": true, "disposition": "prove",
+    "entrypoint": {"file": "src/pricing.rs", "symbol": "apply_coupon"}, "files": ["src/pricing.rs"],
+    "decisions": ["DC-PRICING-2"], "evidence": "Verus ensures; SPOT"}],
+  "decisions": [{"id": "DC-PRICING-2", "question": "...", "why_it_matters": "...", "origin": "agent",
+    "status": "open", "anchor": {"node": "apply_coupon"},
+    "options": [{"id": "a", "label": "...", "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"payable": 91}}]},
+                {"id": "b", "label": "...", "examples": [{"input": {"subtotal": 101, "percent": 10}, "output": {"payable": 90}}]}],
+    "settled": null, "takes": [], "history": [{"event": "opened", "by": "intent-elicitor", "role": "agent", "on": "2026-12-29", "question": "..."}]}],
+  "flow": {"nodes": [{"id": "apply_coupon", "kind": "step", "label": "apply_coupon"}], "edges": []},
+  "out_of_scope": [], "trusted_inputs": [], "readiness": {"plan_check": null, "reviews": []}, "approvals": []
+}
+```
+
+A settled decision records `settled: {option, by, role, on, why}` with `why` of at most 300 characters; `role` is never `agent`. The plan moves `draft` → `ready` (a person runs `plan.py mark-ready`) → `approved` (a person runs `plan.py approve`); any change to the binding content reverts it to `draft`. and Schemas
 
 ## Decision card (in `INTENT_ARTIFACT.md`)
 

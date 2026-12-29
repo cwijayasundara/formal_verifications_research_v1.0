@@ -2,6 +2,16 @@
 
 Each release gets a new number in `.claude-plugin/plugin.json`; Claude Code only offers an update when that number changes.
 
+## 1.1.0
+
+- **The plan is the artifact.** `verification/<name>/PLAN.json` (`plan/v1`) holds intent, requirements (IDs, entrypoints, files, disposition), decision cards with a worked example for every option, the flow map, and approvals. `INTENT_ARTIFACT.md`, `DECISIONS.json`, `plans/<name>.md` (PDD Kit plan shape) and `PLAN.html` (offline flow map) are generated from it by `scripts/plan.py`.
+- **Three states, person-only actions.** `draft` → `ready` → `approved` through `plan.py mark-ready` and `plan.py approve`; `settle`, `reopen`, `discard`, `take`, `record-review`, `convert-to-draft`, `diff`. A recorded role of `agent` cannot settle, approve or convert; any change to the binding content after approval reverts the plan to draft.
+- **Worked examples and refuted twins.** `formalize-spec` proves each settled example as a SPOT and each rejected option's example as a refuted twin the verifier must reject.
+- **The plan gate.** `proof_pack.py` is **NOT PROVEN** without an approved, validated plan with traced requirements, proved entrypoints, no unplanned file change and a matching `source_commit`; **PARTLY PROVEN** with an open decision on a requirement or fewer than two approving model families. `PLAN.json` is tracked evidence, so a plan edit after capture is stale.
+- **New commands.** `formalize-review` and `formalize-decide`.
+- **Breaking.** A module without `PLAN.json` is NOT PROVEN.
+- **References.** `methodology.md` gains the eight spec-review questions and the routing rule "Which layers each requirement needs"; `toolchains.md` lists Go via Gobra.
+
 ## 1.0.0
 
 - **A front door.** `/formal-verification:formalize` asks what you want proved, records the goal in `verification/<name>/INTENT.md`, shows the road, and gives the exact first command.

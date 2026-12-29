@@ -6,6 +6,8 @@ arguments: name
 
 Prove or model-check the approved specification for `$name`, then record reproducible evidence. You never weaken a contract, add `assume`/`admit`/`sorry`/`external_body`, or claim a proof that did not run. Read `verification/$name/SPEC.md` and `INTENT_ARTIFACT.md` first; if the spec is unapproved, stop and point to `/formal-verification:formalize-spec $name`.
 
+**Precondition:** the plan must be `approved` (`plan.py --dir "verification/$name" validate` prints `state: "approved"`). `capture_evidence.py` tracks `PLAN.json`, so evidence captured before a plan edit is stale and the verdict is **NOT PROVEN** until it is re-run.
+
 ## 1 — Implement and verify
 
 Follow the approved contracts/model and SPOTs. If the permission setup denies source edits, or the change touches production source, write a proposed patch under `verification/$name/patches/` and ask the person to review/apply it; never silently edit protected source. Keep the verified source and the shipped source the same bytes (if you use a separate proof file, the trust gate's verified-source hash must cover what ships; prefer in-place contracts where the toolchain supports it).
