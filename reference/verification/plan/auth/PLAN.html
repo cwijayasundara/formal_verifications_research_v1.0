@@ -1,0 +1,122 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Plan: auth</title><style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#111}h1,h2{font-weight:600}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left}.state{display:inline-block;padding:2px 8px;border-radius:6px;background:#eef}.open{background:#fdd}.settled{background:#dfd}details{margin:.5rem 0}</style></head><body>
+<h1>Plan: auth</h1>
+<p>State: <span class="state">approved</span>; approved by Chaminda Wijayasundara (role author) on 2026-12-29</p>
+<p>Open decisions: none</p>
+<p>A token is issued with a positive lifetime and starts in `issued`. It becomes `active` only through `activate`. An active token is usable if and only if the current time is strictly before its expiry. `refresh` is accepted only for an active token before expiry; it extends the expiry without changing identity or role. `revoke` moves a live token to `revoked`; expiry moves a live token to `expired` once the clock reaches or passes expiry. Revoked and expired are terminal and never become usable or active again.</p>
+<h2>Flow map</h2>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="680" role="img" aria-label="Flow map for auth">
+<rect x="20" y="480" width="840" height="200" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="32" y="496" font-size="12" fill="#555">external and trusted (not proved)</text>
+<line x1="520" y1="78" x2="320" y2="148" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="148" x2="320" y2="218" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="218" x2="600" y2="78" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="148" x2="320" y2="288" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="148" x2="320" y2="358" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="288" x2="600" y2="78" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="358" x2="600" y2="78" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="538" x2="600" y2="78" stroke="#333" marker-end="url(#arrow)"/>
+<text x="560" y="68" font-size="11" fill="#333">now</text>
+<line x1="520" y1="538" x2="320" y2="218" stroke="#333" marker-end="url(#arrow)"/>
+<text x="420" y="208" font-size="11" fill="#333">now</text>
+<line x1="240" y1="538" x2="320" y2="218" stroke="#333" marker-end="url(#arrow)"/>
+<text x="280" y="208" font-size="11" fill="#333">trace replay</text>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>
+<rect x="320" y="60" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
+<text x="330" y="83" font-size="13">issue</text>
+<a href="#card-DC-AUTH-1"><circle cx="470" cy="60" r="12" fill="#080"/><text x="461" y="64" font-size="11" fill="#fff">AU</text></a>
+<rect x="320" y="130" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
+<text x="330" y="153" font-size="13">activate</text>
+<rect x="320" y="200" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
+<text x="330" y="223" font-size="13">refresh</text>
+<a href="#card-DC-AUTH-3"><circle cx="470" cy="200" r="12" fill="#080"/><text x="461" y="204" font-size="11" fill="#fff">AU</text></a>
+<a href="#card-DC-AUTH-4"><circle cx="434" cy="200" r="12" fill="#080"/><text x="425" y="204" font-size="11" fill="#fff">AU</text></a>
+<rect x="320" y="270" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
+<text x="330" y="293" font-size="13">revoke</text>
+<rect x="320" y="340" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
+<text x="330" y="363" font-size="13">expire_if_due</text>
+<rect x="600" y="60" width="200" height="36" rx="6" fill="#efe" stroke="#333"/>
+<text x="610" y="83" font-size="13">is_usable</text>
+<a href="#card-DC-AUTH-2"><circle cx="750" cy="60" r="12" fill="#080"/><text x="741" y="64" font-size="11" fill="#fff">AU</text></a>
+<rect x="320" y="520" width="200" height="36" rx="6" fill="#fed" stroke="#333"/>
+<text x="330" y="543" font-size="13">caller-supplied now (TRUSTED)</text>
+<rect x="40" y="520" width="200" height="36" rx="6" fill="#fee" stroke="#333"/>
+<text x="50" y="543" font-size="13">AuthToken.tla (model)</text>
+</svg>
+<h2>Decision cards</h2>
+<details id="card-DC-AUTH-1" class="settled"><summary>DC-AUTH-1 — Is a zero TTL a valid issue request? [settled]</summary>
+<p>With zero TTL rejected nothing can be issued that is already expired.</p>
+<p><strong>Option a: Reject: InvalidTtl</strong>
+ — A token must have a positive lifetime
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>now=0, ttl=0</td><td>error=InvalidTtl</td><td>accepts</td></tr>
+</table>
+<p><strong>Option b: Accept: a non-expiring token</strong>
+ — Needs an expires_at that never passes
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>now=0, ttl=0</td><td>expires_at=None, state=issued</td><td>accepts</td></tr>
+</table>
+<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: A token must have a positive lifetime.</em></p>
+<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
+</details>
+<details id="card-DC-AUTH-2" class="settled"><summary>DC-AUTH-2 — Is a token usable at the exact moment `now == expires_at`? [settled]</summary>
+<p>The boundary decides whether the last instant of validity works.</p>
+<p><strong>Option a: Not usable: usable iff active and now &lt; expires_at</strong>
+ — Strictly before expiry only
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>expires_at=10, now=10, state=active</td><td>usable=False</td><td>accepts</td></tr>
+<tr><td>expires_at=10, now=9, state=active</td><td>usable=True</td><td>accepts</td></tr>
+</table>
+<p><strong>Option b: Usable at expiry</strong>
+ — Inclusive at the boundary
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>expires_at=10, now=10, state=active</td><td>usable=True</td><td>accepts</td></tr>
+</table>
+<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Usable strictly before expiry; rejecting everyone must not satisfy the rule.</em></p>
+<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
+</details>
+<details id="card-DC-AUTH-3" class="settled"><summary>DC-AUTH-3 — Can refresh or activate resurrect a revoked or expired token? [settled]</summary>
+<p>If yes, revocation is not final.</p>
+<p><strong>Option a: No: revoked and expired are terminal</strong>
+ — Reaching a terminal state is permanent
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>action=refresh, now=10, state=revoked</td><td>error=Revoked</td><td>accepts</td></tr>
+</table>
+<p><strong>Option b: Yes: refresh revives a revoked token</strong>
+ — Convenient for sessions, unsafe for revocation
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>action=refresh, now=10, state=revoked</td><td>state=active</td><td>accepts</td></tr>
+</table>
+<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Revocation is final; terminal states never revive.</em></p>
+<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
+</details>
+<details id="card-DC-AUTH-4" class="settled"><summary>DC-AUTH-4 — Can refresh change the role, id or issued_at of a token? [settled]</summary>
+<p>A role change on refresh would be a privilege escalation.</p>
+<p><strong>Option a: No: only expires_at changes</strong>
+ — Identity and role are immutable
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>action=refresh, expires_at=10, id=7, issued_at=0, now=5, role=admin, ttl=5</td><td>expires_at=10, id=7, issued_at=0, role=admin</td><td>accepts</td></tr>
+</table>
+<p><strong>Option b: Refresh may change the role</strong>
+ — Lets a refresh escalate privileges
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>action=refresh, expires_at=10, id=7, issued_at=0, now=5, role=admin, ttl=5</td><td>expires_at=10, id=7, issued_at=0, role=user</td><td>accepts</td></tr>
+</table>
+<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Only expires_at changes on refresh; identity and role are immutable.</em></p>
+<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
+</details>
+<h2>Spec landscape</h2>
+<table><tr><th>Requirement</th><th>Statement</th><th>Disposition</th><th>Critical</th><th>Entrypoint</th><th>Decisions</th></tr>
+<tr><td>R1</td><td>Revoked and expired are terminal: refresh and activate never resurrect them, and refresh changes only expires_at.</td><td>prove</td><td>yes</td><td>Token::refresh</td><td>DC-AUTH-3, DC-AUTH-4</td></tr>
+<tr><td>R2</td><td>A token is usable exactly when it is active and now &lt; expires_at; every other state or time is rejected.</td><td>test</td><td>yes</td><td>Token::is_usable</td><td>DC-AUTH-2</td></tr>
+<tr><td>R3</td><td>issue rejects a zero TTL and a time-plus-TTL overflow; valid tokens start issued.</td><td>test</td><td>yes</td><td>Token::issue</td><td>DC-AUTH-1</td></tr>
+<tr><td>R4</td><td>The implementation conforms to the TLA+ model over every action path the model checker explored.</td><td>test</td><td>yes</td><td>—</td><td></td></tr>
+<tr><td>R5</td><td>The clock value `now` is supplied by the caller.</td><td>trust</td><td>no</td><td>—</td><td></td></tr>
+<tr><td>R6</td><td>Timing, side channels, persistence.</td><td>not_applicable</td><td>no</td><td>—</td><td></td></tr>
+</table>
+<h2>Assumed, not yet approved</h2>
+<p>None.</p>
+<h2>Approval history</h2><table><tr><th>Event</th><th>By</th><th>Role</th><th>On</th><th>Plan hash</th></tr>
+<tr><td>ready</td><td>Chaminda Wijayasundara</td><td>author</td><td>2026-12-29</td><td>ce7a47b59ae2</td></tr>
+<tr><td>approved</td><td>Chaminda Wijayasundara</td><td>author</td><td>2026-12-29</td><td>ce7a47b59ae2</td></tr>
+</table>
+<p>Generated by <code>plan.py</code> from <code>PLAN.json</code>. Do not edit by hand.</p></body></html>

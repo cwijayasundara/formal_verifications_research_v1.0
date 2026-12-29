@@ -911,3 +911,57 @@ class PlanDiffTests(unittest.TestCase):
             self.assertIn("DC-1", out.stdout)
             self.assertIn("reopened", out.stdout)
 
+
+class PlanSourceCommitTests(unittest.TestCase):
+    """source_commit names the commit the plan was written against; its files must be unchanged since (Task 7 ruling)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True)
+
+    def _repo(self) -> str:
+        self._git("init", "-q")
+        self._git("-c", "user.email=t@t", "-c", "user.name=t", "config", "user.email", "t@t")
+        self._git("config", "user.name", "t")
+        src = self.root / "src"
+        src.mkdir()
+        (src / "pricing.rs").write_text("pub fn ok() {}\n")
+        self._git("add", ".")
+        self._git("commit", "-q", "-m", "c1")
+        return self._git("rev-parse", "HEAD").stdout.strip()
+
+    def _gate(self, sha):
+        pdir = write_plan(self.root)
+        p = plan.load_plan(pdir)
+        p["source_commit"] = sha
+        p["approvals"].append({"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29",
+                               "plan_sha256": plan.plan_hash(p)})
+        requirements = [{"id": "R1", "module": "pricing", "statement": "x", "critical": True, "status": "proven"}]
+        formal = [{"kind": "proof", "exit_code": 0, "errors": 0,
+                   "source_hashes": {"src/pricing.rs": sha_src(self.root / "src/pricing.rs")}}]
+        return plan.plan_gate(p, [], requirements, formal, self.root, None)
+
+    def test_unchanged_since_source_commit_passes_and_a_change_fails(self):
+        sha = self._repo()
+        res = self._gate(sha)
+        self.assertEqual([f for f in res["failures"] if "source_commit" in f], [])
+        (self.root / "src/pricing.rs").write_text("pub fn changed() {}\n")
+        res = self._gate(sha)
+        self.assertTrue(any("source_commit" in f and "changed" in f for f in res["failures"]), res["failures"])
+
+    def test_unknown_commit_is_a_failure(self):
+        (self.root / "src").mkdir()
+        (self.root / "src/pricing.rs").write_text("pub fn ok() {}\n")
+        res = self._gate("0" * 40)
+        self.assertTrue(any("source_commit" in f for f in res["failures"]), res["failures"])
+
+
+def sha_src(path: pathlib.Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+

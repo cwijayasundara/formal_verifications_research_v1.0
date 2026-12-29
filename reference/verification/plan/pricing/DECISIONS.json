@@ -1,0 +1,34 @@
+[
+  {
+    "id": "DC-PRICING-1",
+    "question": "Is exactly $50.00 (5000 cents) free shipping, evaluated after the coupon?",
+    "decision": "Inclusive: free at total >= 5000",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "Exactly $50.00 after the coupon ships free; the boundary is inclusive."
+  },
+  {
+    "id": "DC-PRICING-2",
+    "question": "When a percentage coupon does not divide evenly, what is rounded and which way?",
+    "decision": "Floor the discounted total",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "Keep the shipped, proved behaviour; the intent wording is corrected to match it."
+  },
+  {
+    "id": "DC-PRICING-3",
+    "question": "Is the legacy behaviour (cutoff checked before the coupon) a bug or an intended change?",
+    "decision": "Intended change: the cutoff applies to the discounted total",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "The cutoff applies to the discounted total; this is the one allowlisted migration change."
+  },
+  {
+    "id": "DC-PRICING-4",
+    "question": "What happens above the supported maximum subtotal or above 100 percent?",
+    "decision": "Reject at the trusted boundary",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "The verified core assumes valid input; the trusted boundary rejects the rest."
+  }
+]

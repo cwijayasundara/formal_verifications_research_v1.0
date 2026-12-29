@@ -2,7 +2,7 @@
 
 ## Plain-Language Intent
 
-Customers receive a percentage coupon on a subtotal in cents. The discount is rounded down to whole cents. Shipping costs `$5.00` unless the **discounted** total is at least `$50.00`, in which case shipping is free. The order total is the discounted subtotal plus the shipping fee. Inputs outside the supported domain (`subtotal > MAX_SUBTOTAL_CENTS` or `percent > 100`) are rejected at the trusted boundary.
+Customers receive a percentage coupon on a subtotal in cents. The discounted total is rounded down to whole cents (decision `DC-PRICING-2` in `../plan/pricing/PLAN.json`: at subtotal 101 and 10% the customer pays 90). Shipping costs `$5.00` unless the **discounted** total is at least `$50.00`, in which case shipping is free. The order total is the discounted subtotal plus the shipping fee. Inputs outside the supported domain (`subtotal > MAX_SUBTOTAL_CENTS` or `percent > 100`) are rejected at the trusted boundary.
 
 ## Decision Cards
 

@@ -719,6 +719,25 @@ def _git_head(root: pathlib.Path) -> str | None:
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
+def _source_commit_failure(root: pathlib.Path, commit: str, files: list[str]) -> str | None:
+    """The plan was written against `commit`; the files its requirements govern must be unchanged since.
+
+    HEAD moves with every commit (including the one that adds the plan), so the check is a diff
+    between `commit` and the working tree over the requirement files, not an equality with HEAD.
+    """
+    import subprocess
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "diff", "--quiet", commit, "--", *files],
+                              capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"plan: source_commit could not be compared ({exc})"
+    if proc.returncode == 0:
+        return None
+    if proc.returncode == 1:
+        return f"plan: requirement files changed since source_commit {commit[:12]}"
+    return f"plan: source_commit {commit[:12]} could not be compared: {proc.stderr.strip()[:200]}"
+
+
 def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
               passing_formal: list[dict], root: pathlib.Path, head: str | None) -> dict:
     """Plan gate result for proof_pack.py: failures (NOT PROVEN), partial (PARTLY PROVEN), summary."""
@@ -788,10 +807,9 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
 
     source_commit = plan.get("source_commit")
     if source_commit:
-        if head is None:
-            failures.append("plan: source_commit is set but the working tree HEAD could not be read")
-        elif source_commit != head:
-            failures.append(f"plan: source_commit {source_commit[:12]} differs from HEAD {head[:12]}")
+        failure = _source_commit_failure(root, source_commit, tracked or sorted(listed))
+        if failure:
+            failures.append(failure)
 
     return {"failures": failures, "partial": partial, "summary": summary}
 

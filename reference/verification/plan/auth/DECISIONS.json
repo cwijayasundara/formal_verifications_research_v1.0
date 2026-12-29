@@ -1,0 +1,34 @@
+[
+  {
+    "id": "DC-AUTH-1",
+    "question": "Is a zero TTL a valid issue request?",
+    "decision": "Reject: InvalidTtl",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "A token must have a positive lifetime."
+  },
+  {
+    "id": "DC-AUTH-2",
+    "question": "Is a token usable at the exact moment `now == expires_at`?",
+    "decision": "Not usable: usable iff active and now < expires_at",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "Usable strictly before expiry; rejecting everyone must not satisfy the rule."
+  },
+  {
+    "id": "DC-AUTH-3",
+    "question": "Can refresh or activate resurrect a revoked or expired token?",
+    "decision": "No: revoked and expired are terminal",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "Revocation is final; terminal states never revive."
+  },
+  {
+    "id": "DC-AUTH-4",
+    "question": "Can refresh change the role, id or issued_at of a token?",
+    "decision": "No: only expires_at changes",
+    "status": "confirmed",
+    "source": "human",
+    "rationale": "Only expires_at changes on refresh; identity and role are immutable."
+  }
+]

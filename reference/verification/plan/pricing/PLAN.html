@@ -1,0 +1,121 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Plan: pricing</title><style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#111}h1,h2{font-weight:600}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left}.state{display:inline-block;padding:2px 8px;border-radius:6px;background:#eef}.open{background:#fdd}.settled{background:#dfd}details{margin:.5rem 0}</style></head><body>
+<h1>Plan: pricing</h1>
+<p>State: <span class="state">approved</span>; approved by Chaminda Wijayasundara (role author) on 2026-12-29</p>
+<p>Open decisions: none</p>
+<p>Customers receive a percentage coupon on a subtotal in cents. The discounted total is rounded down to whole cents. Shipping costs $5.00 unless the discounted total is at least $50.00, in which case shipping is free. The order total is the discounted subtotal plus the shipping fee. Inputs outside the supported domain (subtotal above MAX_SUBTOTAL_CENTS or percent above 100) are rejected at the trusted boundary.</p>
+<h2>Flow map</h2>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="540" role="img" aria-label="Flow map for pricing">
+<rect x="20" y="340" width="840" height="200" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="32" y="356" font-size="12" fill="#555">external and trusted (not proved)</text>
+<line x1="240" y1="78" x2="320" y2="78" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="258" x2="320" y2="78" stroke="#333" marker-end="url(#arrow)"/>
+<text x="420" y="68" font-size="11" fill="#333">percent</text>
+<line x1="520" y1="78" x2="600" y2="78" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="800" y1="78" x2="320" y2="148" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="78" x2="320" y2="218" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="148" x2="320" y2="218" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="520" y1="218" x2="600" y2="148" stroke="#333" marker-end="url(#arrow)"/>
+<line x1="240" y1="398" x2="600" y2="148" stroke="#333" marker-end="url(#arrow)"/>
+<text x="420" y="138" font-size="11" fill="#333">differential</text>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>
+<rect x="40" y="60" width="200" height="36" rx="6" fill="#eef" stroke="#333"/>
+<text x="50" y="83" font-size="13">Subtotal (cents)</text>
+<rect x="320" y="240" width="200" height="36" rx="6" fill="#fed" stroke="#333"/>
+<text x="330" y="263" font-size="13">parse_coupon_percent (TRUSTED)</text>
+<a href="#card-DC-PRICING-4"><circle cx="470" cy="240" r="12" fill="#080"/><text x="461" y="244" font-size="11" fill="#fff">PR</text></a>
+<rect x="320" y="60" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
+<text x="330" y="83" font-size="13">apply_coupon</text>
+<a href="#card-DC-PRICING-2"><circle cx="470" cy="60" r="12" fill="#080"/><text x="461" y="64" font-size="11" fill="#fff">PR</text></a>
+<rect x="600" y="60" width="200" height="36" rx="6" fill="#efe" stroke="#333"/>
+<text x="610" y="83" font-size="13">Discounted total</text>
+<rect x="320" y="130" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
+<text x="330" y="153" font-size="13">shipping_fee</text>
+<a href="#card-DC-PRICING-1"><circle cx="470" cy="130" r="12" fill="#080"/><text x="461" y="134" font-size="11" fill="#fff">PR</text></a>
+<rect x="320" y="200" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
+<text x="330" y="223" font-size="13">order_total</text>
+<a href="#card-DC-PRICING-3"><circle cx="470" cy="200" r="12" fill="#080"/><text x="461" y="204" font-size="11" fill="#fff">PR</text></a>
+<rect x="600" y="130" width="200" height="36" rx="6" fill="#efe" stroke="#333"/>
+<text x="610" y="153" font-size="13">Order total</text>
+<rect x="40" y="380" width="200" height="36" rx="6" fill="#fee" stroke="#333"/>
+<text x="50" y="403" font-size="13">pricing_legacy (oracle)</text>
+</svg>
+<h2>Decision cards</h2>
+<details id="card-DC-PRICING-1" class="settled"><summary>DC-PRICING-1 — Is exactly $50.00 (5000 cents) free shipping, evaluated after the coupon? [settled]</summary>
+<p>With &gt;= the discounted total pays 5000; with &gt; it pays 5500.</p>
+<p><strong>Option a: Inclusive: free at total &gt;= 5000</strong>
+ — Customers at exactly the threshold pay nothing for shipping
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>percent=0, subtotal_cents=5000</td><td>shipping_cents=0, total_cents=5000</td><td>accepts</td></tr>
+</table>
+<p><strong>Option b: Exclusive: free only above 5000</strong>
+ — The threshold itself is charged
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>percent=0, subtotal_cents=5000</td><td>shipping_cents=500, total_cents=5500</td><td>accepts</td></tr>
+</table>
+<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Exactly $50.00 after the coupon ships free; the boundary is inclusive.</em></p>
+<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
+</details>
+<details id="card-DC-PRICING-2" class="settled"><summary>DC-PRICING-2 — When a percentage coupon does not divide evenly, what is rounded and which way? [settled]</summary>
+<p>At subtotal 101 and 10 percent the two readings charge different totals.</p>
+<p><strong>Option a: Round the discount down</strong>
+ — The customer never pays more than the exact discount
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>percent=10, subtotal_cents=101</td><td>discount_cents=10, payable_cents=91</td><td>accepts</td></tr>
+</table>
+<p><strong>Option b: Floor the discounted total</strong>
+ — The shipped, proved behaviour; the intent wording is corrected to match it
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>percent=10, subtotal_cents=101</td><td>discount_cents=11, payable_cents=90</td><td>accepts</td></tr>
+</table>
+<p><em>Settled: option b by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Keep the shipped, proved behaviour; the intent wording is corrected to match it.</em></p>
+<p>Take by evaluator-agent (Opus 5.6 and Sonnet 5.6 runs): <strong>objects</strong> The evaluator runs blocked clean pricing over rounding, reading &#x27;the discount is rounded down&#x27; in the earlier intent text; overruled by the author&#x27;s decision.</p>
+<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29; take by evaluator-agent (Opus 5.6 and Sonnet 5.6 runs) on 2026-12-26</p>
+</details>
+<details id="card-DC-PRICING-3" class="settled"><summary>DC-PRICING-3 — Is the legacy behaviour (cutoff checked before the coupon) a bug or an intended change? [settled]</summary>
+<p>The differential test allowlists exactly this difference.</p>
+<p><strong>Option a: Intended change: the cutoff applies to the discounted total</strong>
+ — The only allowlisted difference between legacy and new
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>percent=10, subtotal_cents=5000</td><td>legacy_total_cents=4500, new_total_cents=5000</td><td>accepts</td></tr>
+</table>
+<p><strong>Option b: Keep parity with the legacy order</strong>
+ — No migration difference
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>percent=10, subtotal_cents=5000</td><td>legacy_total_cents=4500, new_total_cents=4500</td><td>accepts</td></tr>
+</table>
+<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: The cutoff applies to the discounted total; this is the one allowlisted migration change.</em></p>
+<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
+</details>
+<details id="card-DC-PRICING-4" class="settled"><summary>DC-PRICING-4 — What happens above the supported maximum subtotal or above 100 percent? [settled]</summary>
+<p>The verified core assumes valid inputs; the boundary must reject the rest.</p>
+<p><strong>Option a: Reject at the trusted boundary</strong>
+ — MAX_SUBTOTAL_CENTS = 100_000_000_000; the verified core assumes valid input
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>percent=10, subtotal_cents=100</td><td>payable_cents=90</td><td>accepts</td></tr>
+<tr><td>percent=10, subtotal_cents=100000000001</td><td>rejected=subtotal exceeds supported maximum</td><td>rejects</td></tr>
+</table>
+<p><strong>Option b: Accept any subtotal</strong>
+ — Risk of overflow in the verified arithmetic
+</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
+<tr><td>percent=10, subtotal_cents=100000000001</td><td>payable_cents=90000000000</td><td>accepts</td></tr>
+</table>
+<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: The verified core assumes valid input; the trusted boundary rejects the rest.</em></p>
+<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
+</details>
+<h2>Spec landscape</h2>
+<table><tr><th>Requirement</th><th>Statement</th><th>Disposition</th><th>Critical</th><th>Entrypoint</th><th>Decisions</th></tr>
+<tr><td>R1</td><td>apply_coupon leaves floor(subtotal x (100 - percent) / 100) cents payable for every subtotal &lt;= MAX_SUBTOTAL_CENTS and percent &lt;= 100.</td><td>prove</td><td>yes</td><td>apply_coupon</td><td>DC-PRICING-2</td></tr>
+<tr><td>R2</td><td>shipping_fee(total) == 0 exactly when total &gt;= 5000, and 500 otherwise.</td><td>prove</td><td>yes</td><td>shipping_fee</td><td>DC-PRICING-1</td></tr>
+<tr><td>R3</td><td>order_total applies the coupon first and then the shipping cutoff to the discounted total.</td><td>prove</td><td>yes</td><td>order_total</td><td>DC-PRICING-1, DC-PRICING-2</td></tr>
+<tr><td>R4</td><td>Subtotals above MAX_SUBTOTAL_CENTS or percents above 100 are rejected at the trusted boundary before the verified core runs.</td><td>trust</td><td>no</td><td>—</td><td>DC-PRICING-4</td></tr>
+<tr><td>R5</td><td>External rule text and coupon-percent text are parsed by trusted wrappers with empirical tests.</td><td>trust</td><td>no</td><td>—</td><td></td></tr>
+<tr><td>R6</td><td>The new order total matches the legacy oracle except for the one intended change: the cutoff is checked after the coupon.</td><td>test</td><td>no</td><td>—</td><td>DC-PRICING-3</td></tr>
+<tr><td>R7</td><td>Latency, memory and side channels.</td><td>not_applicable</td><td>no</td><td>—</td><td></td></tr>
+</table>
+<h2>Assumed, not yet approved</h2>
+<p>None.</p>
+<h2>Approval history</h2><table><tr><th>Event</th><th>By</th><th>Role</th><th>On</th><th>Plan hash</th></tr>
+<tr><td>ready</td><td>Chaminda Wijayasundara</td><td>author</td><td>2026-12-29</td><td>b1c48131b22a</td></tr>
+<tr><td>approved</td><td>Chaminda Wijayasundara</td><td>author</td><td>2026-12-29</td><td>b1c48131b22a</td></tr>
+</table>
+<p>Generated by <code>plan.py</code> from <code>PLAN.json</code>. Do not edit by hand.</p></body></html>
