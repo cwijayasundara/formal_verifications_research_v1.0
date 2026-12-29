@@ -1,0 +1,63 @@
+{
+  "kind": "proof",
+  "command": [
+    "prove.py",
+    "--name",
+    "cart"
+  ],
+  "exit_code": 0,
+  "errors": 0,
+  "backends": [
+    "lemmascript"
+  ],
+  "functions": [
+    {
+      "file": "src/cart.ts",
+      "name": "sumTo",
+      "line": 8,
+      "status": "no_contract"
+    },
+    {
+      "file": "src/cart.ts",
+      "name": "subtotal",
+      "line": 17,
+      "status": "proved"
+    },
+    {
+      "file": "src/cart.ts",
+      "name": "applyCoupon",
+      "line": 36,
+      "status": "proved"
+    },
+    {
+      "file": "src/cart.ts",
+      "name": "shippingFee",
+      "line": 43,
+      "status": "proved"
+    },
+    {
+      "file": "src/cart.ts",
+      "name": "amountDue",
+      "line": 53,
+      "status": "proved"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "js-number",
+      "file": "src/cart.ts",
+      "text": "every number is a whole number inside the safe integer range. The proof uses unbounded integers; reject other values at the boundary and test that."
+    }
+  ],
+  "files": {
+    "src/cart.ts": {
+      "backend": "lemmascript",
+      "status": "proved",
+      "seconds": 1.5,
+      "output_tail": "Generated: src/cart.dfy.gen\nRunning dafny verify...\n\nDafny program verifier finished with 11 verified, 0 errors\n"
+    }
+  },
+  "source_hashes": {
+    "src/cart.ts": "83fb971e7cf3d58a82270238bf59fdff801c122236ce1d3cb5db71208226b31b"
+  }
+}

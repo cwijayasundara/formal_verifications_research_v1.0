@@ -25,7 +25,7 @@ def check_formal_file(kind: str, data: dict | None) -> list[str]:
     problems = []
     if data.get("exit_code", 1) != 0:
         problems.append(f"{kind} command exited {data.get('exit_code')}")
-    if kind == "proof" and data.get("errors", 0) not in (0, None):
+    if kind.split(".")[0] == "proof" and data.get("errors", 0) not in (0, None):
         problems.append(f"proof reported {data.get('errors')} errors")
     if kind == "model_check" and data.get("violations", 0) not in (0, None):
         problems.append(f"model check reported {data.get('violations')} violations")
@@ -34,7 +34,18 @@ def check_formal_file(kind: str, data: dict | None) -> list[str]:
     return problems
 
 
-def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path) -> dict:
+def unbound_examples(plan: dict | None) -> list[str]:
+    """Decisions behind a Python or TypeScript entrypoint whose worked examples never reach the code."""
+    out = set()
+    decisions = {d.get("id"): d for d in (plan or {}).get("decisions") or [] if isinstance(d, dict)}
+    for r in (plan or {}).get("requirements") or []:
+        if str((r.get("entrypoint") or {}).get("file")).endswith((".py", ".ts", ".tsx")):
+            out |= {i for i in r.get("decisions") or [] if i in decisions and not decisions[i].get("binding")}
+    return sorted(out)
+
+
+def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: str | None = None,
+                     pr: dict | None = None, require_identity: bool = False) -> dict:
     evidence = verification_dir / "evidence"
     requirements = read_json(evidence / "requirements.json", [])
     failures: list[str] = []
@@ -47,6 +58,8 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path) -> dict
     model = read_json(evidence / "model_check.json")
     replay = read_json(evidence / "trace_replay.json")
     formal_files = {"proof": proof, "model_check": model, "trace_replay": replay}
+    for path in sorted(evidence.glob("proof.*.json")):          # one per language, written by prove.py
+        formal_files[path.stem] = read_json(path)
     formal_present = [k for k, v in formal_files.items() if isinstance(v, dict)]
     passing_formal = [k for k in formal_present if not check_formal_file(k, formal_files[k])]
     if not formal_present:
@@ -132,6 +145,18 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path) -> dict
             "survived": summary.get("survived", len(survivors)),
             "unviable": summary.get("unviable", 0),
         }
+        if not mutation_summary["killed"]:
+            failures.append("spec mutation killed nothing, so it shows nothing about the contract")
+
+    # Worked examples: the approved answers, run against the code and proved from the contract.
+    examples = read_json(evidence / "examples.json")
+    if isinstance(examples, dict):
+        for row in examples.get("runtime") or []:
+            if not row.get("ok"):
+                failures.append(f"worked example of {row.get('decision')} fails on the code: {row.get('symbol')}({row.get('args')})")
+        for row in examples.get("contract") or []:
+            if not row.get("ok"):
+                failures.append(f"worked example {row.get('id')} is {row.get('state')} by the verifier")
 
     # Plan gate: an approved, traced, independently reviewed plan (spec §5).
     plan_summary: dict = {}
@@ -145,10 +170,30 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path) -> dict
     if plan_data is not None and plan_data.get("source_commit"):
         head = plan_mod._git_head(root)
     gate = plan_mod.plan_gate(plan_data, plan_findings, requirements if isinstance(requirements, list) else [],
-                              [formal_files[k] for k in passing_formal], root, head)
+                              [formal_files[k] for k in passing_formal], root, head, base=base, pr=pr,
+                              require_identity=require_identity,
+                              plan_rel=(verification_dir / "PLAN.json").relative_to(root).as_posix())
     failures.extend(gate["failures"])
     partial.extend(gate["partial"])
+    for did in unbound_examples(plan_data):
+        partial.append(f"plan: worked examples of {did} have no binding, so they were not checked against the code")
+    if any(isinstance(d, dict) and d.get("binding") for d in (plan_data or {}).get("decisions") or []) and not isinstance(examples, dict):
+        failures.append("bound worked examples were not run (evidence/examples.json missing); run prove.py")
     plan_summary = gate["summary"]
+
+    # "Tested" needs a captured passing test run on the current source, not a typed status.
+    oracles = read_json(evidence / "oracles.json")
+    if any(normalize_status(r.get("status")) == "tested" for r in requirements if isinstance(r, dict)) \
+            if isinstance(requirements, list) else False:
+        if not isinstance(oracles, dict):
+            failures.append("a requirement is marked tested but no test run was captured (evidence/oracles.json)")
+        else:
+            if oracles.get("exit_code", 1) != 0:
+                failures.append(f"captured test run exited {oracles.get('exit_code')}")
+            for rel, recorded in (oracles.get("source_hashes") or {}).items():
+                target = root / rel
+                if target.name != "PLAN.json" and (not target.exists() or sha256_file(target) != recorded):
+                    failures.append(f"stale evidence: {rel} changed after the tests ran")
 
     # Requirements grouped by module.
     modules: dict[str, list[dict]] = {}
@@ -347,12 +392,24 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", required=True)
     parser.add_argument("--name", required=True)
+    parser.add_argument("--base", help="git ref to compare with: every changed code file in scope must be planned, "
+                                       "and approvers.json is read from this ref")
+    parser.add_argument("--pr-reviews", help="JSON from: gh api repos/OWNER/REPO/pulls/N/reviews --paginate")
+    parser.add_argument("--pr-head", default="", help="head commit of the pull request")
+    parser.add_argument("--pr-author", default="", help="login that opened the pull request")
+    parser.add_argument("--require-identity", action="store_true", help="the approver must have approved the pull request")
+    parser.add_argument("--fail-under", choices=("PROVEN", "PARTLY"), help="exit 1 below this verdict")
     args = parser.parse_args()
+    if args.pr_reviews and not (args.pr_head and args.pr_author):
+        parser.error("--pr-reviews needs --pr-head and --pr-author")
 
     root = pathlib.Path(args.root).resolve()
     verification_dir = root / "verification" / args.name
     verification_dir.mkdir(parents=True, exist_ok=True)
-    result = compute_evidence(verification_dir, root)
+    pr = None
+    if args.pr_reviews:
+        pr = {"reviews": json.loads(pathlib.Path(args.pr_reviews).read_text()), "head": args.pr_head, "author": args.pr_author}
+    result = compute_evidence(verification_dir, root, args.base, pr, args.require_identity)
     result["name"] = args.name
     write_json(verification_dir / "VERDICT.json", result)
     (verification_dir / "VERIFICATION.md").write_text(render_markdown(args.name, result))
@@ -360,6 +417,10 @@ def main() -> int:
     print(f"overall verdict: {result['overall']}")
     for v in result["verdicts"]:
         print(f"module {v['module']}: {v['verdict']}" + (f" ({'; '.join(v['reasons'])})" if v["reasons"] else ""))
+    if args.fail_under == "PROVEN" and result["overall"] != "PROVEN":
+        return 1
+    if args.fail_under == "PARTLY" and result["overall"] == "NOT PROVEN":
+        return 1
     return 0
 
 

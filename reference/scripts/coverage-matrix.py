@@ -6,7 +6,9 @@ Inputs (defaults, all relative to reference/):
                                           layer: property, differential, auth, trusted-boundary tests)
                                           and formal_detected (Verus proof, TLA+ trace replay)
   scenarios/order_payment/results.json   the 6 cross-service defects: local, simulation, exhaustive
-  evaluation/reviewer-raw.json           the evaluator-agent reviews of the 12 defects and 2 clean modules
+  evaluation/reviewer-raw-corrected-intent.json
+                                          the evaluator-agent reviews of the 12 defects and 2 clean modules,
+                                          run after the rounding intent was corrected
 
 Layers: local (scenario local tests), property (the v1 durable empirical layer), formal (proof or
 model check), simulation (scenario simulation OR exhaustive), evaluator (the evaluator agent).
@@ -103,7 +105,7 @@ def load_defaults() -> dict:
     return {
         "layers": json.loads((REFERENCE / "evaluation" / "layer-results.json").read_text()),
         "scenario": json.loads((REFERENCE / "scenarios" / "order_payment" / "results.json").read_text()),
-        "reviewer": json.loads((REFERENCE / "evaluation" / "reviewer-raw.json").read_text()),
+        "reviewer": json.loads((REFERENCE / "evaluation" / "reviewer-raw-corrected-intent.json").read_text()),
     }
 
 

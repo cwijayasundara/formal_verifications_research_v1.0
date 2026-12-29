@@ -1,0 +1,63 @@
+{
+  "kind": "proof",
+  "command": [
+    "prove.py",
+    "--name",
+    "cart"
+  ],
+  "exit_code": 0,
+  "errors": 0,
+  "backends": [
+    "nagini"
+  ],
+  "functions": [
+    {
+      "file": "src/cart.py",
+      "name": "sum_of",
+      "line": 12,
+      "status": "no_contract"
+    },
+    {
+      "file": "src/cart.py",
+      "name": "subtotal",
+      "line": 18,
+      "status": "proved"
+    },
+    {
+      "file": "src/cart.py",
+      "name": "apply_coupon",
+      "line": 41,
+      "status": "proved"
+    },
+    {
+      "file": "src/cart.py",
+      "name": "shipping_fee",
+      "line": 50,
+      "status": "proved"
+    },
+    {
+      "file": "src/cart.py",
+      "name": "amount_due",
+      "line": 58,
+      "status": "proved"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "python-types",
+      "file": "src/cart.py",
+      "text": "callers pass values of the annotated types; check them where untyped data enters."
+    }
+  ],
+  "files": {
+    "src/cart.py": {
+      "backend": "nagini",
+      "status": "proved",
+      "seconds": 6.3,
+      "output_tail": "Verification successful\nVerification took 5.84 seconds.\n"
+    }
+  },
+  "source_hashes": {
+    "src/cart.py": "0a2f64502d334d36a8c7ec19217efc7f3fe6607ba729601cb6e356995fc265e5"
+  }
+}

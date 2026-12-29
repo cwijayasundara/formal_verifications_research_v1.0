@@ -34,6 +34,9 @@ AGENTS = [
 ]
 SCRIPTS = [
     "plan.py",
+    "plan_html.py",
+    "prove.py",
+    "fetch_provers.py",
     "scan_repo.py",
     "check_preflight.py",
     "capture_evidence.py",
@@ -139,6 +142,14 @@ class PluginStructureTests(unittest.TestCase):
             (ws / "src").mkdir(parents=True)
             source = ws / "src" / "pricing.rs"
             source.write_text("pub fn total() {}\n")
+            (ws / "verification").mkdir()
+            (ws / "verification/approvers.json").write_text(json.dumps({"people": [{"name": "Ana", "github": "ana"}]}))
+            def git(*args):
+                return subprocess.run(["git", "-C", str(ws), "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+                                       *args], capture_output=True, text=True, check=True).stdout.strip()
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "baseline")
             def script(name, *args):
                 return subprocess.run(
                     [sys.executable, str(PLUGIN / "scripts" / name), *args],
@@ -164,16 +175,17 @@ class PluginStructureTests(unittest.TestCase):
                 "summary": {"total": 1, "killed": 1, "survived": 0, "unviable": 0, "timeout": 0},
             }))
             (ws / "verification/demo/PLAN.json").write_text(json.dumps({
-                "schema": "plan/v1", "name": "demo", "source_commit": None, "intent": "Total.",
+                "schema": "plan/v1", "name": "demo", "source_commit": git("rev-parse", "HEAD"), "intent": "Total.",
                 "requirements": [{"id": "R1", "statement": "Total", "critical": True, "disposition": "prove",
                                   "entrypoint": {"file": "src/pricing.rs", "symbol": "total"},
                                   "files": ["src/pricing.rs"], "decisions": [], "evidence": "proof"}],
                 "decisions": [], "flow": {"nodes": [], "edges": []}, "out_of_scope": [], "trusted_inputs": [],
-                "readiness": {"plan_check": None, "reviews": [
-                    {"reviewer": "a", "model_family": "f1", "verdict": "approve"},
-                    {"reviewer": "b", "model_family": "f2", "verdict": "approve"}]},
+                "readiness": {"plan_check": None, "reviews": []},
                 "approvals": [],
             }))
+            for who, family in (("a", "f1"), ("b", "f2")):
+                script("plan.py", "--dir", str(ws / "verification/demo"), "record-review", "--reviewer", who, "--model-family", family,
+                       "--verdict", "approve", "--by", "claude", "--role", "agent")
             script("plan.py", "--dir", str(ws / "verification/demo"), "mark-ready", "--by", "Ana", "--role", "author")
             script("plan.py", "--dir", str(ws / "verification/demo"), "approve", "--by", "Ana", "--role", "author")
             self.assertEqual(script("proof_pack.py", "--root", str(ws), "--name", "demo").returncode, 0)
@@ -200,8 +212,8 @@ class PluginStructureTests(unittest.TestCase):
         self.assertIn("never", decide)
         self.assertIn("Gobra", (PLUGIN / "references" / "toolchains.md").read_text())
         self.assertIn("Which layers each requirement needs", (PLUGIN / "references" / "methodology.md").read_text())
-        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.1.0")
-        self.assertIn("## 1.1.0", (PLUGIN / "CHANGELOG.md").read_text())
+        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.2.0")
+        self.assertIn("## 1.2.0", (PLUGIN / "CHANGELOG.md").read_text())
 
 
 if __name__ == "__main__":

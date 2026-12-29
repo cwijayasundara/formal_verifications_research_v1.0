@@ -1,121 +1,132 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Plan: pricing</title><style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#111}h1,h2{font-weight:600}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left}.state{display:inline-block;padding:2px 8px;border-radius:6px;background:#eef}.open{background:#fdd}.settled{background:#dfd}details{margin:.5rem 0}</style></head><body>
-<h1>Plan: pricing</h1>
-<p>State: <span class="state">approved</span>; approved by Chaminda Wijayasundara (role author) on 2026-12-29</p>
-<p>Open decisions: none</p>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-BMMdIjQEoJHl1u/1ZJ5ijlXPmDRGW5kGchXwM6rcyPM='">
+<title>Plan: pricing</title><style>
+:root{--bg:#fbfbf9;--panel:#fff;--ink:#1c2024;--soft:#5b6470;--line:#d9dce0;--accent:#1f5fbf;--ok:#1b7a43;--warn:#a65300;--bad:#b3261e;
+--in:#e7effb;--st:#fff;--ou:#e5f4ea;--ex:#fbe9e7;--tr:#fdf1dc}
+@media(prefers-color-scheme:dark){:root{--bg:#15181b;--panel:#1d2125;--ink:#e8eaed;--soft:#a2abb5;--line:#3a4047;--accent:#8ab4f8;--ok:#7bd19b;
+--warn:#f0b26b;--bad:#f2a19b;--in:#20304a;--st:#262b30;--ou:#1f3a2a;--ex:#43282a;--tr:#41341f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:32px 20px 180px}h1{margin:0 0 4px;font-size:28px}h2{margin:40px 0 12px;font-size:20px}
+h3{margin:0 0 6px;font-size:17px}.soft{color:var(--soft)}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;
+padding:1px 10px;font-size:13px;font-weight:400}.pill.approved,.pill.settled{color:var(--ok);border-color:currentColor}.pill.draft,.pill.open,.pill.reopened{color:var(--bad);
+border-color:currentColor}.pill.ready{color:var(--warn);border-color:currentColor}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px 10px 6px 0;text-align:left;vertical-align:top}
+.differs{color:var(--bad);font-weight:600}.opt{display:block;border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0;cursor:pointer}
+.opt:has(input:checked){outline:2px solid var(--accent)}.opt input{margin-right:8px}
+textarea,input[type=text]{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer}
+button[aria-pressed=true]{outline:2px solid var(--accent)}button.main{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}.row>label{flex:1;min-width:180px}
+details.say{margin-top:12px;font-size:14px}summary{cursor:pointer}
+#bar{position:fixed;inset:auto 0 0;background:var(--panel);border-top:1px solid var(--line);padding:12px 20px;font-size:14px}
+#bar>div{max-width:1040px;margin:0 auto}#msg{min-height:1.5em}
+svg{max-width:100%;height:auto;min-width:680px}svg text{font:13px system-ui,sans-serif;fill:var(--ink)}svg .field{font-family:ui-monospace,monospace;font-size:12px}
+svg .lab{font-size:12px;fill:var(--soft);text-anchor:middle;paint-order:stroke;stroke:var(--panel);stroke-width:4px}svg .mid{text-anchor:middle}
+svg .num{text-anchor:middle;font-size:11px;fill:var(--bg)}.edge{fill:none;stroke:var(--soft);stroke-width:1.4}.head{fill:var(--soft)}
+.life{stroke:var(--line);stroke-dasharray:4 4}.node{stroke:var(--soft);stroke-width:1}.in{fill:var(--in)}.st{fill:var(--st)}.ou{fill:var(--ou)}
+.ex{fill:var(--ex)}.tr{fill:var(--tr)}.bo{fill:var(--bad)}.bs{fill:var(--ok)}
+@media print{#bar,.say,.act{display:none}main{padding-bottom:0}}
+</style></head><body><main>
+<h1>Plan: pricing</h1><p><span class="pill approved">approved</span> approved by Chaminda Wijayasundara (role author) on 2026-12-29. 4 of 4 decisions settled.</p>
 <p>Customers receive a percentage coupon on a subtotal in cents. The discounted total is rounded down to whole cents. Shipping costs $5.00 unless the discounted total is at least $50.00, in which case shipping is free. The order total is the discounted subtotal plus the shipping fee. Inputs outside the supported domain (subtotal above MAX_SUBTOTAL_CENTS or percent above 100) are rejected at the trusted boundary.</p>
-<h2>Flow map</h2>
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="540" role="img" aria-label="Flow map for pricing">
-<rect x="20" y="340" width="840" height="200" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
-<text x="32" y="356" font-size="12" fill="#555">external and trusted (not proved)</text>
-<line x1="240" y1="78" x2="320" y2="78" stroke="#333" marker-end="url(#arrow)"/>
-<line x1="520" y1="258" x2="320" y2="78" stroke="#333" marker-end="url(#arrow)"/>
-<text x="420" y="68" font-size="11" fill="#333">percent</text>
-<line x1="520" y1="78" x2="600" y2="78" stroke="#333" marker-end="url(#arrow)"/>
-<line x1="800" y1="78" x2="320" y2="148" stroke="#333" marker-end="url(#arrow)"/>
-<line x1="520" y1="78" x2="320" y2="218" stroke="#333" marker-end="url(#arrow)"/>
-<line x1="520" y1="148" x2="320" y2="218" stroke="#333" marker-end="url(#arrow)"/>
-<line x1="520" y1="218" x2="600" y2="148" stroke="#333" marker-end="url(#arrow)"/>
-<line x1="240" y1="398" x2="600" y2="148" stroke="#333" marker-end="url(#arrow)"/>
-<text x="420" y="138" font-size="11" fill="#333">differential</text>
-<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>
-<rect x="40" y="60" width="200" height="36" rx="6" fill="#eef" stroke="#333"/>
-<text x="50" y="83" font-size="13">Subtotal (cents)</text>
-<rect x="320" y="240" width="200" height="36" rx="6" fill="#fed" stroke="#333"/>
-<text x="330" y="263" font-size="13">parse_coupon_percent (TRUSTED)</text>
-<a href="#card-DC-PRICING-4"><circle cx="470" cy="240" r="12" fill="#080"/><text x="461" y="244" font-size="11" fill="#fff">PR</text></a>
-<rect x="320" y="60" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
-<text x="330" y="83" font-size="13">apply_coupon</text>
-<a href="#card-DC-PRICING-2"><circle cx="470" cy="60" r="12" fill="#080"/><text x="461" y="64" font-size="11" fill="#fff">PR</text></a>
-<rect x="600" y="60" width="200" height="36" rx="6" fill="#efe" stroke="#333"/>
-<text x="610" y="83" font-size="13">Discounted total</text>
-<rect x="320" y="130" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
-<text x="330" y="153" font-size="13">shipping_fee</text>
-<a href="#card-DC-PRICING-1"><circle cx="470" cy="130" r="12" fill="#080"/><text x="461" y="134" font-size="11" fill="#fff">PR</text></a>
-<rect x="320" y="200" width="200" height="36" rx="6" fill="#fff" stroke="#333"/>
-<text x="330" y="223" font-size="13">order_total</text>
-<a href="#card-DC-PRICING-3"><circle cx="470" cy="200" r="12" fill="#080"/><text x="461" y="204" font-size="11" fill="#fff">PR</text></a>
-<rect x="600" y="130" width="200" height="36" rx="6" fill="#efe" stroke="#333"/>
-<text x="610" y="153" font-size="13">Order total</text>
-<rect x="40" y="380" width="200" height="36" rx="6" fill="#fee" stroke="#333"/>
-<text x="50" y="403" font-size="13">pricing_legacy (oracle)</text>
-</svg>
+<h2>Flow map</h2><div class="card"><div class="scroll"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1570 218" width="1570" height="218" role="img" aria-label="Flow map"><defs><marker id="arrow-flow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path class="head" d="M0,0 L8,4 L0,8 z"/></marker></defs><path class="edge" d="M210.0,42.5 C249.0,42.5 249.0,92.0 288.0,92.0" marker-end="url(#arrow-flow)"/><path class="edge" d="M210.0,110.0 C249.0,110.0 249.0,92.0 288.0,92.0" marker-end="url(#arrow-flow)"/><path class="edge" d="M478.0,92.0 C517.0,92.0 517.0,74.0 556.0,74.0" marker-end="url(#arrow-flow)"/><path class="edge" d="M746.0,74.0 C785.0,74.0 785.0,74.0 824.0,74.0" marker-end="url(#arrow-flow)"/><path class="edge" d="M478.0,92.0 C517.0,92.0 517.0,121.5 556.0,121.5 C651.0,121.5 651.0,121.5 746.0,121.5 C785.0,121.5 785.0,121.5 824.0,121.5 C919.0,121.5 919.0,121.5 1014.0,121.5 C1053.0,121.5 1053.0,92.0 1092.0,92.0" marker-end="url(#arrow-flow)"/><path class="edge" d="M1014.0,74.0 C1053.0,74.0 1053.0,92.0 1092.0,92.0" marker-end="url(#arrow-flow)"/><path class="edge" d="M1282.0,92.0 C1321.0,92.0 1321.0,110.0 1360.0,110.0" marker-end="url(#arrow-flow)"/><path class="edge" d="M210.0,177.5 C249.0,177.5 249.0,139.5 288.0,139.5 C383.0,139.5 383.0,139.5 478.0,139.5 C517.0,139.5 517.0,157.5 556.0,157.5 C651.0,157.5 651.0,157.5 746.0,157.5 C785.0,157.5 785.0,157.5 824.0,157.5 C919.0,157.5 919.0,157.5 1014.0,157.5 C1053.0,157.5 1053.0,139.5 1092.0,139.5 C1187.0,139.5 1187.0,139.5 1282.0,139.5 C1321.0,139.5 1321.0,110.0 1360.0,110.0" marker-end="url(#arrow-flow)"/><rect class="node in" x="20.0" y="26.0" width="190" height="33" rx="7"/><text x="32.0" y="46.0">Subtotal (cents)</text><rect class="node tr" x="20.0" y="85.0" width="190" height="50" rx="7"/><text x="32.0" y="105.0">parse_coupon_percent</text><text x="32.0" y="122.0">(TRUSTED)</text><a href="#card-DC-PRICING-4"><title>DC-PRICING-4</title><circle class="bs" cx="198.0" cy="85.0" r="11"/><text class="num" x="198.0" y="89.0">4</text></a><rect class="node st" x="288.0" y="75.5" width="190" height="33" rx="7"/><text x="300.0" y="95.5">apply_coupon</text><a href="#card-DC-PRICING-2"><title>DC-PRICING-2</title><circle class="bs" cx="466.0" cy="75.5" r="11"/><text class="num" x="466.0" y="79.5">2</text></a><rect class="node ou" x="556.0" y="57.5" width="190" height="33" rx="7"/><text x="568.0" y="77.5">Discounted total</text><rect class="node st" x="824.0" y="57.5" width="190" height="33" rx="7"/><text x="836.0" y="77.5">shipping_fee</text><a href="#card-DC-PRICING-1"><title>DC-PRICING-1</title><circle class="bs" cx="1002.0" cy="57.5" r="11"/><text class="num" x="1002.0" y="61.5">1</text></a><rect class="node st" x="1092.0" y="75.5" width="190" height="33" rx="7"/><text x="1104.0" y="95.5">order_total</text><a href="#card-DC-PRICING-3"><title>DC-PRICING-3</title><circle class="bs" cx="1270.0" cy="75.5" r="11"/><text class="num" x="1270.0" y="79.5">3</text></a><rect class="node ou" x="1360.0" y="93.5" width="190" height="33" rx="7"/><text x="1372.0" y="113.5">Order total</text><rect class="node ex" x="20.0" y="161.0" width="190" height="33" rx="7"/><text x="32.0" y="181.0">pricing_legacy (oracle)</text><text class="lab" x="249.0" y="96.0">percent</text><text class="lab" x="249.0" y="153.5">differential</text></svg></div><p class="soft">Numbers link to the decision cards. Red is open, green is settled.</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on diagram:flow" placeholder="Add a comment" data-comment="diagram:flow"></textarea></details></div>
 <h2>Decision cards</h2>
-<details id="card-DC-PRICING-1" class="settled"><summary>DC-PRICING-1 — Is exactly $50.00 (5000 cents) free shipping, evaluated after the coupon? [settled]</summary>
-<p>With &gt;= the discounted total pays 5000; with &gt; it pays 5500.</p>
-<p><strong>Option a: Inclusive: free at total &gt;= 5000</strong>
- — Customers at exactly the threshold pay nothing for shipping
-</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
-<tr><td>percent=0, subtotal_cents=5000</td><td>shipping_cents=0, total_cents=5000</td><td>accepts</td></tr>
-</table>
-<p><strong>Option b: Exclusive: free only above 5000</strong>
- — The threshold itself is charged
-</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
-<tr><td>percent=0, subtotal_cents=5000</td><td>shipping_cents=500, total_cents=5500</td><td>accepts</td></tr>
-</table>
-<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Exactly $50.00 after the coupon ships free; the boundary is inclusive.</em></p>
-<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
-</details>
-<details id="card-DC-PRICING-2" class="settled"><summary>DC-PRICING-2 — When a percentage coupon does not divide evenly, what is rounded and which way? [settled]</summary>
-<p>At subtotal 101 and 10 percent the two readings charge different totals.</p>
-<p><strong>Option a: Round the discount down</strong>
- — The customer never pays more than the exact discount
-</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
-<tr><td>percent=10, subtotal_cents=101</td><td>discount_cents=10, payable_cents=91</td><td>accepts</td></tr>
-</table>
-<p><strong>Option b: Floor the discounted total</strong>
- — The shipped, proved behaviour; the intent wording is corrected to match it
-</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
-<tr><td>percent=10, subtotal_cents=101</td><td>discount_cents=11, payable_cents=90</td><td>accepts</td></tr>
-</table>
-<p><em>Settled: option b by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Keep the shipped, proved behaviour; the intent wording is corrected to match it.</em></p>
-<p>Take by evaluator-agent (Opus 5.6 and Sonnet 5.6 runs): <strong>objects</strong> The evaluator runs blocked clean pricing over rounding, reading &#x27;the discount is rounded down&#x27; in the earlier intent text; overruled by the author&#x27;s decision.</p>
-<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29; take by evaluator-agent (Opus 5.6 and Sonnet 5.6 runs) on 2026-12-26</p>
-</details>
-<details id="card-DC-PRICING-3" class="settled"><summary>DC-PRICING-3 — Is the legacy behaviour (cutoff checked before the coupon) a bug or an intended change? [settled]</summary>
-<p>The differential test allowlists exactly this difference.</p>
-<p><strong>Option a: Intended change: the cutoff applies to the discounted total</strong>
- — The only allowlisted difference between legacy and new
-</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
-<tr><td>percent=10, subtotal_cents=5000</td><td>legacy_total_cents=4500, new_total_cents=5000</td><td>accepts</td></tr>
-</table>
-<p><strong>Option b: Keep parity with the legacy order</strong>
- — No migration difference
-</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
-<tr><td>percent=10, subtotal_cents=5000</td><td>legacy_total_cents=4500, new_total_cents=4500</td><td>accepts</td></tr>
-</table>
-<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: The cutoff applies to the discounted total; this is the one allowlisted migration change.</em></p>
-<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
-</details>
-<details id="card-DC-PRICING-4" class="settled"><summary>DC-PRICING-4 — What happens above the supported maximum subtotal or above 100 percent? [settled]</summary>
-<p>The verified core assumes valid inputs; the boundary must reject the rest.</p>
-<p><strong>Option a: Reject at the trusted boundary</strong>
- — MAX_SUBTOTAL_CENTS = 100_000_000_000; the verified core assumes valid input
-</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
-<tr><td>percent=10, subtotal_cents=100</td><td>payable_cents=90</td><td>accepts</td></tr>
-<tr><td>percent=10, subtotal_cents=100000000001</td><td>rejected=subtotal exceeds supported maximum</td><td>rejects</td></tr>
-</table>
-<p><strong>Option b: Accept any subtotal</strong>
- — Risk of overflow in the verified arithmetic
-</p><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr>
-<tr><td>percent=10, subtotal_cents=100000000001</td><td>payable_cents=90000000000</td><td>accepts</td></tr>
-</table>
-<p><em>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: The verified core assumes valid input; the trusted boundary rejects the rest.</em></p>
-<p>History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p>
-</details>
-<h2>Spec landscape</h2>
-<table><tr><th>Requirement</th><th>Statement</th><th>Disposition</th><th>Critical</th><th>Entrypoint</th><th>Decisions</th></tr>
-<tr><td>R1</td><td>apply_coupon leaves floor(subtotal x (100 - percent) / 100) cents payable for every subtotal &lt;= MAX_SUBTOTAL_CENTS and percent &lt;= 100.</td><td>prove</td><td>yes</td><td>apply_coupon</td><td>DC-PRICING-2</td></tr>
-<tr><td>R2</td><td>shipping_fee(total) == 0 exactly when total &gt;= 5000, and 500 otherwise.</td><td>prove</td><td>yes</td><td>shipping_fee</td><td>DC-PRICING-1</td></tr>
-<tr><td>R3</td><td>order_total applies the coupon first and then the shipping cutoff to the discounted total.</td><td>prove</td><td>yes</td><td>order_total</td><td>DC-PRICING-1, DC-PRICING-2</td></tr>
-<tr><td>R4</td><td>Subtotals above MAX_SUBTOTAL_CENTS or percents above 100 are rejected at the trusted boundary before the verified core runs.</td><td>trust</td><td>no</td><td>—</td><td>DC-PRICING-4</td></tr>
-<tr><td>R5</td><td>External rule text and coupon-percent text are parsed by trusted wrappers with empirical tests.</td><td>trust</td><td>no</td><td>—</td><td></td></tr>
-<tr><td>R6</td><td>The new order total matches the legacy oracle except for the one intended change: the cutoff is checked after the coupon.</td><td>test</td><td>no</td><td>—</td><td>DC-PRICING-3</td></tr>
-<tr><td>R7</td><td>Latency, memory and side channels.</td><td>not_applicable</td><td>no</td><td>—</td><td></td></tr>
-</table>
+<section class="card" id="card-DC-PRICING-1"><h3>1. Is exactly $50.00 (5000 cents) free shipping, evaluated after the coupon? <span class="pill settled">settled</span></h3><p class="soft">DC-PRICING-1. With &gt;= the discounted total pays 5000; with &gt; it pays 5500.</p><label class="opt"><input type="radio" name="opt-DC-PRICING-1" value="a" data-option="1" data-decision="DC-PRICING-1"><strong>Option a: Inclusive: free at total &gt;= 5000</strong> <span class="pill settled">chosen</span><br><span class="soft">Customers at exactly the threshold pay nothing for shipping</span><div class="scroll"><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr><tr><td>percent=0, subtotal_cents=5000</td><td class="differs">shipping_cents=0, total_cents=5000</td><td>accepts</td></tr></table></div></label><label class="opt"><input type="radio" name="opt-DC-PRICING-1" value="b" data-option="1" data-decision="DC-PRICING-1"><strong>Option b: Exclusive: free only above 5000</strong><br><span class="soft">The threshold itself is charged</span><div class="scroll"><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr><tr><td>percent=0, subtotal_cents=5000</td><td class="differs">shipping_cents=500, total_cents=5500</td><td>accepts</td></tr></table></div></label><p>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Exactly $50.00 after the coupon ships free; the boundary is inclusive.</p><div class="act"><label>To change this, pick an option and say why. <span class="soft" data-count="DC-PRICING-1"></span><textarea rows="2" maxlength="300" data-why="DC-PRICING-1"></textarea></label><div class="row"><button type="button" data-stance="supports" data-decision="DC-PRICING-1">I support this</button><button type="button" data-stance="objects" data-decision="DC-PRICING-1">I object</button><button type="button" data-clear="DC-PRICING-1">Clear my answer</button></div><textarea rows="2" aria-label="Note" placeholder="What should the team know?" data-note="DC-PRICING-1" hidden></textarea></div><p class="soft">History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on decision:DC-PRICING-1" placeholder="Add a comment" data-comment="decision:DC-PRICING-1"></textarea></details></section>
+<section class="card" id="card-DC-PRICING-2"><h3>2. When a percentage coupon does not divide evenly, what is rounded and which way? <span class="pill settled">settled</span></h3><p class="soft">DC-PRICING-2. At subtotal 101 and 10 percent the two readings charge different totals.</p><label class="opt"><input type="radio" name="opt-DC-PRICING-2" value="a" data-option="1" data-decision="DC-PRICING-2"><strong>Option a: Round the discount down</strong><br><span class="soft">The customer never pays more than the exact discount</span><div class="scroll"><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr><tr><td>percent=10, subtotal_cents=101</td><td class="differs">discount_cents=10, payable_cents=91</td><td>accepts</td></tr></table></div></label><label class="opt"><input type="radio" name="opt-DC-PRICING-2" value="b" data-option="1" data-decision="DC-PRICING-2"><strong>Option b: Floor the discounted total</strong> <span class="pill settled">chosen</span><br><span class="soft">The shipped, proved behaviour; the intent wording is corrected to match it</span><div class="scroll"><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr><tr><td>percent=10, subtotal_cents=101</td><td class="differs">discount_cents=11, payable_cents=90</td><td>accepts</td></tr></table></div></label><p>Settled: option b by Chaminda Wijayasundara (role author) on 2026-12-29. Why: Keep the shipped, proved behaviour; the intent wording is corrected to match it.</p><p>evaluator-agent (Opus 5.6 and Sonnet 5.6 runs) <strong>objects</strong>: The evaluator runs blocked clean pricing over rounding, reading &#x27;the discount is rounded down&#x27; in the earlier intent text; overruled by the author&#x27;s decision.</p><div class="act"><label>To change this, pick an option and say why. <span class="soft" data-count="DC-PRICING-2"></span><textarea rows="2" maxlength="300" data-why="DC-PRICING-2"></textarea></label><div class="row"><button type="button" data-stance="supports" data-decision="DC-PRICING-2">I support this</button><button type="button" data-stance="objects" data-decision="DC-PRICING-2">I object</button><button type="button" data-clear="DC-PRICING-2">Clear my answer</button></div><textarea rows="2" aria-label="Note" placeholder="What should the team know?" data-note="DC-PRICING-2" hidden></textarea></div><p class="soft">History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29; take by evaluator-agent (Opus 5.6 and Sonnet 5.6 runs) on 2026-12-26</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on decision:DC-PRICING-2" placeholder="Add a comment" data-comment="decision:DC-PRICING-2"></textarea></details></section>
+<section class="card" id="card-DC-PRICING-3"><h3>3. Is the legacy behaviour (cutoff checked before the coupon) a bug or an intended change? <span class="pill settled">settled</span></h3><p class="soft">DC-PRICING-3. The differential test allowlists exactly this difference.</p><label class="opt"><input type="radio" name="opt-DC-PRICING-3" value="a" data-option="1" data-decision="DC-PRICING-3"><strong>Option a: Intended change: the cutoff applies to the discounted total</strong> <span class="pill settled">chosen</span><br><span class="soft">The only allowlisted difference between legacy and new</span><div class="scroll"><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr><tr><td>percent=10, subtotal_cents=5000</td><td class="differs">legacy_total_cents=4500, new_total_cents=5000</td><td>accepts</td></tr></table></div></label><label class="opt"><input type="radio" name="opt-DC-PRICING-3" value="b" data-option="1" data-decision="DC-PRICING-3"><strong>Option b: Keep parity with the legacy order</strong><br><span class="soft">No migration difference</span><div class="scroll"><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr><tr><td>percent=10, subtotal_cents=5000</td><td class="differs">legacy_total_cents=4500, new_total_cents=4500</td><td>accepts</td></tr></table></div></label><p>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: The cutoff applies to the discounted total; this is the one allowlisted migration change.</p><div class="act"><label>To change this, pick an option and say why. <span class="soft" data-count="DC-PRICING-3"></span><textarea rows="2" maxlength="300" data-why="DC-PRICING-3"></textarea></label><div class="row"><button type="button" data-stance="supports" data-decision="DC-PRICING-3">I support this</button><button type="button" data-stance="objects" data-decision="DC-PRICING-3">I object</button><button type="button" data-clear="DC-PRICING-3">Clear my answer</button></div><textarea rows="2" aria-label="Note" placeholder="What should the team know?" data-note="DC-PRICING-3" hidden></textarea></div><p class="soft">History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on decision:DC-PRICING-3" placeholder="Add a comment" data-comment="decision:DC-PRICING-3"></textarea></details></section>
+<section class="card" id="card-DC-PRICING-4"><h3>4. What happens above the supported maximum subtotal or above 100 percent? <span class="pill settled">settled</span></h3><p class="soft">DC-PRICING-4. The verified core assumes valid inputs; the boundary must reject the rest.</p><label class="opt"><input type="radio" name="opt-DC-PRICING-4" value="a" data-option="1" data-decision="DC-PRICING-4"><strong>Option a: Reject at the trusted boundary</strong> <span class="pill settled">chosen</span><br><span class="soft">MAX_SUBTOTAL_CENTS = 100_000_000_000; the verified core assumes valid input</span><div class="scroll"><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr><tr><td>percent=10, subtotal_cents=100</td><td>payable_cents=90</td><td>accepts</td></tr><tr><td>percent=10, subtotal_cents=100000000001</td><td class="differs">refused</td><td>rejects</td></tr></table></div></label><label class="opt"><input type="radio" name="opt-DC-PRICING-4" value="b" data-option="1" data-decision="DC-PRICING-4"><strong>Option b: Accept any subtotal</strong><br><span class="soft">Risk of overflow in the verified arithmetic</span><div class="scroll"><table><tr><th>Input</th><th>Output</th><th>Outcome</th></tr><tr><td>percent=10, subtotal_cents=100000000001</td><td class="differs">payable_cents=90000000000</td><td>accepts</td></tr></table></div></label><p>Settled: option a by Chaminda Wijayasundara (role author) on 2026-12-29. Why: The verified core assumes valid input; the trusted boundary rejects the rest.</p><div class="act"><label>To change this, pick an option and say why. <span class="soft" data-count="DC-PRICING-4"></span><textarea rows="2" maxlength="300" data-why="DC-PRICING-4"></textarea></label><div class="row"><button type="button" data-stance="supports" data-decision="DC-PRICING-4">I support this</button><button type="button" data-stance="objects" data-decision="DC-PRICING-4">I object</button><button type="button" data-clear="DC-PRICING-4">Clear my answer</button></div><textarea rows="2" aria-label="Note" placeholder="What should the team know?" data-note="DC-PRICING-4" hidden></textarea></div><p class="soft">History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasundara on 2026-12-29</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on decision:DC-PRICING-4" placeholder="Add a comment" data-comment="decision:DC-PRICING-4"></textarea></details></section>
+<h2>What will be proved, tested and trusted</h2>
+<section class="card"><h3>R1 <span class="pill">prove</span> <span class="pill">critical</span></h3><p>apply_coupon leaves floor(subtotal x (100 - percent) / 100) cents payable for every subtotal &lt;= MAX_SUBTOTAL_CENTS and percent &lt;= 100.</p><p class="soft">reference/src/pricing.rs::apply_coupon. Decisions: DC-PRICING-2</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on requirement:R1" placeholder="Add a comment" data-comment="requirement:R1"></textarea></details></section>
+<section class="card"><h3>R2 <span class="pill">prove</span> <span class="pill">critical</span></h3><p>shipping_fee(total) == 0 exactly when total &gt;= 5000, and 500 otherwise.</p><p class="soft">reference/src/pricing.rs::shipping_fee. Decisions: DC-PRICING-1</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on requirement:R2" placeholder="Add a comment" data-comment="requirement:R2"></textarea></details></section>
+<section class="card"><h3>R3 <span class="pill">prove</span> <span class="pill">critical</span></h3><p>order_total applies the coupon first and then the shipping cutoff to the discounted total.</p><p class="soft">reference/src/pricing.rs::order_total. Decisions: DC-PRICING-1, DC-PRICING-2</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on requirement:R3" placeholder="Add a comment" data-comment="requirement:R3"></textarea></details></section>
+<section class="card"><h3>R4 <span class="pill">trust</span></h3><p>Subtotals above MAX_SUBTOTAL_CENTS or percents above 100 are rejected at the trusted boundary before the verified core runs.</p><p class="soft">no single entrypoint. Decisions: DC-PRICING-4</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on requirement:R4" placeholder="Add a comment" data-comment="requirement:R4"></textarea></details></section>
+<section class="card"><h3>R5 <span class="pill">trust</span></h3><p>External rule text and coupon-percent text are parsed by trusted wrappers with empirical tests.</p><p class="soft">no single entrypoint</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on requirement:R5" placeholder="Add a comment" data-comment="requirement:R5"></textarea></details></section>
+<section class="card"><h3>R6 <span class="pill">test</span></h3><p>The new order total matches the legacy oracle except for the one intended change: the cutoff is checked after the coupon.</p><p class="soft">no single entrypoint. Decisions: DC-PRICING-3</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on requirement:R6" placeholder="Add a comment" data-comment="requirement:R6"></textarea></details></section>
+<section class="card"><h3>R7 <span class="pill">not_applicable</span></h3><p>Latency, memory and side channels.</p><p class="soft">no single entrypoint</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on requirement:R7" placeholder="Add a comment" data-comment="requirement:R7"></textarea></details></section>
 <h2>Assumed, not yet approved</h2>
 <p>None.</p>
-<h2>Approval history</h2><table><tr><th>Event</th><th>By</th><th>Role</th><th>On</th><th>Plan hash</th></tr>
-<tr><td>ready</td><td>Chaminda Wijayasundara</td><td>author</td><td>2026-12-29</td><td>b1c48131b22a</td></tr>
-<tr><td>approved</td><td>Chaminda Wijayasundara</td><td>author</td><td>2026-12-29</td><td>b1c48131b22a</td></tr>
-</table>
-<p>Generated by <code>plan.py</code> from <code>PLAN.json</code>. Do not edit by hand.</p></body></html>
+<h2>Out of scope</h2><ul><li>latency</li><li>memory</li><li>side channels</li></ul>
+<h2>Trusted inputs</h2><ul><li>caller-supplied subtotal and percent text</li></ul>
+<h2>Approval history</h2><p>ready by Chaminda Wijayasundara (role author) on 2026-12-29, plan <code>b1c48131b22a</code></p><p>approved by Chaminda Wijayasundara (role author) on 2026-12-29, plan <code>b1c48131b22a</code></p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on plan" placeholder="Add a comment" data-comment="plan"></textarea></details>
+</main><div id="bar"><div><div id="msg" role="status"></div><div class="row"><label>Name <input type="text" id="by" autocomplete="name"></label><label>Role <input type="text" id="role"></label><button type="button" class="main" data-export="file">Download answers</button><button type="button" data-export="copy">Copy</button></div><div class="soft">Then run <code>plan.py --dir &lt;plan folder&gt; apply --responses plan-responses.json</code></div></div></div><script type="application/json" id="plan-data">{"decisions": [{"id": "DC-PRICING-1", "status": "settled"}, {"id": "DC-PRICING-2", "status": "settled"}, {"id": "DC-PRICING-3", "status": "settled"}, {"id": "DC-PRICING-4", "status": "settled"}], "name": "pricing", "plan_sha256": "b1c48131b22a371e01d41664c6839c29d4143a47c932baecd8251757e8d03051"}</script><script>
+(function(){
+"use strict";
+var data=JSON.parse(document.getElementById("plan-data").textContent),key="plan:"+data.name+":"+data.plan_sha256;
+var state={by:"",role:"",d:{},c:{},approve:false};
+try{state=Object.assign(state,JSON.parse(localStorage.getItem(key)||"{}"));}catch(e){}
+function $(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
+function dec(id){return state.d[id]||(state.d[id]={});}
+function rows(){
+  var out=[],bad=[];
+  data.decisions.forEach(function(d){
+    var a=state.d[d.id]||{};
+    if(a.stance)out.push({event:"take",decision:d.id,stance:a.stance,note:a.note||""});
+    if(a.option){
+      if(!(a.why||"").trim())bad.push(d.id+" needs a reason");
+      if(d.status==="settled")out.push({event:"reopen",decision:d.id});
+      out.push({event:"settle",decision:d.id,option:a.option,why:(a.why||"").trim()});
+    }
+  });
+  Object.keys(state.c).sort().forEach(function(k){
+    if(k.indexOf("resolve:")===0){if(state.c[k])out.push({event:"resolve-comment",comment:k.slice(8)});}
+    else if(state.c[k].trim())out.push({event:"comment",anchor:k,text:state.c[k].trim()});
+  });
+  if(state.approve){out.push({event:"mark-ready"});out.push({event:"approve"});}
+  if(out.length&&!state.by.trim())bad.push("enter your name");
+  if(out.length&&!state.role.trim())bad.push("enter your role");
+  if(state.role.trim().toLowerCase()==="agent")bad.push("an agent cannot answer");
+  return {out:out,bad:bad};
+}
+function draw(){
+  try{localStorage.setItem(key,JSON.stringify(state));}catch(e){}
+  $("[data-stance]").forEach(function(b){b.setAttribute("aria-pressed",String(dec(b.dataset.decision).stance===b.dataset.stance));});
+  $("[data-note]").forEach(function(t){t.hidden=!dec(t.dataset.note).stance;});
+  $("[data-count]").forEach(function(s){s.textContent=300-(dec(s.dataset.count).why||"").length+" characters left";});
+  var r=rows();
+  document.getElementById("msg").textContent=r.bad.length?"To finish: "+r.bad.join("; ")+"."
+    :r.out.length?"Ready to export "+r.out.length+" change"+(r.out.length>1?"s":"")+".":"No answers yet.";
+  $("[data-export]").forEach(function(b){b.disabled=!r.out.length||r.bad.length>0;});
+}
+function text(){
+  return JSON.stringify({schema:"plan-responses/v1",plan:data.name,plan_sha256:data.plan_sha256,by:state.by.trim(),
+    role:state.role.trim(),responses:rows().out},null,2)+"\n";
+}
+document.addEventListener("input",function(e){
+  var t=e.target,ds=t.dataset;
+  if(ds.why)dec(ds.why).why=t.value;
+  else if(ds.note)dec(ds.note).note=t.value;
+  else if(ds.comment)state.c[ds.comment]=t.value;
+  else if(ds.resolve)state.c["resolve:"+ds.resolve]=t.checked;
+  else if(ds.option)dec(ds.decision).option=t.value;
+  else if(t.id==="by"||t.id==="role")state[t.id]=t.value;
+  else if(t.id==="approve")state.approve=t.checked;
+  draw();
+});
+document.addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  if(b.dataset.stance){var a=dec(b.dataset.decision);a.stance=a.stance===b.dataset.stance?"":b.dataset.stance;}
+  if(b.dataset.clear){delete state.d[b.dataset.clear];fill();}
+  if(b.dataset.export==="file"){
+    var u=URL.createObjectURL(new Blob([text()],{type:"application/json"})),l=document.createElement("a");
+    l.href=u;l.download="plan-responses.json";l.click();setTimeout(function(){URL.revokeObjectURL(u);},1000);
+  }
+  draw();
+  if(b.dataset.export==="copy"&&navigator.clipboard)navigator.clipboard.writeText(text()).then(function(){
+    document.getElementById("msg").textContent="Copied. Save it as plan-responses.json.";},function(){
+    document.getElementById("msg").textContent="The browser blocked copying. Use Download instead.";});
+});
+function fill(){
+  document.getElementById("by").value=state.by;document.getElementById("role").value=state.role;
+  var ap=document.getElementById("approve");if(ap)ap.checked=state.approve;
+  $("[data-why]").forEach(function(t){t.value=dec(t.dataset.why).why||"";});
+  $("textarea[data-note]").forEach(function(t){t.value=dec(t.dataset.note).note||"";});
+  $("[data-comment]").forEach(function(t){t.value=state.c[t.dataset.comment]||"";});
+  $("[data-resolve]").forEach(function(t){t.checked=!!state.c["resolve:"+t.dataset.resolve];});
+  $("[data-option]").forEach(function(t){t.checked=dec(t.dataset.decision).option===t.value;});
+}
+fill();draw();
+})();
+</script></body></html>

@@ -18,6 +18,7 @@ For each module/command:
 
 1. Delete build output and test/verifier caches where safe (`target/`, `build/`, `.pytest_cache/`, `.mypy_cache/`, solver caches) or use the stack's clean command. Do not delete source, tests, evidence, or `.git`.
 2. Re-run the exact recorded command (or the closest equivalent with the project's pinned toolchain). Re-capture its evidence with `capture_evidence.py` into the same `evidence/<kind>.json` path, so `exit_code`, output, and source hashes are refreshed from this run. Do not type counts.
+   For Python and TypeScript, re-run `prove.py` with the same `--tests`; it refreshes steps 2-5 for those files.
 3. Re-run `spec_mutate.py` with the existing `mutation-plan.json` to refresh `evidence/spec_mutation.json`.
 4. Re-run `trust_gate.py` against the existing `trust-config.json` **without** `--update-hashes` (so a source change after verification is caught as stale), writing `evidence/trust.json` even if the gate fails so the verdict sees the failure.
 5. Re-run the empirical oracle command(s) and refresh `evidence/oracles.json`.

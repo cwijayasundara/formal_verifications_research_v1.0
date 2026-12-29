@@ -1,0 +1,82 @@
+[
+  {
+    "id": "R1",
+    "module": "cart",
+    "statement": "Python: the subtotal is the exact sum of the prices, for any number of items.",
+    "critical": true,
+    "status": "proven",
+    "evidence": "nagini: proved"
+  },
+  {
+    "id": "R2",
+    "module": "cart",
+    "statement": "Python: a coupon leaves the discounted total rounded down to a whole cent.",
+    "critical": true,
+    "status": "proven",
+    "evidence": "nagini: proved"
+  },
+  {
+    "id": "R3",
+    "module": "cart",
+    "statement": "Python: shipping is free from 5000 cents and costs 500 cents below that.",
+    "critical": true,
+    "status": "proven",
+    "evidence": "nagini: proved"
+  },
+  {
+    "id": "R4",
+    "module": "cart",
+    "statement": "TypeScript: the subtotal is the exact sum of the prices, for any cart of at most 1000 prices of at most 100000000 cents.",
+    "critical": true,
+    "status": "proven",
+    "evidence": "lemmascript: proved"
+  },
+  {
+    "id": "R5",
+    "module": "cart",
+    "statement": "TypeScript: a coupon leaves the discounted total rounded down to a whole cent, for subtotals up to 100000000000 cents.",
+    "critical": true,
+    "status": "proven",
+    "evidence": "lemmascript: proved"
+  },
+  {
+    "id": "R6",
+    "module": "cart",
+    "statement": "TypeScript: shipping is free from 5000 cents and costs 500 cents below that.",
+    "critical": true,
+    "status": "proven",
+    "evidence": "lemmascript: proved"
+  },
+  {
+    "id": "R7",
+    "module": "cart",
+    "statement": "Both languages accept only 0 to 1000 whole prices from 0 to 100000000 cents and a whole coupon percent from 0 to 100, and refuse the whole request otherwise. Numbers are judged after JSON parsing, which rounds digits beyond double precision.",
+    "critical": false,
+    "status": "tested",
+    "evidence": "tests/cart.test.ts and tests/test_cart.py, from one shared case list"
+  },
+  {
+    "id": "R8",
+    "module": "cart",
+    "statement": "Python: the amount to pay is the discounted total plus shipping decided on the discounted total, and zero for an empty cart.",
+    "critical": true,
+    "status": "proven",
+    "evidence": "nagini: proved"
+  },
+  {
+    "id": "R9",
+    "module": "cart",
+    "statement": "TypeScript: the amount to pay is the discounted total plus shipping decided on the discounted total, and zero for an empty cart, for any cart of at most 1000 prices of at most 100000000 cents.",
+    "critical": true,
+    "status": "proven",
+    "evidence": "lemmascript: proved"
+  },
+  {
+    "id": "R10",
+    "module": "cart",
+    "statement": "Both languages give the same answer, or both refuse, for the same request text.",
+    "critical": false,
+    "status": "tested",
+    "evidence": "tests/test_cart.py::test_both_languages_give_the_same_answer"
+  }
+]

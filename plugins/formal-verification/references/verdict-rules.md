@@ -6,6 +6,10 @@
 
 - `evidence/requirements.json`: non-empty list of `{id, module, statement, critical, status, evidence, notes}`. `status` must be `proven`, `tested`, `trusted`, or `not_applicable`.
 - `evidence/proof.json` (kind `proof`): captured verifier run with `exit_code`, optional `errors`, `source_hashes`.
+- `evidence/proof.python.json`, `evidence/proof.typescript.json`: written by `prove.py`; also carry per-function `status` and the proof's `assumptions`.
+- `evidence/examples.json`: worked examples run on the code and proved from the contract (`prove.py`).
+- `evidence/oracles.json`: the captured test run behind every `tested` requirement.
+- `verification/approvers.json`: `{"people": [{"name", "github"}]}`, kept by people. With `--base` it is read from that ref, so a change cannot add its own approver.
 - `evidence/model_check.json` (kind `model_check`): captured TLC/model checker run with `exit_code`, optional `violations`, `source_hashes`.
 - `evidence/trace_replay.json` (kind `trace_replay`): captured replay run with `exit_code`, optional `divergences`, `source_hashes`.
 - `evidence/trust.json`: output of `trust_gate.py` with `ok`, `escapes`, `trusted_boundaries`, `verified_sources`, `findings`.
@@ -23,14 +27,26 @@
 6. Trust gate evidence is missing, or `ok` is false, or there are proof escapes, or a trusted boundary lacks an existing empirical test, or a verified source in trust evidence changed after the gate ran.
 7. Spec-mutation evidence is missing, or a surviving mutant is not approved in `approved_equivalents.json` with a non-empty `approved_by`, `reviewer_model_family`, and `reason`.
 
-8. The plan gate fails (`plan.py gate`): `PLAN.json` is missing or has findings; the plan is not effectively `approved` (no approval, edited after approval, or converted to draft); an evidence requirement is not in the plan; a plan requirement other than `not_applicable` has no evidence; a `prove` requirement's `entrypoint.file` is not in the passing formal evidence; a tracked file is listed by no requirement (unplanned change); `source_commit` is set and differs from HEAD.
+8. The plan gate fails (`plan.py gate`): `PLAN.json` is missing or has findings; the plan is not effectively `approved` (no approval, edited after approval, or converted to draft); an evidence requirement is not in the plan; a plan requirement other than `not_applicable` has no evidence; a `prove` requirement's `entrypoint.file` is not in the passing formal evidence; a tracked file is listed by no requirement (unplanned change).
+9. Since `source_commit` (or `--base`), a code file in scope changed that no requirement lists, whether or not any evidence tracks it. Scope is the plan's `scope` globs, or by default the folders of the listed files. Planned files may change: that is the implementation.
+10. A requirement's evidence has a different statement or `critical` flag than the plan, or reports `not_applicable` where the plan does not.
+11. Someone settled or approved who is not in `approvers.json`. With `--require-identity`, the approver's own GitHub account has not approved the pull request, or approved it before the plan last changed. The person who opened the pull request cannot attest it.
+12. A `prove` entrypoint in Python or TypeScript has no function reported `proved` or `confirmed`.
+13. A worked example fails on the code; a settled example is not provable from the contract; or a rejected option's example is not refuted.
+14. A requirement is `tested` without a passing, current `oracles.json`; or spec mutation killed nothing.
 
 ## PARTLY PROVEN (no NOT PROVEN failures, but any)
 
 1. A `critical` requirement is `tested` or `trusted` rather than `proven`.
 2. A surviving spec mutant was accepted by a human as equivalent with an independent reviewer model family.
 3. An open or reopened decision is attached to a requirement (listed in the receipt as assumed, not approved).
-4. Fewer than two model families approved the plan in `readiness.reviews`.
+4. Fewer than two model families approved the current plan content (each review records the plan hash it saw), or a reviewer's latest verdict is `findings`.
+5. An objection is unanswered (the objector can support it later, or a person settles again), or a comment is unresolved.
+6. A requirement is weaker than planned, or was only `confirmed` by CrossHair.
+7. The proof rests on an assumption that `trusted_inputs` does not name as `<id>:`, such as `js-number:`.
+8. `approvers.json` is missing, the plan has no `source_commit`, the approval predates `source_commit` binding, or a Python or TypeScript decision has no `binding`.
+
+`proof_pack.py --fail-under PROVEN|PARTLY` turns the verdict into an exit code for CI.
 
 ## PROVEN (none of the above)
 

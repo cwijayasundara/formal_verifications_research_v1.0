@@ -1,0 +1,391 @@
+{
+  "mutants": [
+    {
+      "id": "PM-src/cart.py:25:13-0->1",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "line": 25,
+      "description": "subtotal, line 25: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:26:9-0->1",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "line": 26,
+      "description": "subtotal, line 26: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:27:13-<-><=",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "line": 27,
+      "description": "subtotal, line 27: < becomes <=",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:27:13-<->>=",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "line": 27,
+      "description": "subtotal, line 27: < becomes >=",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:35:15-+=->-=",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "line": 35,
+      "description": "subtotal, line 35: += becomes -=",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:36:11-+=->-=",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "line": 36,
+      "description": "subtotal, line 36: += becomes -=",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:36:14-1->2",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "line": 36,
+      "description": "subtotal, line 36: 1 becomes 2",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:47:27-*->+",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "line": 47,
+      "description": "apply_coupon, line 47: * becomes +",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:47:30-100->101",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "line": 47,
+      "description": "apply_coupon, line 47: 100 becomes 101",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:47:34--->+",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "line": 47,
+      "description": "apply_coupon, line 47: - becomes +",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:47:45-//->*",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "line": 47,
+      "description": "apply_coupon, line 47: // becomes *",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:47:48-100->101",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "line": 47,
+      "description": "apply_coupon, line 47: 100 becomes 101",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:55:12-0->1",
+      "file": "src/cart.py",
+      "symbol": "shipping_fee",
+      "line": 55,
+      "description": "shipping_fee, line 55: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:55:29->=-><",
+      "file": "src/cart.py",
+      "symbol": "shipping_fee",
+      "line": 55,
+      "description": "shipping_fee, line 55: >= becomes <",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:55:29->=->>",
+      "file": "src/cart.py",
+      "symbol": "shipping_fee",
+      "line": 55,
+      "description": "shipping_fee, line 55: >= becomes >",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:69:20-==->!=",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "line": 69,
+      "description": "amount_due, line 69: == becomes !=",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:69:23-0->1",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "line": 69,
+      "description": "amount_due, line 69: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:70:16-0->1",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "line": 70,
+      "description": "amount_due, line 70: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.py:72:23-+->-",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "line": 72,
+      "description": "amount_due, line 72: + becomes -",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:18:15-0->1",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "line": 18,
+      "description": "subtotal, line 18: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:19:11-0->1",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "line": 19,
+      "description": "subtotal, line 19: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:20:12-<-><=",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "line": 20,
+      "description": "subtotal, line 20: < becomes <=",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:20:12-<->>=",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "line": 20,
+      "description": "subtotal, line 20: < becomes >=",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:25:19-+->-",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "line": 25,
+      "description": "subtotal, line 25: + becomes -",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:26:11-+->-",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "line": 26,
+      "description": "subtotal, line 26: + becomes -",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:26:13-1->2",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "line": 26,
+      "description": "subtotal, line 26: 1 becomes 2",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:37:36-*->+",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "line": 37,
+      "description": "applyCoupon, line 37: * becomes +",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:37:39-100->101",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "line": 37,
+      "description": "applyCoupon, line 37: 100 becomes 101",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:37:43--->+",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "line": 37,
+      "description": "applyCoupon, line 37: - becomes +",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:37:55-/->*",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "line": 37,
+      "description": "applyCoupon, line 37: / becomes *",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:37:57-100->101",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "line": 37,
+      "description": "applyCoupon, line 37: 100 becomes 101",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:44:21->=-><",
+      "file": "src/cart.ts",
+      "symbol": "shippingFee",
+      "line": 44,
+      "description": "shippingFee, line 44: >= becomes <",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:44:21->=->>",
+      "file": "src/cart.ts",
+      "symbol": "shippingFee",
+      "line": 44,
+      "description": "shippingFee, line 44: >= becomes >",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:44:46-0->1",
+      "file": "src/cart.ts",
+      "symbol": "shippingFee",
+      "line": 44,
+      "description": "shippingFee, line 44: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:54:21-===->!==",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "line": 54,
+      "description": "amountDue, line 54: === becomes !==",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:54:25-0->1",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "line": 54,
+      "description": "amountDue, line 54: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:54:35-0->1",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "line": 54,
+      "description": "amountDue, line 54: 0 becomes 1",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    },
+    {
+      "id": "PM-src/cart.ts:56:21-+->-",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "line": 56,
+      "description": "amountDue, line 56: + becomes -",
+      "killer": "verifier",
+      "reason": "",
+      "status": "killed"
+    }
+  ],
+  "summary": {
+    "total": 38,
+    "killed": 38,
+    "survived": 0,
+    "unviable": 0,
+    "survivors": []
+  }
+}

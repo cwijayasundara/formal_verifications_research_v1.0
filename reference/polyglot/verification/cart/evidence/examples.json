@@ -1,0 +1,611 @@
+{
+  "runtime": [
+    {
+      "decision": "DC-CART-1",
+      "option": "b",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "args": [
+        101,
+        10
+      ],
+      "outcome": "accepts",
+      "expected": 90,
+      "assumed": false,
+      "actual": {
+        "value": 90
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-1",
+      "option": "b",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "args": [
+        101,
+        100
+      ],
+      "outcome": "accepts",
+      "expected": 0,
+      "assumed": false,
+      "actual": {
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-2",
+      "option": "a",
+      "file": "src/cart.py",
+      "symbol": "shipping_fee",
+      "args": [
+        5000
+      ],
+      "outcome": "accepts",
+      "expected": 0,
+      "assumed": false,
+      "actual": {
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-2",
+      "option": "a",
+      "file": "src/cart.py",
+      "symbol": "shipping_fee",
+      "args": [
+        4999
+      ],
+      "outcome": "accepts",
+      "expected": 500,
+      "assumed": false,
+      "actual": {
+        "value": 500
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-3",
+      "option": "a",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "args": [
+        []
+      ],
+      "outcome": "accepts",
+      "expected": 0,
+      "assumed": false,
+      "actual": {
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-3",
+      "option": "a",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "args": [
+        [
+          1999,
+          501
+        ]
+      ],
+      "outcome": "accepts",
+      "expected": 2500,
+      "assumed": false,
+      "actual": {
+        "value": 2500
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-4",
+      "option": "a",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "args": [
+        [],
+        0
+      ],
+      "outcome": "accepts",
+      "expected": 0,
+      "assumed": false,
+      "actual": {
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-4",
+      "option": "a",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "args": [
+        [
+          5555
+        ],
+        10
+      ],
+      "outcome": "accepts",
+      "expected": 5499,
+      "assumed": false,
+      "actual": {
+        "value": 5499
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-1",
+      "option": "b",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "args": [
+        101,
+        10
+      ],
+      "outcome": "accepts",
+      "expected": 90,
+      "assumed": false,
+      "actual": {
+        "value": 90
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-1",
+      "option": "b",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "args": [
+        101,
+        100
+      ],
+      "outcome": "accepts",
+      "expected": 0,
+      "assumed": false,
+      "actual": {
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-2",
+      "option": "a",
+      "file": "src/cart.ts",
+      "symbol": "shippingFee",
+      "args": [
+        5000
+      ],
+      "outcome": "accepts",
+      "expected": 0,
+      "assumed": false,
+      "actual": {
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-2",
+      "option": "a",
+      "file": "src/cart.ts",
+      "symbol": "shippingFee",
+      "args": [
+        4999
+      ],
+      "outcome": "accepts",
+      "expected": 500,
+      "assumed": false,
+      "actual": {
+        "value": 500
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-3",
+      "option": "a",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "args": [
+        []
+      ],
+      "outcome": "accepts",
+      "expected": 0,
+      "assumed": false,
+      "actual": {
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-3",
+      "option": "a",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "args": [
+        [
+          1999,
+          501
+        ]
+      ],
+      "outcome": "accepts",
+      "expected": 2500,
+      "assumed": false,
+      "actual": {
+        "value": 2500
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-4",
+      "option": "a",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "args": [
+        [],
+        0
+      ],
+      "outcome": "accepts",
+      "expected": 0,
+      "assumed": false,
+      "actual": {
+        "value": 0
+      },
+      "ok": true
+    },
+    {
+      "decision": "DC-CART-4",
+      "option": "a",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "args": [
+        [
+          5555
+        ],
+        10
+      ],
+      "outcome": "accepts",
+      "expected": 5499,
+      "assumed": false,
+      "actual": {
+        "value": 5499
+      },
+      "ok": true
+    }
+  ],
+  "contract": [
+    {
+      "id": "TWIN-DC-CART-1-a-0@src/cart.py",
+      "decision": "DC-CART-1",
+      "role": "twin",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "args": [
+        101,
+        10
+      ],
+      "value": 91,
+      "assumed": false,
+      "state": "rejected",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-1-b-0@src/cart.py",
+      "decision": "DC-CART-1",
+      "role": "spot",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "args": [
+        101,
+        10
+      ],
+      "value": 90,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-1-b-1@src/cart.py",
+      "decision": "DC-CART-1",
+      "role": "spot",
+      "file": "src/cart.py",
+      "symbol": "apply_coupon",
+      "args": [
+        101,
+        100
+      ],
+      "value": 0,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-2-a-0@src/cart.py",
+      "decision": "DC-CART-2",
+      "role": "spot",
+      "file": "src/cart.py",
+      "symbol": "shipping_fee",
+      "args": [
+        5000
+      ],
+      "value": 0,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-2-a-1@src/cart.py",
+      "decision": "DC-CART-2",
+      "role": "spot",
+      "file": "src/cart.py",
+      "symbol": "shipping_fee",
+      "args": [
+        4999
+      ],
+      "value": 500,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "TWIN-DC-CART-2-b-0@src/cart.py",
+      "decision": "DC-CART-2",
+      "role": "twin",
+      "file": "src/cart.py",
+      "symbol": "shipping_fee",
+      "args": [
+        5000
+      ],
+      "value": 500,
+      "assumed": false,
+      "state": "rejected",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-3-a-0@src/cart.py",
+      "decision": "DC-CART-3",
+      "role": "spot",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "args": [
+        []
+      ],
+      "value": 0,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-3-a-1@src/cart.py",
+      "decision": "DC-CART-3",
+      "role": "spot",
+      "file": "src/cart.py",
+      "symbol": "subtotal",
+      "args": [
+        [
+          1999,
+          501
+        ]
+      ],
+      "value": 2500,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-4-a-0@src/cart.py",
+      "decision": "DC-CART-4",
+      "role": "spot",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "args": [
+        [],
+        0
+      ],
+      "value": 0,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-4-a-1@src/cart.py",
+      "decision": "DC-CART-4",
+      "role": "spot",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "args": [
+        [
+          5555
+        ],
+        10
+      ],
+      "value": 5499,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "TWIN-DC-CART-4-b-0@src/cart.py",
+      "decision": "DC-CART-4",
+      "role": "twin",
+      "file": "src/cart.py",
+      "symbol": "amount_due",
+      "args": [
+        [],
+        0
+      ],
+      "value": 500,
+      "assumed": false,
+      "state": "rejected",
+      "ok": true
+    },
+    {
+      "id": "TWIN-DC-CART-1-a-0@src/cart.ts",
+      "decision": "DC-CART-1",
+      "role": "twin",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "args": [
+        101,
+        10
+      ],
+      "value": 91,
+      "assumed": false,
+      "state": "rejected",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-1-b-0@src/cart.ts",
+      "decision": "DC-CART-1",
+      "role": "spot",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "args": [
+        101,
+        10
+      ],
+      "value": 90,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-1-b-1@src/cart.ts",
+      "decision": "DC-CART-1",
+      "role": "spot",
+      "file": "src/cart.ts",
+      "symbol": "applyCoupon",
+      "args": [
+        101,
+        100
+      ],
+      "value": 0,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-2-a-0@src/cart.ts",
+      "decision": "DC-CART-2",
+      "role": "spot",
+      "file": "src/cart.ts",
+      "symbol": "shippingFee",
+      "args": [
+        5000
+      ],
+      "value": 0,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-2-a-1@src/cart.ts",
+      "decision": "DC-CART-2",
+      "role": "spot",
+      "file": "src/cart.ts",
+      "symbol": "shippingFee",
+      "args": [
+        4999
+      ],
+      "value": 500,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "TWIN-DC-CART-2-b-0@src/cart.ts",
+      "decision": "DC-CART-2",
+      "role": "twin",
+      "file": "src/cart.ts",
+      "symbol": "shippingFee",
+      "args": [
+        5000
+      ],
+      "value": 500,
+      "assumed": false,
+      "state": "rejected",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-3-a-0@src/cart.ts",
+      "decision": "DC-CART-3",
+      "role": "spot",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "args": [
+        []
+      ],
+      "value": 0,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-3-a-1@src/cart.ts",
+      "decision": "DC-CART-3",
+      "role": "spot",
+      "file": "src/cart.ts",
+      "symbol": "subtotal",
+      "args": [
+        [
+          1999,
+          501
+        ]
+      ],
+      "value": 2500,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-4-a-0@src/cart.ts",
+      "decision": "DC-CART-4",
+      "role": "spot",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "args": [
+        [],
+        0
+      ],
+      "value": 0,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "SPOT-DC-CART-4-a-1@src/cart.ts",
+      "decision": "DC-CART-4",
+      "role": "spot",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "args": [
+        [
+          5555
+        ],
+        10
+      ],
+      "value": 5499,
+      "assumed": false,
+      "state": "held",
+      "ok": true
+    },
+    {
+      "id": "TWIN-DC-CART-4-b-0@src/cart.ts",
+      "decision": "DC-CART-4",
+      "role": "twin",
+      "file": "src/cart.ts",
+      "symbol": "amountDue",
+      "args": [
+        [],
+        0
+      ],
+      "value": 500,
+      "assumed": false,
+      "state": "rejected",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

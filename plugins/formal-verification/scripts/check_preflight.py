@@ -82,6 +82,14 @@ def main() -> int:
     for candidate in sorted(root.glob(".tools/verus-*/verus")):
         if os.access(candidate, os.X_OK) and not tools["verus"]["available"]:
             tools["verus"] = {"available": True, "path": str(candidate), "version": "local .tools", "note": "found in .tools"}
+    # Python and TypeScript verifiers installed by fetch_provers.py.
+    base = next((p / ".tools/polyglot" for p in (root, *root.parents) if (p / ".tools/polyglot").is_dir()), root / ".tools/polyglot")
+    for name, rel in (("nagini", "nagini/bin/nagini"), ("crosshair", "crosshair/bin/crosshair"),
+                      ("lemmascript", "npm/node_modules/.bin/lsc"), ("dafny", "dafny/dafny")):
+        if (base / rel).exists():
+            tools[name] = {"available": True, "path": str(base / rel), "version": "pinned by fetch_provers.py", "note": "local .tools/polyglot"}
+        elif name not in tools:
+            tools[name] = {"available": False, "path": None, "version": "", "note": "a person approves fetch_provers.py --yes"}
     jar = root / ".tools" / "tla2tools.jar"
     if jar.exists():
         tools["tla2tools"] = {"available": True, "path": str(jar), "version": "local .tools", "note": "java required for TLC"}
