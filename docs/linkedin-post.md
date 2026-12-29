@@ -12,7 +12,7 @@ If one agent wrote both the code and the tests, both can share the same mistake.
 
 So I looked at two ways of checking agent-written code: running it (empirical verification) and proving things about it (formal verification). I directed an AI coding agent to build a small reference project with 12 planted bugs, then measured which checks caught which.
 
-🔹 Tests alone caught 8 of 12
+🔹 Tests alone caught 8 of 12 (9 with an example test I had removed as redundant)
 🔹 The formal layer (proofs, plus tests generated from a checked model) also caught 8 of 12, but not the same 8
 🔹 Together they caught all 12
 

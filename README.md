@@ -23,7 +23,7 @@ A research package, formal-verification white paper, runnable reference harness 
 
 ## Measured results (ProofLab, 2026-12-20; Phase 3 added 2026-12-21; maintainability sensors added 2026-12-22)
 
-- Seeded defects: **8/12** detected by the durable empirical layer → **12/12** with the formal layer; clean baseline passes every stage.
+- Seeded defects: **8/12** detected by the durable empirical layer → **12/12** with the formal layer; clean baseline passes every stage. Restoring the example tests that were pruned as redundant lifts the empirical layer to **9/12**, which is the fairer comparison.
 - Verus: **14 verified, 0 errors** in ProofLab (+2,408 verified in `vstd`); 7 SPOTs; 0 proof escapes.
 - TLA+/TLC: **49 distinct states**, depth 9, 0 invariant violations; **95 traces / 332 steps / 0 divergences** replayed.
 - Spec-clause mutation: **9/9 killed**, 0 survived.
@@ -98,7 +98,7 @@ Expected green markers:
 | Polyglot harnesses | Python **21 tests**, TypeScript **21 tests**; cross-language DST parity |
 | Contract prover | **96 tests**; clean/buggy example CLI checks pass |
 | Maintainability sensors | **9 tests**; clean baseline pass (0 findings, 0 suppressions); synthetic gap fixture flags **1/3**; cargo-mutants report `19 tested / 18 caught / 0 missed / 1 unviable` |
-| Formal layer | Verus `verification results:: 14 verified, 0 errors` for `prooflab` (+`2408 verified, 0 errors` for `vstd`); TLC **49 distinct states**, depth **9**; trace replay **95 traces / 332 steps / 0 divergences**; spec mutation **9/9 killed**; seeded defects **8/12 → 12/12** |
+| Formal layer | Verus `verification results:: 14 verified, 0 errors` for `prooflab` (+`2408 verified, 0 errors` for `vstd`); TLC **49 distinct states**, depth **9**; trace replay **95 traces / 332 steps / 0 divergences**; spec mutation **9/9 killed**; seeded defects **8/12 → 12/12** (**9/12** with the pruned examples restored) |
 | Gates & hygiene | stamp gate **7/7**, receipt **4/4**, trust gate **6/6**, TCB audit **6/6**, diff checklist **4/4**; code mutation **18 caught / 1 unviable / 0 missed** |
 | DST & fuzzing | `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90 (rust=python=ts)`; 200-seed sweep **705 write failures / 2,510 reloads / 0 violations**; boundary fuzz **0 failures** |
 | Plugin tests | `Ran 94 tests ... OK` (scripts) and `Ran 9 tests ... OK` (structure) |

@@ -4,6 +4,7 @@ This directory contains a **seeded** defect benchmark, not historical production
 
 - `defects.json`: 12 single-edit defects (6 pricing, 6 auth) applied to a scratch copy of `reference/`. Each defect names its decision-card origin (or public boundary-condition pattern) and its intended detection layer.
 - **v1 empirical stage:** `cargo test --test property --test differential --test auth_tests --test trusted_boundary`. Example-based `unit_baseline` tests are excluded from the benchmark stage because Task 9 prunes four tests strictly superseded by the formal proof; the durable empirical layer is the property/differential/auth/boundary suite.
+- **v1 with examples (added 2026-12-29):** v1 result OR `cargo test --test pruned_examples`, the unit examples as they stood before pruning (`pruned_examples.rs`, copied into the scratch crate only). It catches 9 of 12 against 8 for v1, because one pruned test checks exactly $50.00. Recorded as `v1_with_examples`; it does not change v1 or v2.
 - **v2 formal stage:** v1 result OR pricing defects caught by `cargo verus verify` OR auth defects caught by `cargo test --test trace_replay` (TLA+-generated traces).
 - **Clean baseline:** the unmodified crate must pass every stage (no false positives).
 
