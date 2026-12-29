@@ -122,8 +122,8 @@ None.
 
 ## Trusted inputs
 
-- js-number: whole numbers within the contract limits, enforced by parsePrices and parsePercent and tested
-- python-types: a list of whole numbers and a whole percent, enforced by parse_prices and parse_percent and tested
+- js-number: whole numbers within the contract limits, enforced by parsePrices and parsePercent and tested (not signed off)
+- python-types: a list of whole numbers and a whole percent, enforced by parse_prices and parse_percent and tested (not signed off)
 
 ## Approval
 

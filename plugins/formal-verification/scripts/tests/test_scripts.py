@@ -924,6 +924,71 @@ class PlanGateTests(unittest.TestCase):
         self.assertNotIn("verification/demo/PLAN.json", json.loads((self.ev / "proof.json").read_text())["source_hashes"])
 
 
+class TrustSignoffTests(unittest.TestCase):
+    """Each trusted input is accepted or rejected by a person, one at a time."""
+    _pdir, _fixture, _approve, _mutate = PlanGateTests._pdir, staticmethod(PlanGateTests._fixture), PlanGateTests._approve, PlanGateTests._mutate
+    _write_proof_fixture = PlanGateTests._write_proof_fixture
+    TEXT = "js-number: whole cents only; parse_prices enforces it"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self._write_proof_fixture()
+        self._mutate(lambda d: d.update(trusted_inputs=[self.TEXT, "The clock is right"]))
+
+    def _sign(self, trust, stance="accepts", by="Ana", role="author", note=""):
+        return run("plan.py", "--dir", str(self._pdir()), "sign-trust", "--trust", trust, "--stance", stance,
+                   "--note", note, "--by", by, "--role", role)
+
+    def _gate(self):
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        v = json.loads((self._pdir() / "VERDICT.json").read_text())
+        return v["overall"], json.dumps(v)
+
+    def test_every_trusted_input_needs_its_own_signoff(self):
+        self.assertEqual(self._gate()[0], "PARTLY PROVEN")
+        self.assertEqual(self._sign("js-number").returncode, 0)
+        overall, text = self._gate()
+        self.assertEqual(overall, "PARTLY PROVEN")
+        self.assertIn("trusted input T2 is not signed off", text)
+        self.assertNotIn("trusted input js-number", text)
+        self.assertEqual(self._sign("T2").returncode, 0)
+        self.assertEqual(self._gate()[0], "PROVEN")      # and signing did not undo the approval
+        run("receipt.py", "--root", str(self.root), "--name", "demo", check=True)
+        self.assertIn("js-number accepted by Ana", (self._pdir() / "RECEIPT.md").read_text())
+
+    def test_rejection_edit_and_stranger_all_count(self):
+        self.assertEqual(self._sign("js-number", by="bot", role="agent").returncode, 1)
+        self.assertEqual(self._sign("nope").returncode, 1)
+        self.assertEqual(self._sign("T2", stance="rejects").returncode, 1)          # needs a reason
+        self._sign("js-number"), self._sign("T2")
+        self.assertEqual(self._sign("T2", stance="rejects", note="NTP can drift").returncode, 0)
+        self.assertIn("trusted input T2 is rejected by Ana", self._gate()[1])
+        self._sign("T2")
+        self.assertEqual(self._gate()[0], "PROVEN")
+        self._mutate(lambda d: d.update(trusted_inputs=[self.TEXT + ", mostly", "The clock is right"]))
+        self.assertIn("trusted input js-number is not signed off", self._gate()[1])
+        self._sign("js-number", by="Mallory")
+        overall, text = self._gate()
+        self.assertEqual(overall, "NOT PROVEN")
+        self.assertIn("'Mallory' settled, approved or signed off", text)
+
+    def test_page_shows_a_card_for_each_and_applies_the_answers(self):
+        data = plan.load_plan(self._pdir())
+        html = plan.render_html(data)
+        self.assertEqual(html.count('data-sign="accepts"'), 2)
+        self.assertIn('id="trust-js-number"', html)
+        answers = {"schema": "plan-responses/v1", "plan_sha256": plan.plan_hash(data), "by": "Ana", "role": "author",
+                   "responses": [{"event": "sign-trust", "trust": "js-number", "stance": "accepts"},
+                                 {"event": "comment", "anchor": "trust:T2", "text": "Which clock?"}]}
+        updated, refused = plan.apply_responses(data, answers, "2026-12-29")
+        self.assertEqual(refused, [])
+        self.assertEqual(plan.trust_items(updated)[0]["accepted_by"], ["Ana"])
+        self.assertEqual(plan.effective_state(updated), "approved")
+        self.assertIn("accepted by Ana", plan.render_html(updated))
+
+
 class PlanDiffTests(unittest.TestCase):
     """plan.py diff: what changed since the last approval (Task 6)."""
 

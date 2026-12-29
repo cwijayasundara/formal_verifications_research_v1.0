@@ -106,9 +106,9 @@ Removed example tests strictly superseded by the Verus contracts + SPOTs: `coupo
 ### Maintainability sensors (demo; added 2026-12-22)
 
 Commands:
-- `python3 reference/scripts/sensors.test.py` → **9/9 passed**
+- `python3 reference/scripts/sensors.test.py` → **11/11 passed**
 - `python3 reference/scripts/sensors.py run --json` → exit 0
-- `python3 reference/scripts/sensors.py gap --json` → report only (synthetic fixture)
+- `python3 reference/scripts/sensors.py gap --json` → report only, on the measured data below
 - `python3 reference/scripts/sensors.py mutation-report` → reads actual cargo-mutants `outcomes.json`
 - `python3 reference/scripts/sensors.py run --history <tmp> && sensors.py trends --history <tmp>`
 
@@ -116,7 +116,8 @@ Commands:
 | --- | --- |
 | Lint thresholds (`reference/python/prooflab/*.py`) | **pass**, 0 findings, 0 suppressions; thresholds 200 file lines / 120 function lines / 6 args / 35 cyclomatic (current max: 183 / 110 / 4 / 30) |
 | Dependency/layer rule `core-no-simulation` | **pass**, 0 findings; core modules (`auth`, `boundary`, `pricing`, `pricing_legacy`, `rng`) do not import `prooflab.dst`/`fuzz`/CLIs |
-| Coverage-mutation gap (synthetic fixture, labeled `synthetic: true`) | **flagged 1/3**: `src/mappers.ts` (statement 1.0, branch 0.75, 13/13 survivors) flagged; `src/routes.ts` (1.0, 0/8) and `src/legacy.ts` (0.4, 3/5) not flagged |
+| Coverage gap (measured 2026-12-29) | **flagged 4/6**, 12 of 144 changes unnoticed; see "Coverage gap" below |
+| Coverage gap rules (synthetic fixture, now only for the sensor's own tests) | **flagged 1/3**: `src/mappers.ts` (statement 1.0, branch 0.75, 13/13 survivors) flagged; `src/routes.ts` (1.0, 0/8) and `src/legacy.ts` (0.4, 3/5) not flagged |
 | Cargo-mutants report (actual outcomes) | `tested=19 caught=18 missed=0 timeout=0 unviable=1`; `src/auth.rs` only; `src/pricing.rs: 0 mutants generated` (Verus macro blind spot) |
 | Sensor history/trends demo (temp history, two clean baseline runs) | run 1 `delta=none`, run 2 `delta=same`; both sensors `failures=0` → `never failed: candidate to prune` (baseline has no seeded sensor violations yet) |
 
@@ -274,12 +275,29 @@ Command: `bash reference/scripts/polyglot-check.sh` (Nagini 1.3.1; LemmaScript 0
 - **Worked examples:** 16/16 on the running code and 22/22 from the contract, of which 6 are rejected options that the verifier refuted.
 - **Body mutants:** 38 killed, 0 survived, 0 unviable.
 - **Parity:** 2,000 random carts plus every shared boundary case give the same answer in both languages.
-- **Verdict:** PARTLY PROVEN. Both plan reviewers were Claude models (`claude-opus-5-6`, `claude-sonnet-5-6`), and two different families must approve. Claude chose the decisions and recorded the approval on the author's instruction of 2026-12-29.
+- **Verdict:** PARTLY PROVEN. Both plan reviewers were Claude models (`claude-opus-5-6`, `claude-sonnet-5-6`), and two different families must approve. Since plugin 1.4.0 the two trusted inputs also need a person's sign-off, which nobody has given. Claude chose the decisions and recorded the approval on the author's instruction of 2026-12-29.
 - **What review found and proof did not:** the first version proved three functions and passed every check, but no requirement covered the amount to pay, the coupon percent or Python input. Both reviewers found all three; the plan and code were revised and approved again.
 - **Sabotage:** a scratch copy of the first version, with a made-up approver and made-up reviews, reached PROVEN. In that copy a wrong cutoff, a removed postcondition, `//@ skip` and `Assume(False)` were each NOT PROVEN.
 - **Suites:** plugin scripts **94 tests**, structure **9**, pilot plans **3**, coverage matrix **3**; `ci-local: ok`.
 - **Limits:** one small pure module written for this pilot. The proofs assume whole, safe-range JavaScript numbers and correctly typed Python values, which `boundary.ts` and `boundary.py` check. Code that calls the core directly must meet the contracts itself.
 - **Existing pilots:** the `pricing` and `auth` plans stay approved, but under the 1.2.0 gate they also need `approvers.json` and a fresh approval before they could be PROVEN.
+
+## Coverage gap (2026-12-29)
+
+Command: `bash reference/scripts/test-gap.sh` (about 50 s; writes `reference/evaluation/coverage-gap.json`). It runs the Python and TypeScript suites once for line coverage, then once per small code change. It is not in CI, and a person starts it, because it repeats the full suites.
+
+| File | Lines run | Changes unnoticed |
+| --- | --- | --- |
+| `python/prooflab/pricing.py` | 95% | 0 of 23 |
+| `python/prooflab/auth.py` | 97% | **4 of 26** |
+| `python/prooflab/boundary.py` | 100% | **1 of 19** |
+| `ts/src/pricing.ts` | 92% | **3 of 28** |
+| `ts/src/auth.ts` | 97% | **4 of 30** |
+| `ts/src/boundary.ts` | 100% | 0 of 18 |
+
+- **What the tests miss:** in both languages, a token whose expiry is exactly the largest allowed number, which error a second revoke gives, and expiring a token that is not due. Python also misses the letter `z` in a coupon code; TypeScript misses a subtotal of 0 and a negative or fractional total.
+- **Not fixed yet:** the tests are unchanged, so this is the state as found.
+- **Limits:** line coverage only, no branch coverage. Changes are to comparisons, arithmetic, and/or, and whole numbers, on lines the tests run.
 
 ## Local CI aggregation
 
@@ -296,5 +314,5 @@ Runs stamp tests, `verify.sh`, Python/TypeScript harnesses, DST replay/sweep, bo
 - **Verus TCB and toolchain.** Trust in Verus, Z3, Rust/rustc, `vstd`, and the pinned toolchain is assumed; the manifest only guards against edits to the verified source after verification.
 - **cargo-mutants macro blind spot.** `cargo-mutants` produced no mutants for `src/pricing.rs` because of the `verus!` macro; spec mutation and seeded defects cover that module. The one auth mutant that did not compile was classified unviable.
 - **Observe mode only.** The stamp gate ran in tests in all modes; the PR/commit gate is configured in `observe` mode in CI as required by Observe-Before-Enforce. Org-level exit gates in `docs/implementation-plan.md` are not claimed.
-- **Maintainability sensors are a narrow demo.** Lint/dependency checks cover Python `reference/python/prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity/coupling review was run; and no durable real sensor-state history exists yet. Sensor suppressions and threshold raises are visible exceptions and should be treated as review entry points.
+- **Maintainability sensors are a narrow demo.** Lint/dependency checks cover Python `reference/python/prooflab/*.py` only; the coverage gap covers six Python and TypeScript files; no LLM inferential modularity/coupling review was run; and no durable real sensor-state history exists yet. Sensor suppressions and threshold raises are visible exceptions and should be treated as review entry points.
 - **Phase 3 is a demo, not production hardening.** DST runs against an in-repo token-service simulation built on the auth state machine, and fuzzing is a deterministic seeded in-repo fuzzer for the boundary parsers — no production distributed/storage service, no nightly toolchain/`cargo-fuzz` or hosted 24/7 OSS-Fuzz deployment, and no Rattle/AnTT experiments. The nightly workflow is configured but was not run on a schedule from this local environment. The Python/TypeScript ports in `reference/python` and `reference/ts` have no in-place proofs; their formal artifact is TLA+ trace replay plus mirrored verified-core contracts. In-place proofs exist only for the `reference/polyglot` pilot. TCB tracking has one snapshot, so the trend gate needs future audits.

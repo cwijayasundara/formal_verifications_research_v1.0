@@ -35,6 +35,7 @@ Use the plugin commands for the full lifecycle:
 - `/formal-verification:formalize-verify` — independent re-check and verdict
 - `/formal-verification:formalize-status` — where am I, next command
 - `/formal-verification:formalize-gate` — commit gate: report or setup
+- `/formal-verification:formalize-verify-skill` — write and test the project's verify skill
 
 Artifacts live under `verification/<name>/`. Read `references/methodology.md`, `references/toolchains.md`, `references/verdict-rules.md`, and `references/templates.md` when you need detail.
 

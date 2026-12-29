@@ -224,10 +224,11 @@ JS = r"""
 (function(){
 "use strict";
 var data=JSON.parse(document.getElementById("plan-data").textContent),key="plan:"+data.name+":"+data.plan_sha256;
-var state={by:"",role:"",d:{},c:{},approve:false};
+var state={by:"",role:"",d:{},c:{},t:{},approve:false};
 try{state=Object.assign(state,JSON.parse(localStorage.getItem(key)||"{}"));}catch(e){}
 function $(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function dec(id){return state.d[id]||(state.d[id]={});}
+function tru(id){return state.t[id]||(state.t[id]={});}
 function rows(){
   var out=[],bad=[];
   data.decisions.forEach(function(d){
@@ -238,6 +239,11 @@ function rows(){
       if(d.status==="settled")out.push({event:"reopen",decision:d.id});
       out.push({event:"settle",decision:d.id,option:a.option,why:(a.why||"").trim()});
     }
+  });
+  data.trust.forEach(function(id){
+    var a=state.t[id]||{};if(!a.stance)return;
+    if(a.stance==="rejects"&&!(a.note||"").trim())bad.push(id+" needs a reason");
+    out.push({event:"sign-trust",trust:id,stance:a.stance,note:(a.note||"").trim()});
   });
   Object.keys(state.c).sort().forEach(function(k){
     if(k.indexOf("resolve:")===0){if(state.c[k])out.push({event:"resolve-comment",comment:k.slice(8)});}
@@ -251,6 +257,7 @@ function rows(){
 }
 function draw(){
   try{localStorage.setItem(key,JSON.stringify(state));}catch(e){}
+  $("[data-trust]").forEach(function(b){b.setAttribute("aria-pressed",String(tru(b.dataset.trust).stance===b.dataset.sign));});
   $("[data-stance]").forEach(function(b){b.setAttribute("aria-pressed",String(dec(b.dataset.decision).stance===b.dataset.stance));});
   $("[data-note]").forEach(function(t){t.hidden=!dec(t.dataset.note).stance;});
   $("[data-count]").forEach(function(s){s.textContent=300-(dec(s.dataset.count).why||"").length+" characters left";});
@@ -266,6 +273,7 @@ function text(){
 document.addEventListener("input",function(e){
   var t=e.target,ds=t.dataset;
   if(ds.why)dec(ds.why).why=t.value;
+  else if(ds.trustnote)tru(ds.trustnote).note=t.value;
   else if(ds.note)dec(ds.note).note=t.value;
   else if(ds.comment)state.c[ds.comment]=t.value;
   else if(ds.resolve)state.c["resolve:"+ds.resolve]=t.checked;
@@ -277,6 +285,7 @@ document.addEventListener("input",function(e){
 document.addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;
   if(b.dataset.stance){var a=dec(b.dataset.decision);a.stance=a.stance===b.dataset.stance?"":b.dataset.stance;}
+  if(b.dataset.trust){var s=tru(b.dataset.trust);s.stance=s.stance===b.dataset.sign?"":b.dataset.sign;}
   if(b.dataset.clear){delete state.d[b.dataset.clear];fill();}
   if(b.dataset.export==="file"){
     var u=URL.createObjectURL(new Blob([text()],{type:"application/json"})),l=document.createElement("a");
@@ -292,6 +301,7 @@ function fill(){
   var ap=document.getElementById("approve");if(ap)ap.checked=state.approve;
   $("[data-why]").forEach(function(t){t.value=dec(t.dataset.why).why||"";});
   $("textarea[data-note]").forEach(function(t){t.value=dec(t.dataset.note).note||"";});
+  $("[data-trustnote]").forEach(function(t){t.value=tru(t.dataset.trustnote).note||"";});
   $("[data-comment]").forEach(function(t){t.value=state.c[t.dataset.comment]||"";});
   $("[data-resolve]").forEach(function(t){t.checked=!!state.c["resolve:"+t.dataset.resolve];});
   $("[data-option]").forEach(function(t){t.checked=dec(t.dataset.decision).option===t.value;});
@@ -356,6 +366,19 @@ def _decision(plan: dict, d: dict, num: int) -> str:
     return "".join(body) + _comments(plan, f"decision:{d.get('id')}") + "</section>"
 
 
+def _trust(plan: dict, t: dict) -> str:
+    tid = esc(t["id"])
+    kind = "open" if t["rejected_by"] else "settled" if t["accepted_by"] else ""
+    said = "".join(f'<p>{esc(s.get("by"))} (role {esc(s.get("role"))}) <strong>{esc(s.get("stance"))}</strong> on {esc(s.get("on"))}'
+                   + (f': {esc(s.get("note"))}' if s.get("note") else "") + "</p>" for s in t["signoffs"])
+    return (f'<section class="card" id="trust-{tid}"><h3>{tid} <span class="pill {kind}">{esc(core.trust_mark(t))}</span></h3>'
+            f'<p>{esc(t["text"])}</p>{said}<div class="act"><div class="row">'
+            f'<button type="button" data-trust="{tid}" data-sign="accepts">I accept this</button>'
+            f'<button type="button" data-trust="{tid}" data-sign="rejects">I reject this</button></div>'
+            f'<textarea rows="2" aria-label="Reason for {tid}" placeholder="Reason (needed to reject)" data-trustnote="{tid}"></textarea></div>'
+            + _comments(plan, f"trust:{t['id']}") + "</section>")
+
+
 def render(plan: dict) -> str:
     name, state = str(plan.get("name") or "plan"), core.effective_state(plan)
     decisions = [d for d in plan.get("decisions") or [] if isinstance(d, dict)]
@@ -372,7 +395,8 @@ def render(plan: dict) -> str:
         diagrams.append({"id": "flow", "kind": "flow", "title": "Flow map", **plan["flow"]})
     diagrams += [g for g in plan.get("diagrams") or [] if isinstance(g, dict)]
     data = json.dumps({"name": name, "plan_sha256": core.plan_hash(plan),
-                       "decisions": [{"id": d.get("id"), "status": d.get("status")} for d in live]},
+                       "decisions": [{"id": d.get("id"), "status": d.get("status")} for d in live],
+                       "trust": [t["id"] for t in core.trust_items(plan)]},
                       sort_keys=True).replace("<", chr(92) + "u003c")   # keeps "</script>" out of the data block
     digest = base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode()
     who = (f"approved by {esc(approved[-1].get('by'))} (role {esc(approved[-1].get('role'))}) on {esc(approved[-1].get('on'))}"
@@ -405,7 +429,9 @@ def render(plan: dict) -> str:
                    + _comments(plan, f"requirement:{r.get('id')}") + "</section>")
     out.append("<h2>Assumed, not yet approved</h2>")
     out += [f'<p><a href="#card-{esc(d.get("id"))}">{esc(d.get("id"))}</a>: {esc(d.get("question"))}</p>' for d in open_ds] or ["<p>None.</p>"]
-    for title, field in (("Out of scope", "out_of_scope"), ("Trusted inputs", "trusted_inputs")):
+    out.append("<h2>Trusted, not proved</h2><p class=\"soft\">The proof takes each of these as given. Accept or reject them one at a time.</p>")
+    out += [_trust(plan, t) for t in core.trust_items(plan)] or ["<p>None.</p>"]
+    for title, field in (("Out of scope", "out_of_scope"),):
         items = plan.get(field) or []
         out.append(f"<h2>{title}</h2>" + ("<ul>" + "".join(f"<li>{esc(x)}</li>" for x in items) + "</ul>" if items else "<p>None.</p>"))
     out.append("<h2>Approval history</h2>" + "".join(

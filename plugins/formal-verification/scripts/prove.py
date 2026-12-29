@@ -566,11 +566,15 @@ def _py_mutants(text: str, wanted: set[str]) -> list[tuple[int, int, str, str, i
 
 
 def _ts_mutants(text: str, wanted: set[str]) -> list[tuple[int, int, str, str, int]]:
-    out, mask = [], code_mask(text)
+    mask = code_mask(text)
+    return [m for name in sorted(wanted) for m in ts_swaps(text, mask, [ts_body(text, name) or (0, 0)], name)]
+
+
+def ts_swaps(text: str, mask: str, spans: list[tuple[int, int]], name: str) -> list[tuple[int, int, str, str, int]]:
+    out = []
     token = re.compile(r"=>|\+\+|--|===|!==|<=|>=|&&|\|\||[+\-*/%]=|<|>|[+\-*/%]|(?<![\w.])\d+(?![\w.])")
-    for name in sorted(wanted):
-        span = ts_body(text, name)
-        for m in token.finditer(mask, *(span or (0, 0))):
+    for span in spans:
+        for m in token.finditer(mask, *span):
             tok = m.group(0)
             new = [str(int(tok) + 1)] if tok.isdigit() else SWAPS.get(tok, [])
             out += [(m.start(), m.end(), r, name, text.count("\n", 0, m.start()) + 1) for r in new]

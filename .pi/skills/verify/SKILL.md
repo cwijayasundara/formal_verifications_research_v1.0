@@ -23,7 +23,7 @@ Give an agent fast, trustworthy empirical feedback close to the code it exercise
 4. **Trusted boundary** (`reference/src/boundary.rs`):
    - String parsing/normalization outside the verified arithmetic core. Each `// TRUSTED:` wrapper has an empirical test named by `// TRUSTED-TEST:`.
 5. **Maintainability sensors** (`reference/scripts/sensors.py`, `reference/python/prooflab/*.py`):
-   - Deterministic lint thresholds (file/function size, args, cyclomatic complexity) with self-correction guidance and reasoned `# sensor-suppress: <rule> -- <reason>` suppressions; dependency/layer rules; coverage-mutation gap report (synthetic fixture); cargo-mutants report; sensor history/trend diagnostics. Scope is Python lint/deps only; no LLM inferential review.
+   - Deterministic lint thresholds (file/function size, args, cyclomatic complexity) with self-correction guidance and reasoned `# sensor-suppress: <rule> -- <reason>` suppressions; dependency/layer rules; coverage gap report (measured by `reference/scripts/test-gap.sh`, which runs the full Python and TypeScript test suites many times, so a person starts it); cargo-mutants report; sensor history/trend diagnostics. Scope is Python lint/deps only; no LLM inferential review.
 
 ## Commands
 

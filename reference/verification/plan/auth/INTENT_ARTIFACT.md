@@ -116,7 +116,7 @@ None.
 
 ## Trusted inputs
 
-- caller-supplied clock (now)
+- caller-supplied clock (now) (not signed off)
 
 ## Approval
 

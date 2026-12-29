@@ -175,6 +175,27 @@ class SensorsTests(unittest.TestCase):
             summary["sensors"]["dependencies"]["flags"],
         )
 
+    def test_default_gap_report_uses_measured_data(self):
+        report = self.mod.gap_report()
+        self.assertFalse(report["synthetic"])
+        self.assertEqual(len(report["files"]), 6)
+        self.assertEqual(
+            sum(row["mutantsSurvived"] for row in report["files"]), len(report["survivors"])
+        )
+
+    def test_gap_report_names_files_changed_since_measurement(self):
+        data = json.loads(self.mod.DEFAULT_GAP_DATA.read_text())
+        name = data["files"][0]["file"]
+        data["source_hashes"][name] = "0" * 64
+        data["files"][0]["statement_coverage"] = None
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = pathlib.Path(tmp.name) / "gap.json"
+        path.write_text(json.dumps(data))
+        report = self.mod.gap_report(path)
+        self.assertIn(name, report["stale"])
+        self.assertFalse(report["files"][0]["gap"])
+
     def test_gap_report_flags_high_coverage_with_survivors(self):
         report = self.mod.gap_report(
             self.mod.DEFAULT_GAP_FIXTURE, self.mod.load_config()
@@ -245,7 +266,7 @@ class SensorsTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         data = json.loads(proc.stdout)
-        self.assertEqual(data["flagged"], ["src/mappers.ts"])
+        self.assertFalse(data["synthetic"])
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         missing = subprocess.run(

@@ -59,3 +59,44 @@ def run_bounded(cmd: list[str], cwd=None, env: dict | None = None, timeout: floa
         os.killpg(proc.pid, signal.SIGKILL)
         proc.communicate()
         raise
+
+
+DEPENDENCIES = ("node_modules", ".venv", "venv", ".tools", "vendor")
+
+
+class workspace_copy:
+    """A temporary copy of the files git would track, with installed dependencies linked, so a check can run on a changed copy."""
+
+    def __init__(self, root: pathlib.Path):
+        self.root = pathlib.Path(root).resolve()
+
+    def __enter__(self) -> pathlib.Path:
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+        self.tmp = tempfile.mkdtemp(prefix="fv-copy-")
+        dest = pathlib.Path(self.tmp) / "w"
+        dest.mkdir()
+        listed = subprocess.run(["git", "-C", str(self.root), "ls-files", "-coz", "--exclude-standard", "--", "."],
+                                capture_output=True, text=True)
+        if listed.returncode == 0:
+            for rel in filter(None, listed.stdout.split("\0")):
+                source = self.root / rel
+                if source.is_file():
+                    (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, dest / rel)
+        else:
+            shutil.copytree(self.root, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "__pycache__", *DEPENDENCIES))
+        for folder, names, _files in os.walk(self.root):
+            for name in list(names):
+                if name in DEPENDENCIES or name in (".git", "target", "__pycache__") or (pathlib.Path(folder) / name / ".git").exists():
+                    names.remove(name)
+                    link = dest / pathlib.Path(folder).relative_to(self.root) / name
+                    if name in DEPENDENCIES and link.parent.is_dir() and not link.exists():
+                        link.symlink_to(pathlib.Path(folder) / name)
+        return dest
+
+    def __exit__(self, *_exc) -> None:
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)

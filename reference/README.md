@@ -25,9 +25,9 @@ bash reference/scripts/verify-py.sh                                # Python pari
 bash reference/scripts/verify-ts.sh                                # TypeScript parity harness (npm ci first run)
 node reference/scripts/tcb-audit.mjs --check                       # multi-language TCB report check
 bash reference/scripts/cross-language-dst.sh                       # identical DST hashes across Rust/Python/TS
-python3 reference/scripts/sensors.test.py                         # maintainability sensor tests (9 tests)
+python3 reference/scripts/sensors.test.py                         # maintainability sensor tests (11 tests)
 python3 reference/scripts/sensors.py run --json                    # lint thresholds + dependency rules (clean baseline)
-python3 reference/scripts/sensors.py gap --json                    # synthetic coverage-mutation gap fixture
+python3 reference/scripts/sensors.py gap --json                    # measured coverage gap (data from scripts/test-gap.sh)
 python3 reference/scripts/sensors.py mutation-report               # query cargo-mutants outcomes
 bash reference/scripts/ci-local.sh                                 # full local CI mirror
 ```
@@ -49,7 +49,7 @@ Requirements: Rust (`cargo`, `rustup`), Node 26+ (with npm), Python 3.15+, OpenJ
 | Phase 1: diff-triggered checklist | `evaluation/checklist.json`, `scripts/diff-checklist.mjs` + tests |
 | Phase 1: seeded-defect evaluation harness | `evaluation/defects.json`, `evaluation/README.md`, `scripts/eval-layers.py` + tests, `evaluation/layer-results.json` |
 | Phase 1: rule promotion/pruning evidence | `REVIEW.md`, `RESULTS.md` (pruning 28 → 24 tests) |
-| Phase 0/1: maintainability sensors (lint thresholds + guidance, dependency rules, coverage-mutation gap, mutation report, sensor history/trends) | `scripts/sensors.py` + `scripts/sensors.test.py`, `evaluation/sensors-config.json`, `evaluation/sensor-fixtures/coverage-mutation-gap.json`; `REVIEW.md` SENS-1 (Python lint/deps only; gap fixture synthetic; no LLM inferential review) |
+| Phase 0/1: maintainability sensors (lint thresholds + guidance, dependency rules, coverage-mutation gap, mutation report, sensor history/trends) | `scripts/sensors.py` + `scripts/sensors.test.py`, `evaluation/sensors-config.json`, `evaluation/coverage-gap.json` (measured by `scripts/test-gap.sh`), `evaluation/sensor-fixtures/coverage-mutation-gap.json` (synthetic, for the sensor's own tests); `REVIEW.md` SENS-1 (Python lint/deps only; no LLM inferential review) |
 | Phase 2: intent artifacts + decision cards | `verification/intent/pricing-intent.md`, `verification/intent/auth-intent.md` |
 | Phase 2: SPOTs | `verification/spots/pricing_spots.rs`; the rejected rounding reading as a refuted twin: `scripts/refute-spot.py` + tests |
 | Planning plane: approved plans and generated views | `verification/plan/pricing/PLAN.json`, `PLAN.html`, `INTENT_ARTIFACT.md`, `plans/pricing.md`; same for `auth` |

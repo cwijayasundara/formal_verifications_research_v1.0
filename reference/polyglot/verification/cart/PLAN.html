@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-BMMdIjQEoJHl1u/1ZJ5ijlXPmDRGW5kGchXwM6rcyPM='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-rXDaM2tPtHLSGwCwJjK0JOJijTfYGTtSnsRSvldAbow='">
 <title>Plan: cart</title><style>
 :root{--bg:#fbfbf9;--panel:#fff;--ink:#1c2024;--soft:#5b6470;--line:#d9dce0;--accent:#1f5fbf;--ok:#1b7a43;--warn:#a65300;--bad:#b3261e;
 --in:#e7effb;--st:#fff;--ou:#e5f4ea;--ex:#fbe9e7;--tr:#fdf1dc}
@@ -52,17 +52,20 @@ svg .num{text-anchor:middle;font-size:11px;fill:var(--bg)}.edge{fill:none;stroke
 <section class="card"><h3>R10 <span class="pill">test</span></h3><p>Both languages give the same answer, or both refuse, for the same request text.</p><p class="soft">src/boundary.py::checkout</p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on requirement:R10" placeholder="Add a comment" data-comment="requirement:R10"></textarea></details></section>
 <h2>Assumed, not yet approved</h2>
 <p>None.</p>
+<h2>Trusted, not proved</h2><p class="soft">The proof takes each of these as given. Accept or reject them one at a time.</p>
+<section class="card" id="trust-js-number"><h3>js-number <span class="pill ">not signed off</span></h3><p>js-number: whole numbers within the contract limits, enforced by parsePrices and parsePercent and tested</p><div class="act"><div class="row"><button type="button" data-trust="js-number" data-sign="accepts">I accept this</button><button type="button" data-trust="js-number" data-sign="rejects">I reject this</button></div><textarea rows="2" aria-label="Reason for js-number" placeholder="Reason (needed to reject)" data-trustnote="js-number"></textarea></div><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on trust:js-number" placeholder="Add a comment" data-comment="trust:js-number"></textarea></details></section>
+<section class="card" id="trust-python-types"><h3>python-types <span class="pill ">not signed off</span></h3><p>python-types: a list of whole numbers and a whole percent, enforced by parse_prices and parse_percent and tested</p><div class="act"><div class="row"><button type="button" data-trust="python-types" data-sign="accepts">I accept this</button><button type="button" data-trust="python-types" data-sign="rejects">I reject this</button></div><textarea rows="2" aria-label="Reason for python-types" placeholder="Reason (needed to reject)" data-trustnote="python-types"></textarea></div><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on trust:python-types" placeholder="Add a comment" data-comment="trust:python-types"></textarea></details></section>
 <h2>Out of scope</h2><ul><li>tax and currency conversion</li><li>more than one coupon per order</li></ul>
-<h2>Trusted inputs</h2><ul><li>js-number: whole numbers within the contract limits, enforced by parsePrices and parsePercent and tested</li><li>python-types: a list of whole numbers and a whole percent, enforced by parse_prices and parse_percent and tested</li></ul>
 <h2>Approval history</h2><p>ready by Chaminda Wijayasundara (role author) on 2026-12-29, plan <code>f348e12542f3</code></p><p>approved by Chaminda Wijayasundara (role author) on 2026-12-29, plan <code>f348e12542f3</code></p><p>ready by Chaminda Wijayasundara (role author) on 2026-12-29, plan <code>537272e4e5a5</code></p><p>approved by Chaminda Wijayasundara (role author) on 2026-12-29, plan <code>537272e4e5a5</code></p><p>ready by Chaminda Wijayasundara (role author) on 2026-12-29, plan <code>c190beccc932</code></p><p>approved by Chaminda Wijayasundara (role author) on 2026-12-29, plan <code>c190beccc932</code></p><details class="say"><summary>Comments</summary><textarea rows="2" aria-label="Comment on plan" placeholder="Add a comment" data-comment="plan"></textarea></details>
-</main><div id="bar"><div><div id="msg" role="status"></div><div class="row"><label>Name <input type="text" id="by" autocomplete="name"></label><label>Role <input type="text" id="role"></label><button type="button" class="main" data-export="file">Download answers</button><button type="button" data-export="copy">Copy</button></div><div class="soft">Then run <code>plan.py --dir &lt;plan folder&gt; apply --responses plan-responses.json</code></div></div></div><script type="application/json" id="plan-data">{"decisions": [{"id": "DC-CART-1", "status": "settled"}, {"id": "DC-CART-2", "status": "settled"}, {"id": "DC-CART-3", "status": "settled"}, {"id": "DC-CART-4", "status": "settled"}], "name": "cart", "plan_sha256": "c190beccc932b2581c557cc0dfa4a49d3072da73ab9d2918f92d59a1a2d009ed"}</script><script>
+</main><div id="bar"><div><div id="msg" role="status"></div><div class="row"><label>Name <input type="text" id="by" autocomplete="name"></label><label>Role <input type="text" id="role"></label><button type="button" class="main" data-export="file">Download answers</button><button type="button" data-export="copy">Copy</button></div><div class="soft">Then run <code>plan.py --dir &lt;plan folder&gt; apply --responses plan-responses.json</code></div></div></div><script type="application/json" id="plan-data">{"decisions": [{"id": "DC-CART-1", "status": "settled"}, {"id": "DC-CART-2", "status": "settled"}, {"id": "DC-CART-3", "status": "settled"}, {"id": "DC-CART-4", "status": "settled"}], "name": "cart", "plan_sha256": "c190beccc932b2581c557cc0dfa4a49d3072da73ab9d2918f92d59a1a2d009ed", "trust": ["js-number", "python-types"]}</script><script>
 (function(){
 "use strict";
 var data=JSON.parse(document.getElementById("plan-data").textContent),key="plan:"+data.name+":"+data.plan_sha256;
-var state={by:"",role:"",d:{},c:{},approve:false};
+var state={by:"",role:"",d:{},c:{},t:{},approve:false};
 try{state=Object.assign(state,JSON.parse(localStorage.getItem(key)||"{}"));}catch(e){}
 function $(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function dec(id){return state.d[id]||(state.d[id]={});}
+function tru(id){return state.t[id]||(state.t[id]={});}
 function rows(){
   var out=[],bad=[];
   data.decisions.forEach(function(d){
@@ -73,6 +76,11 @@ function rows(){
       if(d.status==="settled")out.push({event:"reopen",decision:d.id});
       out.push({event:"settle",decision:d.id,option:a.option,why:(a.why||"").trim()});
     }
+  });
+  data.trust.forEach(function(id){
+    var a=state.t[id]||{};if(!a.stance)return;
+    if(a.stance==="rejects"&&!(a.note||"").trim())bad.push(id+" needs a reason");
+    out.push({event:"sign-trust",trust:id,stance:a.stance,note:(a.note||"").trim()});
   });
   Object.keys(state.c).sort().forEach(function(k){
     if(k.indexOf("resolve:")===0){if(state.c[k])out.push({event:"resolve-comment",comment:k.slice(8)});}
@@ -86,6 +94,7 @@ function rows(){
 }
 function draw(){
   try{localStorage.setItem(key,JSON.stringify(state));}catch(e){}
+  $("[data-trust]").forEach(function(b){b.setAttribute("aria-pressed",String(tru(b.dataset.trust).stance===b.dataset.sign));});
   $("[data-stance]").forEach(function(b){b.setAttribute("aria-pressed",String(dec(b.dataset.decision).stance===b.dataset.stance));});
   $("[data-note]").forEach(function(t){t.hidden=!dec(t.dataset.note).stance;});
   $("[data-count]").forEach(function(s){s.textContent=300-(dec(s.dataset.count).why||"").length+" characters left";});
@@ -101,6 +110,7 @@ function text(){
 document.addEventListener("input",function(e){
   var t=e.target,ds=t.dataset;
   if(ds.why)dec(ds.why).why=t.value;
+  else if(ds.trustnote)tru(ds.trustnote).note=t.value;
   else if(ds.note)dec(ds.note).note=t.value;
   else if(ds.comment)state.c[ds.comment]=t.value;
   else if(ds.resolve)state.c["resolve:"+ds.resolve]=t.checked;
@@ -112,6 +122,7 @@ document.addEventListener("input",function(e){
 document.addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;
   if(b.dataset.stance){var a=dec(b.dataset.decision);a.stance=a.stance===b.dataset.stance?"":b.dataset.stance;}
+  if(b.dataset.trust){var s=tru(b.dataset.trust);s.stance=s.stance===b.dataset.sign?"":b.dataset.sign;}
   if(b.dataset.clear){delete state.d[b.dataset.clear];fill();}
   if(b.dataset.export==="file"){
     var u=URL.createObjectURL(new Blob([text()],{type:"application/json"})),l=document.createElement("a");
@@ -127,6 +138,7 @@ function fill(){
   var ap=document.getElementById("approve");if(ap)ap.checked=state.approve;
   $("[data-why]").forEach(function(t){t.value=dec(t.dataset.why).why||"";});
   $("textarea[data-note]").forEach(function(t){t.value=dec(t.dataset.note).note||"";});
+  $("[data-trustnote]").forEach(function(t){t.value=tru(t.dataset.trustnote).note||"";});
   $("[data-comment]").forEach(function(t){t.value=state.c[t.dataset.comment]||"";});
   $("[data-resolve]").forEach(function(t){t.checked=!!state.c["resolve:"+t.dataset.resolve];});
   $("[data-option]").forEach(function(t){t.checked=dec(t.dataset.decision).option===t.value;});
