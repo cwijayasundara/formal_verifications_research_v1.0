@@ -176,6 +176,8 @@ node reference/scripts/check-receipt.mjs reference/PR_RECEIPT.md  # receipt vali
 # Formal layer
 bash reference/scripts/run-tlc.sh
 python3 reference/scripts/mutate-spec.py --backend all        # 9/9 killed
+python3 reference/scripts/refute-spot.py                   # refuted: 1/1 (Verus rejects apply_coupon(101, 10) == 91)
+python3 reference/scripts/plan-pilot.test.py                # pilot plans validate and are approved (3 tests)
 python3 reference/scripts/eval-layers.py --stage all          # 12/12 detected
 bash reference/scripts/mutate-code.sh                         # 18 caught, 1 unviable, 0 missed
 cd reference && PATH="../.tools/verus-arm64-macos:$PATH" cargo verus verify

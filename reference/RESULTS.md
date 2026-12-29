@@ -254,6 +254,16 @@ Command: `python3 reference/scripts/eval-scenarios.py`
 
 Clean code passes every layer. This is separate from the 12-defect benchmark and does not change its results. The services and defects are synthetic, and the exhaustive layer is bounded to one order and fixed fault budgets. Details: [`scenarios/order_payment/README.md`](scenarios/order_payment/README.md).
 
+## Planning plane pilot (2026-12-29)
+
+Plans for `pricing` and `auth` live in `reference/verification/plan/<name>/PLAN.json`; `INTENT_ARTIFACT.md`, `DECISIONS.json`, `plans/<name>.md` and `PLAN.html` are generated from them by `plugins/formal-verification/scripts/plan.py`.
+
+- **Decision `DC-PRICING-2`** (what a non-dividing coupon rounds): settled for the shipped behaviour, `floor(subtotal × (100 − percent) / 100)`, so 101 cents at 10% leaves 90 payable. The earlier intent text said the discount is rounded down; it is corrected to match. The evaluator arm's objection is recorded on the decision as a take.
+- **Refuted twin:** `refute-spot.py` appends `assert(apply_coupon(101, 10) == 91)` to a scratch copy of the SPOTs and runs `cargo verus verify`. Result: `refuted: 1/1 (verifier rejected apply_coupon(101, 10) == 91)`, exit 0, 25 s wall-clock on the environment above. No production source, contract or existing SPOT changed.
+- **Plan-gate fixture matrix** (`plugins/formal-verification/scripts/tests/test_scripts.py`, `PlanGateTests`): 13 cases, 11 giving NOT PROVEN, 2 giving PARTLY PROVEN, plus the clean approved plan giving PROVEN and the stale-evidence case.
+- **Pilot plans:** `python3 reference/scripts/plan-pilot.test.py`, 3 tests, OK: both plans validate, are approved by a person, and the settled examples are numbers the existing SPOTs prove.
+- **Honest scope:** the approvals and settlements were run by the agent on the author's explicit instruction of 2026-12-29 and are recorded under the author's name and role. No independent review was run (no subagent tool in this environment), so `readiness.reviews` is empty and a verdict on these plans would be PARTLY PROVEN. The evaluator re-run on the corrected intent has not been run at the time of writing.
+
 ## Local CI aggregation
 
 Command: `bash reference/scripts/ci-local.sh`
