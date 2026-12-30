@@ -189,4 +189,28 @@ New changes, each in Python and TypeScript:
 - [ ] **Step 6: Check for false alarms** on the demo function and the example: list each unnoticed change and say whether a test could notice it. Leave out a kind that mostly makes changes no test can notice.
 - [ ] **Step 7: Run the suite, update the documents, commit.**
 
-Stryker (TypeScript and JavaScript) and mutmut (Python) are then run once on the same small files as a comparison, if the owner agrees to that download. They stay optional: neither covers both languages, and neither says which requirement's test noticed a change.
+### Task 7: Stryker for TypeScript and JavaScript
+
+The owner asked for Stryker on 2026-12-30. Built after Tasks 4 and 6. Stryker has no Python, so Task 6 stays the engine there, and also for projects without Stryker.
+
+What its documentation says, and what follows:
+- With Node's test runner it reports the test *file* that noticed a change, not the test. So Stryker finds and tries the changes, and `verify.py` repeats some caught ones itself to see which requirement's test noticed.
+- It does not change numbers. Our own number changes stay on for TypeScript.
+- Runtime and compile errors are left out of its score. A timeout counts as caught; here it is reported apart and is not a catch.
+- A comment in the code can switch changes off. Such a comment in a planned file is named as a failure.
+- A config file in the project could weaken it. The plugin writes its own outside the project and passes it by path.
+
+**Files:**
+- Create: `scripts/stryker.py`, `scripts/tests/test_stryker.py`, `examples/delivery-fee/` (a small TypeScript function with its plan and tests)
+- Modify: `scripts/verify.py` (`Strength`), `scripts/setup_checks.py` (pin 10.3.0 for core and tap-runner), `references/build.md`, `references/toolchains.md`, `README.md`
+
+**Interfaces:**
+- Produces: `stryker.available(root) -> str`, why it cannot be used, empty when it can.
+- Produces: `stryker.measure(root, files, tests, timeout) -> dict`, for each file the changes with state, place and new text.
+
+- [ ] **Step 1: Read the pages on disable comments and the dashboard,** then write failing tests with a saved real report: `test_survivor_is_listed`, `test_timeout_is_no_catch`, `test_disable_comment_is_a_failure`, `test_project_config_is_not_used`, `test_nothing_is_sent_to_the_dashboard`, `test_failed_stryker_is_never_a_pass`, `test_each_requirement_still_needs_its_own_catch`.
+- [ ] **Step 2: Implement.** Reporters: only `json`. `tap.forceBail` false. Files are given one by one, never as a pattern that could match something else.
+- [ ] **Step 3: Run it for real** on `examples/delivery-fee`. List what Stryker finds and our own mutator does not, and the other way round. Fix ours where a missed change is a real mistake.
+- [ ] **Step 4: Run the suite, update the documents, commit.**
+
+**Needs the owner's yes first:** `@stryker-mutator/core` and `@stryker-mutator/tap-runner` 10.3.0 from npm, 205 packages with everything they need, about 43 MB unpacked, no install scripts.
