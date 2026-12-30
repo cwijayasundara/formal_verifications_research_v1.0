@@ -12,8 +12,11 @@ Changes are the ones prove.py uses: comparisons, arithmetic, and/or, and whole n
 an equivalent change, so read it before writing a test. Standard library only. Node 22.18+ for TypeScript.
 Python coverage is read through PYTHONPATH, so a test command must not overwrite that variable.
 
-Before pruning tests, save a report with --out. After pruning, pass it as --baseline with a different --out:
-exit 1 lists each catch that was LOST, exit 2 means the two runs cannot be compared.
+Before pruning tests, save a report with --out. After pruning, pass it as --baseline with a different --out.
+A LOST line is the signal that a catch was lost: a new survivor, or a line or file the tests no longer run.
+Exit 1 alone is not, since a file no test loads, --fail-on-gap and failing tests give it too. Exit 2 means
+the two runs cannot be compared. With the same source, --max-mutants and run lines, the same changes are
+tried, also above --max-mutants. Tests that run new lines can change which ones are sampled there.
 """
 from __future__ import annotations
 
@@ -233,7 +236,8 @@ def measure(root: pathlib.Path, files: list[str], commands: list[str], limit: in
             count = {s: sum(t["status"] == s for t in tried) for s in ("caught", "timeout", "survived", "unviable")}
             survivors += [t for t in tried if t["status"] == "survived"]
             rows.append({"file": rel, "commands": commands, "statement_coverage": None if share is None else round(share, 4), "branch_coverage": None,
-                         "lines_not_run": missed, "mutants_total": len(tried) - count["unviable"], "mutants_survived": count["survived"],
+                         "lines_not_run": missed,
+                         "lines_run": sorted(n for n in ran or () if n > 0), "mutants_total": len(tried) - count["unviable"], "mutants_survived": count["survived"],
                          "mutants_timeout": count["timeout"], "mutants_unviable": count["unviable"],
                          "gap": share is not None and share >= min_coverage and count["survived"] > 0})
     return {"schema": "test-gap/v1", "synthetic": False, "commands": commands, "min_statement_coverage": min_coverage,
@@ -261,13 +265,11 @@ def unrun(before: dict, after: dict) -> list[str]:
     saved, out = {r["file"]: r for r in before["files"]}, []
     for row in after["files"]:
         old = saved[row["file"]]
-        if old["statement_coverage"] is None:
-            continue
-        if row["statement_coverage"] is None:
+        if row["statement_coverage"] is None and old["statement_coverage"] is not None:
             out.append(f"{row['file']}: no test loads the file any more")
             continue
         out += [f"{row['file']}: line {n} is no longer run by any test"
-                for n in sorted(set(row["lines_not_run"]) - set(old["lines_not_run"]))]
+                for n in sorted(set(old["lines_run"]) - set(row["lines_run"]))]
     return out
 
 
@@ -283,12 +285,14 @@ def read_baseline(path: pathlib.Path) -> dict:
               and all(isinstance(s["file"], str) and isinstance(s["line"], int) and isinstance(s["change"], str)
                       for s in report["survivors"])
               and all(isinstance(r["statement_coverage"], (int, float, type(None)))
-                      and all(isinstance(n, int) for n in r["lines_not_run"]) for r in report["files"])
+                      and all(isinstance(n, int) for n in r.get("lines_run", [])) for r in report["files"])
               and {r["file"] for r in report["files"]} == set(report["source_hashes"]))
     except (KeyError, TypeError):
         ok = False
     if not ok:
         raise ValueError(f"the baseline {path} is not a test_gap report")
+    if any("lines_run" not in r for r in report["files"]):
+        raise ValueError(f"the baseline {path} does not record which lines ran; measure the baseline again")
     return report
 
 

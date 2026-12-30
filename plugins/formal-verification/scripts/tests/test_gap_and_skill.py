@@ -178,6 +178,22 @@ class BaselineTests(Base):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("LOST src/fees.py: line 8 is no longer run by any test", self.lost(proc))
 
+    def test_part_of_a_statement_that_no_test_runs_any_more_is_a_loss(self):
+        self.put("src/fees.py", "def f(x, y):\n    return (x and\n            y > 5)\n")
+        head = "import sys\nsys.path.insert(0, 'src')\nimport fees\nassert fees.f(0, 6) == 0\n"
+        before = self.save_baseline(head + "assert fees.f(1, 6) is True\nassert fees.f(1, 5) is False\n")
+        proc = self.run_gap(head, "--baseline", before)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(self.lost(proc), ["LOST src/fees.py: line 3 is no longer run by any test"])
+
+    def test_a_baseline_without_the_run_lines_needs_to_be_measured_again(self):
+        path = pathlib.Path(self.save_baseline())
+        report = json.loads(path.read_text())
+        del report["files"][0]["lines_run"]
+        path.write_text(json.dumps(report))
+        self.assert_refused(self.run_gap(STRONG, "--baseline", str(path)),
+                            "does not record which lines ran; measure the baseline again")
+
     def test_a_file_no_test_loads_any_more_is_a_loss(self):
         before = self.save_baseline()
         proc = self.run_gap("", "--baseline", before)
@@ -187,15 +203,15 @@ class BaselineTests(Base):
     def test_changed_source_file_set_or_limit_needs_a_new_baseline(self):
         before = self.save_baseline()
         proc = self.run_gap(STRONG, "--baseline", before, "--max-mutants", "3")
-        self.assert_refused(proc, "measure the baseline again")
+        self.assert_refused(proc, "measure the baseline again: --max-mutants differs")
         self.put("src/other.py", "X = 1\n")
         both = STRONG + "import other\n"
         out = self.root / "after.json"
         proc = self.run_gap(both, "--file", "src/other.py", "--baseline", before, "--out", str(out))
-        self.assert_refused(proc, "measure the baseline again")
+        self.assert_refused(proc, "measure the baseline again: src/other.py is in only one of the two runs")
         self.assertEqual(len(json.loads(out.read_text())["files"]), 2)    # the report is still written
         self.put("src/fees.py", PY + "\n")
-        self.assert_refused(self.run_gap(STRONG, "--baseline", before), "measure the baseline again")
+        self.assert_refused(self.run_gap(STRONG, "--baseline", before), "measure the baseline again: src/fees.py changed")
 
     def test_a_baseline_that_cannot_be_read_as_a_report_is_refused(self):
         report = json.loads(pathlib.Path(self.save_baseline()).read_text())
