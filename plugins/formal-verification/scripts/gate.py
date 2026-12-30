@@ -78,12 +78,13 @@ def segments(command: str) -> list[dict] | None:
     out: list[dict] = []
     words: list[str] = []
     before, skip, comment, opens, writes = "", False, False, 0, False
+    targets: list[str] = []  # the files it writes with > or >>
 
     def flush(op: str | None) -> None:
-        nonlocal words, opens, writes
-        if words:
-            out.append({"words": words, "before": before, "after": op, "opens": opens, "closes": 0, "writes": writes})
-            words, opens, writes = [], 0, False
+        nonlocal words, opens, writes, targets
+        if words or targets:
+            out.append({"words": words, "before": before, "after": op, "opens": opens, "closes": 0, "writes": writes, "targets": targets})
+            words, opens, writes, targets = [], 0, False, []
         elif out and out[-1]["after"] is None:
             out[-1]["after"] = op
 
@@ -93,7 +94,9 @@ def segments(command: str) -> list[dict] | None:
         comment = False
         if skip:
             skip = False
-            writes = writes or (token != "/dev/null" and not token.isdigit())
+            if token != "/dev/null" and not token.isdigit():
+                writes = True
+                targets.append(token)
             continue
         if not token or set(token) - set(";&|<>()\n"):
             comment = token == "#"

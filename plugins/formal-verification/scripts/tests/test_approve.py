@@ -80,7 +80,7 @@ class HookTests(ApproveCase):
         self.assertEqual([(a["event"], a["by"], a["via"]) for a in data["approvals"]], [("ready", "Ana", "typed"), ("approved", "Ana", "typed")])
         self.assertEqual(plan.effective_state(data), "approved")
         entry = json.loads(self.log.read_text())
-        self.assertEqual(set(entry), {"plan_sha256", "name", "root", "by", "at", "session_id"})
+        self.assertEqual(set(entry), {"plan_sha256", "name", "root", "by", "source_commit", "at", "session_id"})
         self.assertEqual((entry["plan_sha256"], entry["name"], entry["root"], entry["by"], entry["session_id"]),
                          (plan.plan_hash(data), "demo", str(self.root), "Ana", "s1"))
         self.assertTrue(approve.is_typed(data))
@@ -103,6 +103,20 @@ class HookTests(ApproveCase):
         self.write()
         (self.root / "src/deep").mkdir(parents=True)
         self.assertIn("hookSpecificOutput", self.send(f"demo {self.code()}", cwd=self.root / "src/deep"))
+
+    def test_a_project_in_a_subfolder_is_found_when_only_one_has_the_plan(self):
+        self.write()
+        apps = self.root / "apps"
+        apps.mkdir()
+        (self.root / "verification").rename(apps / "verification")
+        self.pdir = apps / "verification/demo"
+        self.assertIn("hookSpecificOutput", self.send(f"demo {self.code()}"))
+        self.assertEqual(json.loads(self.log.read_text())["root"], str(apps))
+        self.log.unlink()
+        other = self.root / "other/verification/demo"
+        other.mkdir(parents=True)
+        (other / "PLAN.json").write_text((self.pdir / "PLAN.json").read_text())
+        self.assertBlocked(f"demo {self.code()}", "apps", "other", "Open")
 
     def test_other_commands_and_other_sources_are_left_alone(self):
         self.write()
@@ -203,6 +217,39 @@ class TypedTests(ApproveCase):
         data["approvals"][-1]["plan_sha256"] = plan.plan_hash(data)
         self.assertEqual(plan.effective_state(data), "approved")
         self.assertFalse(approve.is_typed(data))
+
+
+    def test_the_name_and_the_baseline_must_be_the_logged_ones(self):
+        for key, value in (("by", "Mallory"), ("source_commit", "f" * 40)):
+            with self.subTest(key):
+                self.log.unlink(missing_ok=True)
+                data = self.approved()
+                self.assertTrue(approve.is_typed(data))
+                data["approvals"][-1][key] = value
+                self.assertFalse(approve.is_typed(data))
+
+    def test_one_entry_must_match_all_of_it(self):
+        data = self.approved()
+        entry = json.loads(self.log.read_text())
+        self.log.write_text("".join(json.dumps({**entry, **other}) + "\n" for other in ({"by": "Bo"}, {"name": "x", "plan_sha256": "0" * 64})))
+        self.assertFalse(approve.is_typed(data))            # the right hash and the right name, in different entries
+
+    def test_an_older_approved_version_is_not_typed_again(self):
+        old = self.approved()
+        new = self.load()
+        new["intent"] = "Something else."
+        plan.save_plan(self.pdir, new)
+        self.assertIn("hookSpecificOutput", self.send(f"demo {self.code()}"))
+        self.assertTrue(approve.is_typed(self.load()))
+        self.assertFalse(approve.is_typed(old))
+        plan.save_plan(self.pdir, old)                      # a person can still go back, by typing it
+        self.assertIn("hookSpecificOutput", self.send(f"demo {self.code()}"))
+        self.assertTrue(approve.is_typed(self.load()))
+
+    def test_a_cut_off_last_line_does_not_swallow_the_next_entry(self):
+        self.log.parent.mkdir(parents=True)
+        self.log.write_text('{"plan_sha256": "12')
+        self.assertTrue(approve.is_typed(self.approved()))
 
 
 class VerdictTests(ApproveCase):

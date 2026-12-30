@@ -3,14 +3,17 @@
 
   guard.py hook       read one PreToolUse or PostToolUse event on stdin (hooks/hooks.json calls this)
 
-Before a file tool runs, the guard refuses a file that belongs to someone else. A shell line cannot be read fully, so
-the guard refuses the plain cases and, after every tool call, compares the locked files with verification/<name>/LOCK.json.
-This keeps honest work honest. It is not a security boundary: verify.py and CI catch what it misses.
+Before a file tool runs, the guard refuses a file that belongs to someone else. In Bash it refuses to run the approval
+script, and only readers and git may name the approvals log or a lock. After every tool call it compares the locked files
+with verification/<name>/LOCK.json, and the lock with the committed one. This keeps honest work honest. It is not a shell
+sandbox: a script file can still do anything, so verify.py and CI are the real gate.
 """
 from __future__ import annotations
 
 import fnmatch
+import glob
 import hashlib
+import itertools
 import json
 import os
 import pathlib
@@ -18,22 +21,25 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from gate import bare, folders, git, segments  # noqa: E402
+from gate import KEYWORDS, bare, folders, git, segments  # noqa: E402
 
 TEST_FOLDERS = {"test", "tests", "e2e", "spec"}
 TEST_NAMES = ("test_*", "*_test.*", "*.test.*", "*.spec.*", "conftest.py")
 TESTER = "plan-test-writer"
 APPROVE = ("Only a person approves a plan. Ask them to read the brief and type "
            "/formal-verification:formalize-approve <name> <code>, with the code shown on it.")
-APPROVALS = re.compile(r"\.claude/+formal-verification(?![\w.-])|formal-verification/+approvals\.jsonl", re.I)
-UNREADABLE = re.compile(r"plan\.py\b.*\b(?:approve|mark-ready)\b|approve\.py|formalize-approve|" + APPROVALS.pattern, re.I | re.S)
 HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2(?=\n|\)|$)", re.S)
-REDIRECT = re.compile(r">[>|]?\s*([^\n;|&<>]+)")
 SHELLS = {"sh", "bash", "zsh", "dash", "eval"}
+STARTERS = KEYWORDS | {"exec", "nohup", "sudo", "xargs", "builtin"}
 SCRIPTING = re.compile(r"python[\d.]*|node|ruby|perl|php|deno|bun")
-DRIVERS = {"claude", "tmux", "screen", "osascript", "expect", "crontab"}      # these can type a command, or run Claude
-# These may name the approvals log: they read it, or only print or save the words.
-READERS = {"cat", "ls", "head", "tail", "grep", "rg", "wc", "stat", "jq", "less", "diff", "test", "[", "echo", "printf", "git", "gh"}
+INLINE = re.compile(r"-[A-Za-z]*[ce]|-p$|--eval|--print")          # the program text follows, as in python3 -c
+# Program text may not name these. What the text really does cannot be read.
+CODE = re.compile(r"\b(?:import|from)\s+[\w., \t]*\bapprove\b|(?:import_module|__import__)\W+approve\b|\bapprove\.py|\bplan\.py\b.*\b(?:approve|mark-ready)\b"
+                  r"|formalize-approve|formal-verification/+approvals|\bapprovals\.jsonl|--pr-reviews|(?<![\w-])LOCK\.json", re.I | re.S)
+# These may name the approvals log or a lock: they read it, or only print the words.
+READERS = {"cat", "ls", "head", "tail", "grep", "rg", "wc", "stat", "jq", "less", "diff", "test", "[", "echo", "printf", "cd", "pushd"}
+GIT_READS = {"add", "commit", "diff", "log", "show", "status", "grep", "blame", "ls-files", "push"}
+LOCKS = ":(glob)**/verification/*/LOCK.json"
 
 
 # --- files ------------------------------------------------------------------------------------
@@ -44,6 +50,11 @@ def same(a: pathlib.Path, b: pathlib.Path) -> bool:
         return os.path.samefile(a, b)
     except OSError:
         return str(a).casefold() == str(b).casefold()
+
+
+def in_approvals(path: pathlib.Path) -> bool:
+    private = (pathlib.Path.home() / ".claude" / "formal-verification").resolve()
+    return any(same(p, private) for p in (path, *path.parents))
 
 
 def root_of(path: pathlib.Path, cwd: pathlib.Path) -> pathlib.Path | None:
@@ -85,8 +96,7 @@ def locked(lock: pathlib.Path) -> dict[pathlib.Path, str]:
 def refuse_file(given: str, role: str, cwd: pathlib.Path) -> str:
     """Why this agent may not write this file, or an empty string."""
     path = (cwd / os.path.expanduser(given)).resolve()
-    private = (pathlib.Path.home() / ".claude" / "formal-verification").resolve()
-    if any(same(p, private) for p in (path, *path.parents)):
+    if in_approvals(path):
         return f"{given} records what people approved, so no agent writes there. {APPROVE}"
     root = root_of(path, cwd)
     area = in_verification(path, root, cwd)
@@ -120,60 +130,203 @@ def refuse_file(given: str, role: str, cwd: pathlib.Path) -> str:
 
 # --- shell commands ---------------------------------------------------------------------------
 
-def action(words: list[str], script: str) -> str | None:
-    """What a script is told to do: the first word after it that is not an option. None when the script is not run."""
-    for i, word in enumerate(words):
-        if os.path.basename(word) == f"{script}.py" or (word == script and words[i - 1:i] == ["-m"]):
-            rest = words[i + 1:]
-            while rest and rest[0].startswith("-"):
-                rest = rest[1 if "=" in rest[0] else 2:]
-            return rest[0] if rest else ""
-    return None
+class Unreadable(ValueError):
+    pass
 
 
-def refuse_command(command: str, depth: int = 0) -> str:
-    """Why this shell line may not run, or an empty string."""
-    bodies = [body for _, _, body in HEREDOC.findall(command)]
+def plain(words: list[str]) -> list[str]:
+    """The command without what only starts it, such as nohup or then. The program is reduced to its lower-case name."""
+    while words:
+        words = bare(words)
+        if not words or words[0] not in STARTERS:
+            break
+        words = words[1:]
+        while words and words[0].startswith("-"):
+            words = words[1:]
+    return [words[0].casefold(), *words[1:]] if words else []
+
+
+def read(command: str, cwd: str, known: dict | None = None, depth: int = 0) -> list[dict]:
+    """Every simple command in a line, with the folder it runs in and the files it redirects to.
+
+    Also those inside sh -c, eval, $( ), backticks, and text given to a shell. A variable set in the line is filled in.
+    """
     parts = segments(command)
     if parts is None or depth > 4:
-        return f"This line cannot be read, and it names an approval. {APPROVE}" if UNREADABLE.search(command) else ""
-    lines = [[w.strip("\x60") for w in bare(p["words"])] for p in parts]
-    if "formalize-approve" in command and any(os.path.basename(w) in DRIVERS for words in lines for w in words):
-        return APPROVE
-    if any(APPROVALS.search(target) for target in REDIRECT.findall(HEREDOC.sub("", command))):
-        return f"The approvals log is written only when a person approves. {APPROVE}"
-    for words in lines:
-        if not words:
-            continue
-        told = action(words, "plan")
-        if told in ("approve", "mark-ready") or action(words, "approve") == "hook":
-            return APPROVE
-        if told and re.search(r"[$\x60]", told):
-            return f"Write out what plan.py should do instead of '{told}'. {APPROVE}"
-        named = any(APPROVALS.search(w) for w in words) and words[0] not in READERS
-        if named or SCRIPTING.fullmatch(words[0]) and any(APPROVALS.search(b) for b in bodies):
-            return f"The approvals log is written only when a person approves. {APPROVE}"
-        inner = [a or b for w in words if re.search(r"\s", w) for a, b in re.findall(r"\$\(([^()]+)\)|\x60([^\x60]+)\x60", w)]
-        if words[0] in SHELLS:
+        raise Unreadable("the line cannot be read")
+    known = dict(known or {"HOME": str(pathlib.Path.home())})
+    def fill(text: str) -> str:
+        return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: known.get(m[1] or m[2], m[0]), text)
+    for part in parts:
+        # gate.segments keeps echo $(cmd) and echo \x60cmd\x60 as one command, so note where the inner one starts
+        part["starts"] = [i + 1 for i, w in enumerate(part["words"]) if w.endswith("$")] + [i for i, w in enumerate(part["words"]) if i and w.startswith("\x60")]
+        part["words"] = [fill(w).strip("\x60") for w in part["words"]]
+        part["targets"] = [fill(t) for t in part["targets"]]
+        for word in part["words"]:
+            if match := re.fullmatch(r"(\w+)=(.*)", word, re.S):
+                known[match[1]] = match[2]
+            elif word not in ("export", "declare", "local", "readonly"):
+                break
+    bodies = [body for _, _, body in HEREDOC.findall(command)]
+    texts = [w for p in parts for w in p["words"] if re.search(r"\s", w)] + bodies       # what a pipe or a heredoc could feed in
+    out = []
+    for part, folder in zip(parts, folders(parts, cwd)):
+        for start in (0, *part["starts"]):
+            words = plain(part["words"][start:])
+            named = part["words"][len(part["words"]) - len(words)] if words else ""
+            out.append({"words": words, "program": named, "folder": folder, "targets": part["targets"], "texts": texts, "bodies": bodies})
+        words = plain(part["words"])
+        inner = [a or b for w in part["words"] if re.search(r"\s", w) for a, b in re.findall(r"\$\(([^()]+)\)|\x60([^\x60]+)\x60", w)]
+        if words[:1] == ["eval"]:
+            inner.append(" ".join(words[1:]))
+        elif words and words[0] in SHELLS:
             inner += [w for w in words[1:] if re.search(r"\s", w)] + bodies
+            if all(w.startswith("-") for w in words[1:]):
+                inner += texts
         for line in inner:
-            if why := refuse_command(line, depth + 1):
+            out += read(line, folder, known, depth + 1)
+    return out
+
+
+def script_of(part: dict) -> tuple[str, list[str]]:
+    """(the script this command runs, what it is told). A script that is only an argument, as in cat plan.py, does not run."""
+    words = part["words"]
+    if not SCRIPTING.fullmatch(words[0]):
+        return part["program"], words[1:]
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        if module := re.fullmatch(r"-[A-Za-z]*m(.*)", rest[0]):
+            rest = [module[1], *rest[1:]] if module[1] else rest[1:]
+            return (rest[0].rsplit(".", 1)[-1] + ".py", rest[1:]) if rest else ("", [])
+        if INLINE.match(rest[0]):
+            return "", rest
+        rest = rest[2 if rest[0] in ("-W", "-X") else 1:]
+    return (rest[0], rest[1:]) if rest else ("", [])
+
+
+def runs(script: str, name: str) -> bool:
+    """Whether a script has this name, in any letter case, or a pattern that fits it."""
+    return fnmatch.fnmatchcase(name, os.path.basename(script).casefold())
+
+
+def own(script: str, folder: str) -> bool:
+    """A script of this plugin, and not another project's file with the same name."""
+    return "CLAUDE_PLUGIN_ROOT" in script or same(pathlib.Path(folder, os.path.expanduser(script)), pathlib.Path(__file__).with_name(os.path.basename(script).casefold()))
+
+
+def git_command(words: list[str], folder: str) -> tuple[str, str]:
+    """(the git command, the folder -C names)"""
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        if rest[0] == "-C" and len(rest) > 1:
+            folder = os.path.join(folder, os.path.expanduser(rest[1]))
+        rest = rest[2 if rest[0] in ("-C", "-c", "--git-dir", "--work-tree") else 1:]
+    return rest[0] if rest else "", folder
+
+
+def only_reads(words: list[str]) -> bool:
+    """Whether this command may name the approvals log or a lock."""
+    if words[0] == "git":
+        return git_command(words, "")[0] in GIT_READS and not any(w.startswith("--out") for w in words)
+    return words[0] in READERS
+
+
+def places(word: str, folder: str) -> list[pathlib.Path]:
+    """The paths a word may name: the word, what follows its '=', and the files that a pattern fits."""
+    out = []
+    for text in {word, word.partition("=")[2]}:
+        if text and "\n" not in text and len(text) < 1000:
+            text = os.path.expanduser(text)
+            found = itertools.islice(glob.iglob(text, root_dir=folder), 1000) if re.search(r"[*?[]", text) else []
+            out += [pathlib.Path(folder, p).resolve() for p in (text, *found)]
+    return out
+
+
+def keeper(path: pathlib.Path) -> str:
+    """Why no command writes to this path, or an empty string."""
+    if in_approvals(path):
+        return f"The approvals log is written only when a person approves. {APPROVE}"
+    if path.name.casefold() == "lock.json" and path.parent.parent.name.casefold() == "verification":
+        return f"{path.parent.name}/{path.name} is the lock on the tests, so no command writes, moves or restores it. If a test is wrong, ask {TESTER} to change it."
+    return ""
+
+
+def refuse_command(command: str, cwd: str) -> str:
+    """Why this shell line may not run, or an empty string."""
+    try:
+        parts = read(command, cwd)
+    except Unreadable:
+        return f"This line cannot be read, and it names something agents may not touch. Write it more simply. {APPROVE}" if CODE.search(command) else ""
+    spoken = "formalize-approve" in command.casefold()
+    for part in parts:
+        words, folder = part["words"], part["folder"]
+        writes = [p for t in part["targets"] for p in places(t, folder)]
+        if words:
+            if spoken and (words[0] not in READERS | {"git"} or any(w.startswith("alias.") for w in words)):
+                return APPROVE                 # something other than a reader could type the command for the person
+            script, told = script_of(part)
+            if runs(script, "approve.py"):
+                return APPROVE
+            if runs(script, "proof_pack.py") and any(w.startswith("--pr-r") for w in told):
+                return "Only CI supplies --pr-reviews, from GitHub itself. Run proof_pack.py without it: the local verdict stays PARTLY PROVEN until CI has the review."
+            if runs(script, "plan.py"):
+                while told and told[0].startswith("-"):
+                    told = told[1 if "=" in told[0] else 2:]
+                if told and told[0] in ("approve", "mark-ready"):
+                    return APPROVE
+                if told and re.search(r"[$\x60]", told[0]) and own(script, folder):
+                    return f"Write out what plan.py should do instead of '{told[0]}'. {APPROVE}"
+            if not script and SCRIPTING.fullmatch(words[0]):
+                code = [*words[1:], *part["bodies"]] if told else part["texts"]
+                if any(CODE.search(text) for text in code):
+                    return f"This code uses the approval script, the approvals log, a pull request review or a lock, and agents may not. {APPROVE}"
+            if not only_reads(words) and not runs(script, "verify.py"):
+                base = git_command(words, folder)[1] if words[0] == "git" else folder
+                writes += [p for w in words[1:] for p in places(w, base)]
+            elif runs(script, "verify.py"):    # it writes the lock, but never the log
+                writes += [p for w in words[1:] for p in places(w, folder) if in_approvals(p)]
+        for path in writes:
+            if why := keeper(path):
                 return why
     return ""
 
 
-# --- after a command --------------------------------------------------------------------------
+# --- after a call -----------------------------------------------------------------------------
+
+def touched(event: dict, cwd: pathlib.Path) -> set[pathlib.Path]:
+    """The folders this call could have worked in."""
+    given = event.get("tool_input") or {}
+    out = {cwd}
+    if path := file_of(event):
+        out.add((cwd / os.path.expanduser(path)).resolve().parent)
+    try:
+        parts = read(str(given.get("command") or ""), str(cwd))
+    except Unreadable:
+        parts = []
+    for part in parts:
+        folder = git_command(part["words"], part["folder"])[1] if part["words"][:1] == ["git"] else part["folder"]
+        out.add(pathlib.Path(folder).resolve())
+        out |= {p.parent for w in [*part["words"][1:], *part["targets"]] if "/" in w for p in places(w, folder)}
+    return {f for f in out if f.is_dir()}
+
 
 def changed(event: dict, cwd: pathlib.Path) -> list[str]:
-    """What no longer matches a lock, in the folders this call could have worked in."""
-    command = str((event.get("tool_input") or {}).get("command") or "")
+    """What no longer matches a lock, or a lock that is not the committed one."""
     locks: set[pathlib.Path] = set()
-    for folder in {str(cwd), *folders(segments(command) or [], str(cwd))}:
-        locks |= locks_above(pathlib.Path(folder).resolve())
-        top = git(folder, "rev-parse", "--show-toplevel")
-        listed = git(top, "ls-files", "-coz", "--exclude-standard", "--", ":(glob)**/verification/*/LOCK.json") if top else ""
-        locks |= {(pathlib.Path(top) / rel).resolve() for rel in (listed or "").split("\0") if rel and (pathlib.Path(top) / rel).exists()}
+    tops: set[pathlib.Path] = set()
+    for folder in touched(event, cwd):
+        locks |= locks_above(folder)
+        tops |= {next((up for up in (folder, *folder.parents) if (up / ".git").exists()), folder)}
     out = []
+    for top in sorted(tops):
+        listed = git(str(top), "ls-files", "-coz", "--exclude-standard", "--", LOCKS) or ""
+        locks |= {(top / rel).resolve() for rel in listed.split("\0") if rel and (top / rel).exists()}
+        rows = (git(str(top), "diff", "--name-status", "--no-renames", "-z", "HEAD", "--", LOCKS) or "").split("\0")
+        for state, rel in zip(rows[::2], rows[1::2]):
+            if state == "D":
+                out.append(f"{rel} is gone")
+            elif state != "A":
+                out.append(f"{rel} is not the committed lock (if {TESTER} locked the tests again, commit the lock)")
     for lock in sorted(locks):
         try:
             files = locked(lock)
@@ -187,24 +340,36 @@ def changed(event: dict, cwd: pathlib.Path) -> list[str]:
     return out
 
 
+def file_of(event: dict) -> str:
+    """The file a file tool writes, from the one key that tool uses."""
+    key = {"Write": "file_path", "Edit": "file_path", "NotebookEdit": "notebook_path"}.get(str(event.get("tool_name")))
+    return str((event.get("tool_input") or {}).get(key) or "") if key else ""
+
+
 def decide(event: dict) -> dict | None:
     """The answer to one hook event. None lets the call go on."""
-    tool, given = event.get("tool_name"), event.get("tool_input") or {}
-    role = str(event.get("agent_type") or "").rsplit(":", 1)[-1]
+    tool, given, name = event.get("tool_name"), event.get("tool_input") or {}, event.get("hook_event_name")
+    plugin, _, role = str(event.get("agent_type") or "").partition(":")
+    role = role if plugin == "formal-verification" else ""       # another plugin's agent gets no role here
     cwd = pathlib.Path(event.get("cwd") or ".").resolve()
-    if event.get("hook_event_name") == "PostToolUse":
+    if name in ("PostToolUse", "PostToolUseFailure"):
         found = changed(event, cwd) if role != TESTER else []
-        return {"decision": "block", "reason": f"{'; '.join(found)}. Put it back as it was. If a test is wrong, stop and ask {TESTER} to change it."} if found else None
+        if not found:
+            return None
+        why = f"{'; '.join(found)}. Put it back as it was. If a test is wrong, stop and ask {TESTER} to change it."
+        out = {"decision": "block", "reason": why}
+        if name == "PostToolUseFailure":       # the call already failed, so Claude reads this beside the error
+            out["hookSpecificOutput"] = {"hookEventName": name, "additionalContext": why}
+        return out
     why = ""
     if tool == "CronCreate":
         why = APPROVE if "formalize-approve" in json.dumps(given).casefold() else ""
     elif tool == "Bash":
-        why = refuse_command(str(given.get("command") or ""))
+        why = refuse_command(str(given.get("command") or ""), str(cwd))
     elif tool in ("Write", "Edit", "NotebookEdit"):
-        path = given.get("file_path") or given.get("notebook_path")
-        if not path:
+        if not file_of(event):
             raise ValueError(f"the {tool} call names no file")
-        why = refuse_file(str(path), role, cwd)
+        why = refuse_file(file_of(event), role, cwd)
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}} if why else None
 
 

@@ -75,7 +75,7 @@ Limits: `pytest`, `unittest`, `node --test` and Playwright results come from a r
 6. A requirement is weaker than planned, or was only `confirmed` by CrossHair.
 7. The proof rests on an assumption that `trusted_inputs` does not name as `<id>:`, such as `js-number:`; or a person has not accepted a trusted input as it is worded now, or has rejected it.
 8. `approvers.json` is missing, the plan has no `source_commit`, the approval predates `source_commit` binding, or a Python or TypeScript decision has no `binding`.
-9. The approval was not typed: its last event is not `"via": "typed"` or its hash is not in `~/.claude/formal-verification/approvals.jsonl` on this computer, and no GitHub review attests the approver.
+9. The approval was not typed: its last event is not `"via": "typed"` or its hash, name and `source_commit` do not match the newest entry for a plan in `~/.claude/formal-verification/approvals.jsonl` on this computer, and no GitHub review attests the approver.
 
 `proof_pack.py --fail-under PROVEN|PARTLY` turns the verdict into an exit code for CI.
 

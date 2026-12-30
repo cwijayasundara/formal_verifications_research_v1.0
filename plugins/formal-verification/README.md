@@ -172,12 +172,12 @@ The commands keep production source read-only by convention. A `.claude/settings
 - **No production data or services.** Do not run against production or third-party services or real secrets. Credentials never go into test fixtures or evidence; substitute obviously fake values.
 - **Proof escapes are incidents.** Never weaken `ensures`, add `assume`/`admit`, or remove a trust-gate finding to get green. A spec change is a human decision and goes back through `/formal-verification:formalize-intent`/`/formal-verification:formalize-spec`.
 - **The model does not approve gates.** Settling a decision, marking a plan ready, approving a plan, intent approval, spec-change approval, new `// TRUSTED:` assumptions, equivalent-mutant acceptance, source patch application, and receipt signing belong to a person.
-- **Agents stay in their role.** `guard.py` refuses a file write that belongs to someone else: the approvals log, locked tests, tests for `plan-coder`, code for `plan-test-writer`. It keeps honest work honest; an agent with a shell can still forge local files, so CI is the real gate.
+- **Agents stay in their role.** `guard.py` refuses a file write that belongs to someone else: the approvals log, locked tests, tests for `plan-coder`, code for `plan-test-writer`. In Bash it refuses to run the approval script, and only readers and git may name the approvals log or a lock. It is not a shell sandbox: a script an agent writes can still forge local files, so CI is the real gate.
 - **Freshness is enforced.** Changing a verified source after evidence capture makes the verdict NOT PROVEN until evidence is re-run.
 
 ## Telemetry
 
-None. This plugin collects no usage data. The hooks run `scripts/gate.py`, which keeps a local log of gate results and check commands in the plugin's data folder and sends nothing. `scripts/approve.py` records each approval you type in `~/.claude/formal-verification/approvals.jsonl` on your computer: plan, folder, your git name, time and session. There are no background processes, and the only network use is `fetch_provers.py --yes`, run after a person approves the downloads; all scripts are local Python files you can read in `scripts/`.
+None. This plugin collects no usage data. The hooks run `scripts/gate.py`, which keeps a local log of gate results and check commands in the plugin's data folder and sends nothing. `scripts/approve.py` records each approval you type in `~/.claude/formal-verification/approvals.jsonl` on your computer: plan, folder, your git name, baseline commit, time and session. There are no background processes, and the only network use is `fetch_provers.py --yes`, run after a person approves the downloads; all scripts are local Python files you can read in `scripts/`.
 
 ## Working in a team
 
@@ -201,7 +201,7 @@ State lives in files under `verification/<name>/`, not in chat. A second person 
 - **Tests.** Script and plugin structure tests are in `scripts/tests/` and `tests/`; run `python3 -m unittest discover -s plugins/formal-verification/scripts/tests` and `python3 plugins/formal-verification/tests/test_plugin.py`.
 - **Related.** The companion white paper (`docs/formal-verification-whitepaper.md`), research synthesis (`docs/verifying-agent-code-at-scale.md`), roadmap (`docs/implementation-plan.md`), and ProofLab reference implementation (`reference/`) live in this repository.
 - **Python and TypeScript.** `prove.py` drives Nagini, CrossHair and LemmaScript + Dafny; see `references/toolchains.md` and the `reference/polyglot` pilot.
-- **Attested approval in CI.** `proof_pack.py --base <ref> --pr-reviews <file> --pr-head <sha> --pr-author <login> --require-identity --fail-under PROVEN` accepts an approval only when that person's GitHub account approved the pull request. Names without it are unchecked text.
+- **Attested approval in CI.** `proof_pack.py --base <ref> --pr-reviews <file> --pr-head <sha> --pr-author <login> --require-identity --fail-under PROVEN` accepts an approval only when that person's GitHub account approved the pull request. Names without it are unchecked text. Only CI supplies `--pr-reviews`, from GitHub itself; the guard refuses it in an agent's Bash.
 - **Limitations.** A finite TLA+ model is bounded and needs trace replay for code conformance; trusted boundaries remain empirical; an equivalent-mutant claim needs an independent human/model-family review; and intent still belongs to a person.
 
 ## Authors & contributors

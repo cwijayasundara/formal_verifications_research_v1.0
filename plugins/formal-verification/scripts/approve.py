@@ -32,35 +32,48 @@ def log_path() -> pathlib.Path:
     return pathlib.Path.home() / ".claude" / "formal-verification" / "approvals.jsonl"
 
 
-def typed_hashes() -> set[str]:
+def entries() -> list[dict]:
     try:
         lines = log_path().read_text(errors="replace").splitlines()
     except OSError:
-        return set()
-    out = set()
+        return []
+    out = []
     for line in lines:
         try:
             entry = json.loads(line)
         except ValueError:
             continue
-        if isinstance(entry, dict):
-            out.add(str(entry.get("plan_sha256")))
+        out += [entry] if isinstance(entry, dict) else []
     return out
 
 
 def is_typed(plan: dict) -> bool:
-    """Whether a person typed the last approval on this computer."""
+    """Whether a person typed the last approval on this computer: same content, name and baseline as one log entry.
+
+    Only the newest entry of each plan counts, so going back to an older version needs a new approval.
+    """
     approved = [a for a in plan.get("approvals") or [] if isinstance(a, dict) and a.get("event") == "approved"]
-    return bool(approved) and approved[-1].get("via") == "typed" and approved[-1].get("plan_sha256") in typed_hashes()
+    if not approved or approved[-1].get("via") != "typed":
+        return False
+    newest = {(str(e.get("root")), str(e.get("name"))): e for e in entries()}
+    keys = ("plan_sha256", "by", "source_commit")
+    return any(all(k in e and e[k] == approved[-1].get(k) for k in keys) for e in newest.values())
 
 
 def find_root(cwd: pathlib.Path, name: str) -> pathlib.Path:
-    """The nearest folder, from cwd up to the top of the repository, that has this plan."""
+    """The nearest folder, from cwd up to the top of the repository, that has this plan; else the only project below that has it."""
     if re.fullmatch(r"[\w-]+", name):
         for folder in (cwd, *cwd.parents):
             if (folder / "verification" / name / "PLAN.json").is_file():
                 return folder
             if (folder / ".git").exists():
+                listed = git(str(folder), "ls-files", "-coz", "--exclude-standard", "--", f":(glob)**/verification/{name}/PLAN.json") or ""
+                found = sorted({(folder / rel).parents[2] for rel in listed.split("\0") if rel and (folder / rel).is_file()})
+                if len(found) > 1:
+                    raise Refused(f"Several projects here have a plan named '{name}': {', '.join(p.relative_to(folder).as_posix() for p in found)}. "
+                                  "Open the folder of the one you mean in Claude Code, and approve there.")
+                if found:
+                    return found[0]
                 break
     raise Refused(f"There is no plan named '{name}' here. Check the name, or write the plan with /formal-verification:formalize-intent.")
 
@@ -96,11 +109,13 @@ def record(event: dict) -> str:
         if refusals:
             raise Refused("; ".join(refusals))
         plan["approvals"][-1]["via"] = "typed"
-    entry = {"plan_sha256": digest, "name": name, "root": str(root), "by": by, "at": now.isoformat(timespec="seconds"), "session_id": event.get("session_id")}
+    entry = {"plan_sha256": digest, "name": name, "root": str(root), "by": by, "source_commit": plan["approvals"][-1].get("source_commit"),
+             "at": now.isoformat(timespec="seconds"), "session_id": event.get("session_id")}
     log = log_path()
     log.parent.mkdir(parents=True, exist_ok=True)
+    cut = log.exists() and log.read_bytes()[-1:] not in (b"", b"\n")      # an entry that was cut off must not swallow this one
     with log.open("a") as handle:              # first, so a plan never says "typed" without its log entry
-        handle.write(json.dumps(entry) + "\n")
+        handle.write("\n" * cut + json.dumps(entry) + "\n")
     core.save_plan(plan_dir, plan)
     note = ""
     try:

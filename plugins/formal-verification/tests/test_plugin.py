@@ -114,7 +114,8 @@ class PluginStructureTests(unittest.TestCase):
     def test_hooks_call_the_gate_the_guard_and_the_approval(self):
         hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]
         self.assertEqual(set(hooks), {"SessionStart", "UserPromptExpansion", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"})
-        expected = {"UserPromptExpansion": ["approve"], "PreToolUse": ["gate", "guard"], "PostToolUse": ["gate", "guard"]}
+        expected = {"UserPromptExpansion": ["approve"], "PreToolUse": ["gate", "guard"], "PostToolUse": ["gate", "guard"],
+                    "PostToolUseFailure": ["gate", "guard"]}
         for event, entries in hooks.items():
             self.assertEqual([hook["args"] for entry in entries for hook in entry["hooks"]],
                              [[f"${{CLAUDE_PLUGIN_ROOT}}/scripts/{name}.py", "hook"] for name in expected.get(event, ["gate"])], event)

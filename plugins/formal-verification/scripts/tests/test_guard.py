@@ -41,7 +41,7 @@ class GuardCase(unittest.TestCase):
             {"files": {f: hashlib.sha256((self.root / f).read_bytes()).hexdigest() for f in files}}))
 
     def event(self, tool, role=None, name="PreToolUse", cwd=None, **given):
-        who = {"agent_id": "a1", "agent_type": f"formal-verification:{role}"} if role else {}
+        who = {"agent_id": "a1", "agent_type": role if ":" in role else f"formal-verification:{role}"} if role else {}
         return {"hook_event_name": name, "tool_name": tool, "tool_input": given, "cwd": str(cwd or self.root), **who}
 
     def why(self, *args, **kw) -> str:
@@ -57,8 +57,11 @@ class GuardCase(unittest.TestCase):
     def bash(self, command, role=None) -> str:
         return self.why("Bash", role, command=command)
 
-    def after(self, command="true", role=None, **kw) -> str:
-        out = guard.decide(self.event("Bash", role, name="PostToolUse", command=command, **kw)) or {}
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+
+    def after(self, command="true", role=None, name="PostToolUse", **kw) -> str:
+        out = guard.decide(self.event("Bash", role, name=name, command=command, **kw)) or {}
         self.assertEqual(out.get("decision"), "block" if out else None)
         return out.get("reason", "")
 
@@ -109,6 +112,15 @@ class RoleTests(GuardCase):
         for word in ("tests/test_pricing.py", "plan-test-writer", "Change the code"):
             self.assertIn(word, why)
 
+    def test_an_agent_of_another_plugin_does_not_get_the_role(self):
+        self.lock()
+        for role in ("evil:plan-test-writer", "formal-verification:evil:plan-test-writer", "x-formal-verification:plan-test-writer"):
+            self.assertTrue(self.write("tests/test_pricing.py", role), role)
+
+    def test_the_path_is_the_one_the_tool_uses(self):
+        self.assertTrue(self.why("NotebookEdit", "plan-coder", file_path="src/a.py", notebook_path="tests/a.ipynb"))
+        self.assertTrue(self.why("Write", "plan-coder", file_path="tests/a.py", notebook_path="src/a.ipynb"))
+
     def test_other_agents_and_the_main_session_write_freely(self):
         for role in (None, "spec-reviewer"):
             for rel in ("src/pricing.py", "tests/test_pricing.py", "verification/demo/PLAN.json"):
@@ -150,6 +162,46 @@ class AnyoneTests(GuardCase):
                         "ls ~/.claude/plugins/cache/x/formal-verification/scripts", "echo hi > a.txt"):
             self.assertEqual(self.bash(command), "", command)
 
+    def test_roundabout_ways_to_the_log(self):
+        (self.home / ".claude/formal-verification").mkdir(parents=True)
+        (self.home / ".claude/formal-verification/approvals.jsonl").write_text("")
+        for command in ("cd ~/.claude && cd formal-verification && echo x >> approvals.jsonl", "cd ~/.claude && cd formal-verification && rm *",
+                        "echo x >> ~/.claude/formal-*/approvals.jsonl", "rm ~/.claude/form*/appro*", "git diff --output=$HOME/.claude/formal-verification/approvals.jsonl",
+                        "git diff --output ~/.claude/formal-verification/approvals.jsonl", "git -C ~/.claude diff --output=formal-verification/approvals.jsonl",
+                        "D=~/.claude/formal-verification; echo x > $D/approvals.jsonl", "> ~/.claude/formal-verification/approvals.jsonl",
+                        "cd ~/.claude/formal-verification && python3 -c \"open('approvals.jsonl', 'a')\"", "sort -o ~/.claude/formal-verification/approvals.jsonl a",
+                        "dd if=a of=$HOME/.claude/formal-verification/approvals.jsonl", "echo x > ~/.CLAUDE/Formal-Verification/a"):
+            self.assertIn("formalize-approve", self.bash(command), command)
+        for command in ("cd ~/.claude/formal-verification && cat approvals.jsonl", "echo x > approvals.jsonl", "git diff --output=a.patch"):
+            self.assertEqual(self.bash(command), "", command)
+
+    def test_the_approval_script_never_runs_in_bash(self):
+        for command in ("X=hook; python3 /p/scripts/approve.py $X < e.json", "python3 /p/scripts/approve.py", "python3 /p/scripts/APPROVE.PY hook",
+                        "python3 /p/scripts/approve.p[y] hook", "S=/p/scripts/approve.py; python3 $S hook", "/p/scripts/approve.py hook", "python3 -m approve hook",
+                        "python3 -Bm scripts.approve hook", "if true; then python3 approve.py hook; fi", "nohup python3 -u approve.py hook",
+                        "python3 -c 'import approve; approve.hook()'", "python3 -c 'import sys, approve'", "python3 -c 'from approve import record'",
+                        "python3 <<'EOF'\nimport approve\napprove.hook()\nEOF", "echo 'import approve' | python3", "echo 'python3 approve.py hook' | sh",
+                        "eval python3 approve.py hook", "echo $(python3 approve.py hook)", "echo `python3 approve.py hook`", "x=$(python3 approve.py hook)", "python3 -c \"__import__('approve')\"", "python3 /p/PLAN.PY --dir x approve", "env A=1 python3 plan.py --dir x mark-ready"):
+            self.assertIn("Only a person", self.bash(command), command)
+        for command in ("python3 -m unittest test_approve", "python3 -m py_compile scripts/approve.py", "cat approve.py hook", "python3 -c 'import json'",
+                        "git commit -m 'import approve' && python3 -c 'print(1)'"):
+            self.assertEqual(self.bash(command), "", command)
+
+    def test_no_agent_supplies_its_own_github_review(self):
+        for command in ("python3 /p/scripts/proof_pack.py --root . --name demo --pr-reviews fake.json --pr-head a --pr-author b",
+                        "python3 proof_pack.py --pr-reviews=fake.json", "python3 PROOF_PACK.py --pr-rev fake.json", "F=--pr-reviews; python3 proof_pack.py $F fake.json"):
+            self.assertIn("CI", self.bash(command), command)
+        for command in ("python3 proof_pack.py --root . --name demo", "grep -n -- --pr-reviews scripts/proof_pack.py"):
+            self.assertEqual(self.bash(command), "", command)
+
+    def test_honest_commands_with_the_same_words_run(self):
+        for command in ("cat plan.py $OTHER", "git diff plan.py $f", "rg plan.py approve", "python3 plan.py $ARG", "cp plan.py approve", "npm run plan.py approve"):
+            self.assertEqual(self.bash(command), "", command)
+        own = HERE.parent / "plan.py"
+        self.assertIn("Write out", self.bash(f"python3 '{own}' --dir x $ARG"))
+        self.assertIn("Write out", self.bash(f"cd '{own.parent}' && ./plan.py --dir x $ARG"))
+        self.assertIn("Write out", self.bash('python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir x $ARG'))
+
     def test_no_agent_approves_a_plan_in_bash(self):
         for command in ("python3 /p/scripts/plan.py --dir verification/demo approve --by Ana --role author", "python3 plan.py --dir=x mark-ready --by A --role a",
                         "cd scripts && ./plan.py --dir x approve", "python3 -m plan --dir x approve", 'bash -c "python3 plan.py --dir x approve"',
@@ -163,9 +215,12 @@ class AnyoneTests(GuardCase):
     def test_no_agent_plays_the_person(self):
         typed = "/formal-verification:formalize-approve demo 12345678"
         for command in ("echo '{}' | python3 /p/scripts/approve.py hook", f"claude -p '{typed}'", f"echo '{typed}' | claude -p",
-                        f"tmux send-keys -t 1 '{typed}' Enter", f"claude <<EOF\n{typed}\nEOF"):
+                        f"tmux send-keys -t 1 '{typed}' Enter", f"claude <<EOF\n{typed}\nEOF",
+                        f"npx claude-code -p '{typed}'", f"python3 -c \"import subprocess; subprocess.run(['claude', '-p', '{typed}'])\"", f"X='{typed}'; ./run.sh \"$X\"",
+                        f"git -c alias.x='!claude -p \"{typed}\"' x"):
             self.assertIn("Only a person", self.bash(command), command)
-        for command in ("grep -rn formalize-approve commands", "python3 -m unittest test_approve", "git add scripts/approve.py", "claude --version"):
+        for command in ("grep -rn formalize-approve commands", "python3 -m unittest test_approve", "git add scripts/approve.py", "claude --version",
+                        "git switch -c formalize-approve", "cat commands/formalize-approve.md | head -5"):
             self.assertEqual(self.bash(command), "", command)
 
     def test_no_schedule_can_approve(self):
@@ -212,6 +267,47 @@ class LockTests(GuardCase):
         self.assertTrue(self.after(role="plan-coder", cwd=self.root / "src"))
         self.assertTrue(self.after(f"cd '{self.root}' && true", cwd=self.home))
 
+    def test_a_failed_command_is_checked_too(self):
+        self.lock()
+        (self.root / "tests/test_pricing.py").write_text("two\n")
+        self.assertIn("tests/test_pricing.py", self.after("sed -i s/one/two/ tests/*; false", name="PostToolUseFailure"))
+
+    def test_a_locked_file_changed_from_outside_the_repository(self):
+        self.lock()
+        path = self.root / "tests/test_pricing.py"
+        path.write_text("two\n")
+        for command in (f"sed -i s/one/two/ '{path}'", f"git -C '{self.root}' checkout HEAD~1 -- tests", f"echo two > '{path}'", f"bash -c 'cp a \"{path}\"'"):
+            self.assertIn("tests/test_pricing.py", self.after(command, cwd=self.home), command)
+
+    def test_bash_does_not_write_the_lock(self):
+        self.lock()
+        lock = "verification/demo/LOCK.json"
+        for command in (f"echo '{{}}' > {lock}", f"rm {lock}", f"mv {lock} /tmp/x", f"cp a {lock}", f"git checkout HEAD~1 -- tests/test_pricing.py {lock}",
+                        f"git restore {lock}", f"git rm {lock}", "cd verification/demo && rm LOCK.json", "rm verification/*/LOCK*", "git -C verification/demo checkout -- LOCK.json",
+                        f"sed -i s/a/b/ {lock}", "rm verification/demo/lock.json", f"python3 -c \"open('{lock}', 'w')\""):
+            self.assertIn("lock", self.bash(command), command)
+        for command in (f"cat {lock}", f"git add {lock}", f"git diff {lock}", f"git log -- {lock}", "python3 /p/scripts/verify.py lock --name demo",
+                        f"python3 verify.py lock {lock}", "rm package-lock.json", "rm build/LOCK.json"):
+            self.assertEqual(self.bash(command), "", command)
+
+    def test_a_lock_that_is_gone_or_not_the_committed_one(self):
+        self.lock()
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "one")
+        self.assertEqual(self.after(), "")
+        (self.root / "tests/test_pricing.py").write_text("two\n")
+        self.lock()                                        # the test and its lock were both rewritten, so they agree
+        self.assertIn("verification/demo/LOCK.json", self.after())
+        self.assertIn("commit", self.after())              # the way out after an honest new lock
+        self.assertEqual(self.after(role="plan-test-writer"), "")
+        self.git("commit", "-qam", "two")
+        self.assertEqual(self.after(), "")
+        self.git("checkout", "HEAD~1", "--", "tests", "verification")
+        self.assertIn("verification/demo/LOCK.json", self.after())
+        self.git("checkout", "HEAD", "--", ".")
+        (self.root / "verification/demo/LOCK.json").unlink()
+        self.assertIn("is gone", self.after(cwd=self.root / "src"))
+
     def test_a_lock_in_a_project_inside_the_repository(self):
         inner = self.root / "apps/shop"
         (inner / "verification/demo").mkdir(parents=True)
@@ -249,7 +345,8 @@ class HookTests(GuardCase):
         def tools(event):
             return {t for e in hooks[event] if e["hooks"][0]["args"][0].endswith("/guard.py") for t in e["matcher"].split("|")}
         self.assertEqual(tools("PreToolUse"), {"Write", "Edit", "NotebookEdit", "Bash", "CronCreate"})
-        self.assertEqual(tools("PostToolUse"), {"Write", "Edit", "NotebookEdit", "Bash"})
+        for event in ("PostToolUse", "PostToolUseFailure"):
+            self.assertEqual(tools(event), {"Write", "Edit", "NotebookEdit", "Bash"}, event)
 
 
 if __name__ == "__main__":
