@@ -37,7 +37,7 @@ from common import NEXT_START, CopyError, copy_env, escaped, hidden_module, run_
 
 TRACER = NEXT_START + '''
 import atexit, json, os, sys, threading
-_want, _hit = set(json.loads(os.environ["FV_GAP_FILES"])), {}
+_want, _hit, _called = set(json.loads(os.environ["FV_GAP_FILES"])), {}, {}
 def _line(frame, event, arg):
     if event == "line":
         _hit[frame.f_code.co_filename].add(frame.f_lineno)
@@ -50,16 +50,40 @@ def _call(frame, event, arg):
     if _real[name] not in _want:
         return None
     _hit.setdefault(name, set()).add(frame.f_lineno)
+    _called.setdefault(name, set()).add((frame.f_code.co_firstlineno, frame.f_code.co_name))
     return _line
 def _save():
     sys.settrace(None)
     if _hit:
         with open(os.path.join(os.environ["FV_GAP_OUT"], "py-%d.json" % os.getpid()), "w") as f:
-            json.dump({_real[k]: sorted(v) for k, v in _hit.items()}, f)
+            json.dump({_real[k]: [sorted(v), sorted(_called.get(k, ()))] for k, v in _hit.items()}, f)
 atexit.register(_save)
 threading.settrace(_call)
 sys.settrace(_call)
 '''
+
+
+def py_defs(text: str) -> list[dict]:
+    """Every function and lambda that does something: where it is, its name, and how Python calls it at run time."""
+    out = []
+
+    def walk(node, prefix):
+        for child in ast.iter_child_nodes(node):
+            inside = prefix
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                inside = f"{prefix}{child.name}."
+                real = [s for s in child.body if not isinstance(s, ast.Pass) and not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))]
+                if real:
+                    first = min([child.lineno] + [d.lineno for d in child.decorator_list])
+                    out.append({"line": first, "end": child.end_lineno, "name": prefix + child.name, "code": child.name, "node": child})
+            elif isinstance(child, ast.ClassDef):
+                inside = f"{prefix}{child.name}."
+            elif isinstance(child, ast.Lambda):
+                named = isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                out.append({"line": child.lineno, "end": child.end_lineno, "name": prefix + node.targets[0].id if named else "", "code": "<lambda>", "node": child})
+            walk(child, inside)
+    walk(ast.parse(text), "")
+    return out
 
 
 # --- line coverage --------------------------------------------------------------------------
@@ -129,8 +153,14 @@ def v8_lines(text: str, functions: list[dict]) -> set[int]:
     return lines
 
 
-def coverage(root: pathlib.Path, work: pathlib.Path, files: list[str], commands: list[str], timeout: float) -> dict[str, set[int] | None]:
-    """The lines of each file that the tests ran; None when nothing loaded it."""
+def coverage(root: pathlib.Path, work: pathlib.Path, files: list[str], commands: list[str], timeout: float,
+             functions: dict[str, list[dict]] | None = None) -> dict[str, set[int] | None]:
+    """The lines of each file that the tests ran; None when nothing loaded it.
+
+    functions, when given, is filled with the functions of each loaded file: line, end, name (empty without one) and called.
+    """
+    calls: dict[str, set] = {}
+    seen: dict[str, dict] = {}
     real = {os.path.realpath(work / f): f for f in files}
     hits: dict[str, set[int] | None] = {f: None for f in files}
     with tempfile.TemporaryDirectory() as td:
@@ -147,13 +177,25 @@ def coverage(root: pathlib.Path, work: pathlib.Path, files: list[str], commands:
         if escaped(work):
             raise SystemExit(f"cannot measure the tests: {escaped(work)}")
         for path in pathlib.Path(td).glob("py-*.json"):
-            for name, lines in json.loads(path.read_text()).items():
+            for name, (lines, called) in json.loads(path.read_text()).items():
                 hits[real[name]] = (hits[real[name]] or set()) | set(lines)
+                calls.setdefault(real[name], set()).update(map(tuple, called))
         for path in pathlib.Path(td, "v8").glob("*.json"):
             for script in json.loads(path.read_text()).get("result", []):
                 rel = real.get(os.path.realpath(re.sub(r"^file://", "", script["url"])))
                 if rel and rel.endswith(".ts"):
-                    hits[rel] = (hits[rel] or set()) | v8_lines((work / rel).read_text(), script["functions"])
+                    text = (work / rel).read_text()
+                    hits[rel] = (hits[rel] or set()) | v8_lines(text, script["functions"])
+                    for f in script["functions"]:
+                        a, b = f["ranges"][0]["startOffset"], f["ranges"][0]["endOffset"]
+                        if (f["functionName"] or a > 0) and not f["functionName"].startswith("<"):       # the first is the whole file
+                            old = seen.setdefault(rel, {}).get((a, b), {"called": False})
+                            seen[rel][a, b] = {"line": text.count("\n", 0, a) + 1, "end": text.count("\n", 0, b) + 1, "name": f["functionName"], "span": (a, b),
+                                               "called": old["called"] or f["ranges"][0]["count"] > 0}
+        if functions is not None:
+            for rel in (f for f in files if hits[f] is not None):
+                functions[rel] = [seen[rel][k] for k in sorted(seen.get(rel, {}))] if rel.endswith(".ts") else \
+                    [{**d, "called": (d["line"], d["code"]) in calls.get(rel, ())} for d in py_defs((work / rel).read_text())]
     return hits
 
 

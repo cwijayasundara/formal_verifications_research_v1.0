@@ -84,7 +84,9 @@ class Case(unittest.TestCase):
             self.write(rel, text)
         self.git("init", "-q")
         self.git("config", "user.name", "Ana")
-        core.save_plan(self.pdir, test_plan_build.build(*(reqs or [requirement()]), source_commit=self.commit(), **changes))
+        base = self.commit()
+        self.git("branch", "-f", "base")
+        core.save_plan(self.pdir, test_plan_build.build(*(reqs or [requirement()]), source_commit=base, **changes))
         self.checks(*checks)
         self.approve()
 
@@ -130,9 +132,10 @@ class Case(unittest.TestCase):
 class RunTests(Case):
     def test_correct_code_verifies(self):
         self.built()
-        self.verdict("VERIFIED", "R1", "example (1)", "locked again 0 times", "covers only the requirements with a proof check")
+        self.verdict("VERIFIED", "R1", "example (1)", "covers only the requirements with a proof check")
         self.assertEqual(self.result["plan_sha256"], core.plan_hash(core.load_plan(self.pdir)))
         self.assertRegex(self.result["files_sha256"], "^[0-9a-f]{64}$")
+        self.assertNotIn("locked again", self.out)
         self.assertIn(self.result["files_sha256"], self.out)
         self.assertIn(self.result["plan_sha256"], self.out)
         self.assertGreater(self.result["strength"][0]["tried"], 2)
@@ -150,14 +153,14 @@ class RunTests(Case):
     def test_code_no_test_runs_does_not(self):
         self.built(STRONG, RIGHT, requirement(files=["src/shipping.py", "src/other.py"]))
         self.write("src/other.py", "def f(a):\n    return a + 1\n")
-        self.verdict("NOT VERIFIED", "src/other.py: no change could be tried")
+        self.verdict("NOT VERIFIED", "src/other.py: no test loads this file")
 
-    def test_an_empty_file_needs_no_strength_but_a_constant_does(self):
+    def test_an_empty_file_may_stay_unloaded_but_a_constant_may_not(self):
         self.built(STRONG, RIGHT, requirement(files=["src/shipping.py", "src/__init__.py"]))
         self.write("src/__init__.py", "")
         self.verdict("VERIFIED")
         self.write("src/__init__.py", "LIMIT = 5\n")
-        self.verdict("NOT VERIFIED", "src/__init__.py: no change could be tried")
+        self.verdict("NOT VERIFIED", "src/__init__.py: no test loads this file")
 
     def test_an_unexpected_error_is_a_failure_with_a_reason(self):
         self.built()
@@ -208,7 +211,7 @@ class RunTests(Case):
     def test_an_unplanned_file_does_not(self):
         self.built()
         self.write("src/extra.py", "A = 1\n")
-        self.verdict("NOT VERIFIED", "src/extra.py changed, and no requirement lists it")
+        self.verdict("NOT VERIFIED", "src/extra.py changed, and no approved requirement lists it")
 
     def test_a_missing_planned_file_does_not(self):
         self.built(STRONG, RIGHT, requirement(files=["src/shipping.py", "src/other.py"]))
@@ -277,7 +280,7 @@ class RunTests(Case):
         self.built(files={"verification/approvers.json": json.dumps({"people": [{"name": "Ana", "github": "ana"}]})})
         shutil.rmtree(self.home / ".claude")
         head, reviews = self.commit(), self.top / "reviews.json"
-        args = ("run", "--ci", "--pr-reviews", str(reviews), "--pr-head", head, "--pr-author", "bot")
+        args = ("run", "--ci", "--base", "base", "--pr-reviews", str(reviews), "--pr-head", head, "--pr-author", "bot")
         self.assertEqual(self.verify(*args), 1)
         self.assertIn("reviews cannot be read", self.out)
         reviews.write_text("[]")
@@ -310,16 +313,244 @@ class RunTests(Case):
         self.verdict("VERIFIED", "src/fee.ts: noticed")
 
 
+    def ci(self, *words, want=1):
+        """A run in CI on what is committed now, with a review by the approver."""
+        head, reviews = self.commit(), self.top / "reviews.json"
+        reviews.write_text(json.dumps([{"user": {"login": "ana", "type": "User"}, "state": "APPROVED", "commit_id": head}]))
+        self.assertEqual(self.verify("run", "--ci", "--base", "base", "--pr-reviews", str(reviews), "--pr-head", head, "--pr-author", "bot"), want, self.out)
+        for word in words:
+            self.assertIn(word, self.out)
+
+
+APPROVERS = {"verification/approvers.json": json.dumps({"people": [{"name": "Ana", "github": "ana"}]})}
+FEE_TS = "export function fee(total: number): number {\n  return total >= 5000 ? 0 : 500;\n}\n"
+FEE_TEST = """import test from 'node:test'; import assert from 'node:assert/strict'; import { fee } from '../src/fee.ts';
+test('@R1 far', () => { for (const [t, f] of [[0, 500], [4999, 500], [5001, 0]]) assert.equal(fee(t), f); });
+test('@R1 exact', () => assert.equal(fee(5000), 0));
+"""
+
+
+class TrickTests(Case):
+    """Ways to look verified that a review found. Each one used to print VERIFIED."""
+    ci = RunTests.ci
+
+    def typescript(self, code, files=()):
+        self.start(requirement(files=["src/fee.ts"]), checks=[{"id": "ts", "runner": "node-test", "kinds": ["example"], "paths": ["tests/fee.test.ts"]}])
+        self.write("tests/fee.test.ts", FEE_TEST)
+        self.lock()
+        for rel, text in {"src/fee.ts": code, **dict(files)}.items():
+            self.write(rel, text)
+
+    def test_an_unbuilt_requirement_with_an_empty_test(self):
+        self.built(STRONG + "    def test_R2_refund_is_full(self):\n        pass\n", RIGHT, requirement(), requirement(id="R2", statement="Refunds are paid in full"))
+        self.verdict("NOT VERIFIED", "R2: its tests still pass when the code is changed")
+        self.assertNotIn("R1: its tests", self.out)
+
+    def test_a_function_no_test_calls(self):
+        self.built(code=RIGHT + "\ndef refund(total): return total * 99 - 7\n\nif __name__ == '__main__':\n    print(shipping_fee(1))\n")
+        self.verdict("NOT VERIFIED", "src/shipping.py:4: no test calls refund")
+        self.assertNotIn("no test runs line", self.out)
+
+    def test_a_typescript_function_no_test_calls(self):
+        self.typescript(FEE_TS + "export const refund = (n: number) => n * 99;\n")
+        self.verdict("NOT VERIFIED", "src/fee.ts:4: no test calls refund")
+
+    def test_a_branch_no_test_runs_is_only_partly(self):
+        self.built(code="def shipping_fee(total):\n    if total == 7000:\n        return 999\n    return 0 if total >= 5000 else 500\n")
+        self.verdict("PARTLY VERIFIED", "src/shipping.py: no test runs line 3")
+
+    def test_settings_that_choose_which_tests_run(self):
+        self.built()
+        for rel in ("pyproject.toml", "setup.cfg", "tox.ini", "package.json", "tsconfig.base.json", "sitecustomize.py", ".cargo/config.toml"):
+            self.write(rel, "")
+        self.verdict("NOT VERIFIED", *(f"{rel} was added after the tests were locked" for rel in ("pyproject.toml", "setup.cfg", "tox.ini", "package.json",
+                                                                                                "tsconfig.base.json", "sitecustomize.py", ".cargo/config.toml")))
+
+    def test_a_locked_test_that_no_longer_runs(self):
+        self.built(tests=STRONG + "    def test_R1_more(self): self.assertEqual(shipping_fee(6000), 0)\n", code=RIGHT + "import sys\n"
+                   "sys.modules['test_shipping'].__dict__.setdefault('load_tests', lambda loader, tests, pattern: loader.suiteClass(\n"
+                   "    t for s in tests for t in s if t._testMethodName != 'test_R1_more'))\n")
+        self.verdict("NOT VERIFIED", "test_R1_more in tests/test_shipping.py was there when the tests were locked")
+
+    def test_a_new_helper_that_stands_in_for_the_code(self):
+        self.built()
+        self.write("tests/shipping.py", RIGHT)
+        self.verdict("NOT VERIFIED", "tests/shipping.py was added after the tests were locked")
+
+    def test_code_outside_the_planned_folders(self):
+        self.typescript(FEE_TS)
+        for rel in ("lib/rules.py", "src/rules.mts", "tools/run.sh", "public/page.html", "docs/notes.md"):
+            self.write(rel, "")
+        self.verdict("NOT VERIFIED", *(f"{rel} changed, and no approved requirement lists it" for rel in ("lib/rules.py", "src/rules.mts", "tools/run.sh", "public/page.html")))
+        self.assertNotIn("notes.md", self.out)
+
+    def test_another_plan_excuses_a_file_only_when_a_person_approved_it(self):
+        self.built()
+        self.write("src/extra.py", "A = 1\n")
+        other = test_plan_build.build(requirement(files=["src/extra.py"]), name="other", source_commit=core.load_plan(self.pdir)["source_commit"])
+        core.save_plan(self.root / "verification/other", other)
+        for event in ("mark-ready", "approve"):
+            self.assertEqual(core.apply_event(other, {"event": event, "by": "agent", "role": "approver", "on": "2026-12-30"}), [])
+        core.save_plan(self.root / "verification/other", other)
+        self.verdict("NOT VERIFIED", "src/extra.py changed, and no approved requirement lists it")
+        approve.record({"cwd": str(self.root), "command_args": f"other {core.plan_hash(other)[:8]}"})
+        self.verdict("VERIFIED")
+
+    def test_files_git_was_told_not_to_look_at(self):
+        self.start(files={"src/util ü.py": "A = 1\n", "src/b.py": "B = 1\n"})
+        self.write("tests/test_shipping.py", STRONG)
+        self.lock()
+        self.write("src/shipping.py", RIGHT)
+        self.git("update-index", "--assume-unchanged", "src/util ü.py")
+        self.git("update-index", "--skip-worktree", "src/b.py")
+        self.verdict("NOT VERIFIED", "git was told to ignore changes in src/util ü.py", "git was told to ignore changes in src/b.py")
+
+    def test_code_that_lies_outside_the_project(self):
+        self.built()
+        (self.root / "src/shipping.py").unlink()
+        (self.top / "out.py").write_text(RIGHT)
+        (self.root / "src/shipping.py").symlink_to(self.top / "out.py")
+        self.verdict("NOT VERIFIED", "src/shipping.py leads to a file outside the project")
+
+    def forge(self, tests):
+        self.write("tests/test_shipping.py", tests)
+        lock = json.loads((self.pdir / "LOCK.json").read_text())
+        lock["files"]["tests/test_shipping.py"] = verify.sha256_file(self.root / "tests/test_shipping.py")
+        self.write("verification/demo/LOCK.json", json.dumps(lock))
+
+    def test_a_lock_changed_by_hand_shows_in_the_history(self):
+        self.built(code=WRONG, files=APPROVERS)
+        self.forge(STRONG.replace("(5000, 0), ", ""))
+        self.verdict("NOT VERIFIED", "LOCK.json was changed by hand, not by verify.py lock")
+        self.ci("LOCK.json was changed by hand in commit")
+
+    def test_ci_counts_locks_from_the_history_and_needs_all_of_it(self):
+        self.built(files=APPROVERS)
+        self.write("tests/test_shipping.py", STRONG + "\n")
+        self.lock("--reason", "tidy")
+        self.ci("locked again 1 time after", "tidy (changed: tests/test_shipping.py)", want=0)
+        whole = self.root
+        self.root = self.top / "clone"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "--no-single-branch", f"file://{whole}", str(self.root)], check=True, capture_output=True)
+        self.git("branch", "base", "origin/base")
+        self.ci("fetch-depth: 0")
+
+    def test_ci_repeats_the_failing_run(self):
+        self.start(files={**APPROVERS, "src/shipping.py": RIGHT})
+        self.write("tests/test_shipping.py", STRONG)
+        checks = verify.read_checks(self.root, "demo")
+        files = {f: verify.sha256_file(self.root / f) for f in verify.locked_files(self.root, "demo", checks)}
+        self.write("verification/demo/LOCK.json", json.dumps({"schema": "lock/v1", "plan_sha256": core.plan_hash(core.load_plan(self.pdir)), "files": files,
+                                                              "red": {"R1": {"failed": ["made up"], "passed": 0}}, "tests": {}, "locks": [{"at": "now", "reason": "first lock"}]}))
+        self.ci("without the new code: R1 passes before the code exists")
+
+    def test_a_clash_between_runs_does_not_count_as_a_catch(self):
+        self.built(tests="import socket, time, unittest\nfrom shipping import shipping_fee\nclass T(unittest.TestCase):\n    def test_R1_runs(self):\n"
+                         "        s = socket.socket(); self.addCleanup(s.close)\n        s.bind(('127.0.0.1', 48917)); s.listen()\n        time.sleep(0.2)\n        shipping_fee(5000)\n")
+        self.verdict("NOT VERIFIED", "the tests noticed only 0 of")
+
+    def test_a_test_that_changes_its_mind(self):
+        count = self.top / "count"
+        count.write_text("0")
+        self.built(tests=STRONG + f"    def test_R1_moody(self):\n        p = __import__('pathlib').Path({str(count)!r})\n        n = int(p.read_text()) + 1\n"
+                                  "        p.write_text(str(n))\n        self.assertEqual(n % 2, 1)\n")
+        self.verdict("NOT VERIFIED", "test_R1_moody gives different results on the same code")
+
+    def test_settings_from_outside_do_not_choose_the_tests(self):
+        self.typescript(FEE_TS.replace(">=", ">"))
+        with mock.patch.dict(os.environ, {"NODE_OPTIONS": "--test-name-pattern=far", "PYTEST_PLUGINS": "x", "PYTHONOPTIMIZE": "2"}):
+            self.verdict("NOT VERIFIED", "@R1 exact")
+
+    def test_only_a_file_that_makes_up_inputs_gives_property_evidence(self):
+        seeded = "import random, unittest\nfrom shipping import shipping_fee\nclass P(unittest.TestCase):\n    def test_%s_any(self):\n        r = random.Random(7)\n" \
+                 "        for _ in range(50): self.assertIn(shipping_fee(r.randint(0, 9999)), (0, 500))\n"
+        self.start(requirement(checks=["example", "property"]), checks=[{**UNIT, "kinds": ["example", "property"], "paths": ["tests/test_shipping.py", "tests/test_any.py"]}])
+        self.write("tests/test_shipping.py", STRONG)
+        self.write("tests/test_any.py", seeded % "other")
+        self.refused("R1 needs property evidence", "makes up its own inputs")
+        self.write("tests/test_any.py", seeded % "R1")
+        self.lock()
+        self.write("src/shipping.py", RIGHT)
+        self.verdict("VERIFIED", "example (2), property (1)")
+
+    def test_code_that_git_ignores(self):
+        self.start(files={".gitignore": "vendor/\nlocal_*\nbuild/\n"})
+        self.write("tests/test_shipping.py", STRONG)
+        self.lock()
+        self.write("src/shipping.py", RIGHT)
+        self.write("build/out.py", "")
+        self.verdict("VERIFIED")
+        self.write("src/local_rates.py", "LIMIT = 1\n")
+        self.verdict("PARTLY VERIFIED", "git ignores src/local_rates.py")
+        self.write("vendor/rules.py", "def free(n):\n    return n\n")
+        self.write("src/shipping.py", "try:\n    from local_rates import LIMIT\nexcept ImportError:\n    LIMIT = 5000\nfrom vendor.rules import free\n" + RIGHT)
+        self.verdict("NOT VERIFIED", "src/local_rates.py is imported by the planned code", "vendor/rules.py is imported by the planned code")
+
+    def test_an_old_result_does_not_outlive_a_change(self):
+        self.built()
+        self.verdict("VERIFIED")
+        self.verify("run", "--quick")
+        self.assertIn("# VERIFIED", (self.pdir / "RESULT.md").read_text())
+        self.write("src/shipping.py", WRONG)
+        self.verify("run", "--quick")
+        self.assertTrue((self.pdir / "RESULT.md").read_text().startswith("# OUT OF DATE"))
+        self.assertEqual(json.loads((self.pdir / "RESULT.json").read_text())["verdict"], "OUT OF DATE")
+
+
+class HonestTests(Case):
+    def test_code_that_only_builds_text(self):
+        test = "import unittest\nfrom greet import greet\nclass T(unittest.TestCase):\n    def test_R1(self): self.assertEqual(greet('Al'), 'Hello, Al')\n"
+        self.start(requirement(files=["src/greet.py"]))
+        self.write("tests/test_shipping.py", test)
+        self.lock()
+        self.write("src/greet.py", "def greet(name):\n    return f'Hello, {name}'\n")
+        self.verdict("VERIFIED", "src/greet.py is loaded by the tests, and has no number")
+
+    def test_text_in_typescript_and_its_empty_test(self):
+        for test, want in (("assert.equal(greet('Al'), 'Hello, Al')", "VERIFIED"), ("greet('Al')", "NOT VERIFIED")):
+            with self.subTest(test):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.start(requirement(files=["src/greet.ts"]), checks=[{"id": "ts", "runner": "node-test", "kinds": ["example"], "paths": ["tests/greet.test.ts"]}])
+                self.write("tests/greet.test.ts", "import test from 'node:test'; import assert from 'node:assert/strict'; import { greet } from '../src/greet.ts';\n"
+                                                  f"test('@R1 greets', () => {{ {test}; }});\n")
+                self.lock()
+                self.write("src/greet.ts", "export const greet = (name: string): string => `Hello, ${name}`;\n")
+                self.verdict(want)
+
+    def test_a_package(self):
+        self.start(requirement(files=["src/shop/__init__.py", "src/shop/fees.py"]),
+                   files={"src/shop/__init__.py": "", "tests/__init__.py": "", "pyproject.toml": "[project]\nname = 'shop'\nversion = '1'\n"})
+        self.write("tests/test_shipping.py", STRONG.replace("from shipping", "from shop.fees"))
+        self.lock()
+        self.write("src/shop/fees.py", RIGHT)
+        self.verdict("VERIFIED")
+
+
 class LockTests(Case):
+    def test_code_that_is_already_written_is_named(self):
+        self.start()
+        self.write("tests/test_shipping.py", STRONG)
+        self.write("src/shipping.py", RIGHT)
+        self.refused("src/shipping.py is already written. Lock the tests before you write the code")
+
+    def test_a_planned_settings_file_comes_before_the_lock(self):
+        self.start(requirement(files=["src/shipping.py", "package.json"]))
+        self.write("tests/test_shipping.py", STRONG)
+        self.refused("package.json can change which tests run")
+        self.write("package.json", "{}")
+        self.lock()
+
     def test_the_lock_records_files_and_failing_tests(self):
         self.start()
         self.write("tests/test_shipping.py", STRONG)
         self.write("pytest.ini", "[pytest]\n")
         self.lock()
         lock = json.loads((self.pdir / "LOCK.json").read_text())
-        self.assertEqual(set(lock), {"schema", "plan_sha256", "files", "red", "locks"})
+        self.assertEqual(set(lock), {"schema", "plan_sha256", "files", "red", "tests", "locks"})
         self.assertEqual(set(lock["files"]), {"tests/test_shipping.py", "pytest.ini", "verification/demo/checks.json"})
         self.assertIn("could not be loaded", lock["red"]["R1"]["failed"][0])
+        self.assertEqual(lock["tests"]["unit"], {"ids": [], "names": {"tests/test_shipping.py": ["test_R1_free_from_50"]}})
         self.assertEqual(len(lock["locks"]), 1)
         self.assertIn("Commit", self.out)
 
@@ -372,17 +603,38 @@ class LockTests(Case):
         self.assertEqual(self.verify("lock"), 1)               # deleting the lock does not make it the first one
         self.assertIn("already locked", self.out)
         self.lock("--reason", "large totals were missing")
-        self.verdict("VERIFIED", "locked again 1 time after", "large totals were missing")
+        self.verdict("VERIFIED", "locked again 1 time after", "large totals were missing (changed: tests/test_shipping.py)")
+        self.assertLess(self.out.index("large totals"), self.out.index("## Requirements"))
         self.assertEqual((self.root / "src/shipping.py").read_text(), RIGHT)
         self.write("tests/test_shipping.py", "import unittest\nclass T(unittest.TestCase):\n    def test_R1(self): pass\n")
         self.refused("R1 passes before the code exists", args=("--reason", "easier"))
+
+
+class NameTests(Case):
+    def test_the_tests_a_file_holds(self):
+        self.write("tests/a.test.ts", "// test('no') \nconst s = \"test('no')\";\ntest('@R1 a > b', f); it(\"two\", f); test(`t ${s}`, f); x.test('no', f);\n")
+        self.write("tests/a.rs", "#[test]\n#[should_panic]\nfn r1_a() {}\nfn helper() {}\n")
+        for runner, rel, want in (("node-test", "tests/a.test.ts", ["@R1 a > b", "two"]), ("cargo-test", "tests/a.rs", ["r1_a"])):
+            self.assertEqual(verify.test_names({"runner": runner, "paths": [rel]}, self.root), {rel: want})
+        for runner, test_id, name in (("pytest", "tests.test_a.T::test_R1[1.5-a:b]", "test_R1"), ("unittest", "test_a.T.test_R1", "test_R1"), ("cargo-test", "m::r1_a", "r1_a"),
+                                      ("node-test", "cart > @R1 a > b", "@R1 a > b"), ("playwright", "a.spec.ts > @R1 buys [chromium]", "@R1 buys")):
+            self.assertTrue(verify.is_named(test_id, name, runner), test_id)
+            self.assertFalse(verify.is_named(test_id, name + "x", runner), test_id)
+
+    def test_requirements_without_tests_of_the_code(self):
+        self.built()
+        plan = {"requirements": [requirement(checks=["browser"]), requirement(id="R2", checks=["model"])]}
+        with mock.patch.object(verify, "read_plan", return_value=({**core.load_plan(self.pdir), **plan}, [])), mock.patch.object(verify, "cover", return_value=[]):
+            result = verify.judge(self.root, "demo", 60, None)
+        self.assertIn("R1: strength not measured, because only a browser check covers it", result["unsure"])
+        self.assertIn("R2 is left to the model check, so test strength says nothing about it", result["notes"])
 
 
 class FormalTests(Case):
     """What a proof or a model check covers, with the results that runners.run gives for them."""
 
     def result(self, *tests, **changes):
-        return {"id": "c", "ok": True, "problems": [], "output_tail": "", "tests": [{"id": i, "outcome": o, "requirements": []} for i, o in tests], **changes}
+        return {"id": "c", "ok": True, "problems": [], "output_tail": "", "tests": [{"id": i, "outcome": o, "requirements": []} for i, o in tests], "test_files": [""] * len(tests), **changes}
 
     def test_a_model_covers_the_requirements_its_file_names(self):
         self.write("model/Cart.tla", "\\* R1: never paid twice\n")

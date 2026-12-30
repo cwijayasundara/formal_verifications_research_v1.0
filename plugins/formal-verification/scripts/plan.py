@@ -852,7 +852,7 @@ def _git_head(root: pathlib.Path) -> str | None:
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
-CODE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".mjs", ".jsx", ".rs", ".go", ".java", ".kt", ".c", ".h", ".cc", ".cpp",
+CODE_SUFFIXES = {".py", ".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs", ".jsx", ".rs", ".go", ".java", ".kt", ".c", ".h", ".cc", ".cpp",
                  ".cs", ".rb", ".php", ".swift", ".scala", ".sql", ".tla", ".dfy", ".lean"}
 STRENGTH = {"not_applicable": 0, "trusted": 1, "tested": 2, "proven": 3}
 PLANNED = {"not_applicable": "not_applicable", "trust": "trusted", "test": "tested", "prove": "proven"}

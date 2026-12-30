@@ -282,9 +282,9 @@ def refuse_command(command: str, cwd: str, role: str = "") -> str:
             script, told = script_of(part)
             if runs(script, "approve.py", folder):
                 return by_name(script, "approve.py", folder)
-            if runs(script, "proof_pack.py", folder) and any(w.startswith("--pr-r") for w in told):
-                return "Only CI supplies --pr-reviews, from GitHub itself. Run proof_pack.py without it: the local verdict stays PARTLY PROVEN until CI has the review."
             verify = runs(script, "verify.py", folder)
+            if (verify or runs(script, "proof_pack.py", folder)) and any(w.startswith("--pr-r") for w in told):
+                return "Only CI supplies --pr-reviews, from GitHub itself. Run the script without it: only CI can confirm the approval with a review."
             if verify and role in ("plan-coder", "app-tester") and "lock" in told:
                 return f"{role} may not lock the tests: {TESTER} owns them, and the lock is taken before the code is written. Leave the lock as it is, and report what is wrong with it."
             if runs(script, "plan.py", folder):

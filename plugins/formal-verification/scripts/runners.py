@@ -35,6 +35,9 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # Settings that make a trusted name start another program, or load other code into it.
 SETTINGS = re.compile(r"PATH|PYTHON(?:PATH|HOME)|PYTEST_PLUGINS|NODE_(?:OPTIONS|PATH)|CARGO_(?:HOME|ALIAS_\w+)|RUSTC(?:_\w+)?|JAVA_TOOL_OPTIONS|CLASSPATH")
 TLC_VALUES = {f"-{w}" for w in "aril checkpoint config coverage depth dfid dump dumpTrace fp fpbits fpmem inv invlevel lncheck loadTrace maxSetSize metadir postCondition recover seed teSpecOutDir userFile workers".split()}
+# Settings from outside must not choose which tests run, load other code, or switch assert off.
+DROPPED = re.compile(r"PYTEST_(?:ADDOPTS|PLUGINS|DISABLE_PLUGIN_AUTOLOAD)|NODE_(?:OPTIONS|PATH|TEST_CONTEXT)|PYTHON(?:HOME|OPTIMIZE|INSPECT|STARTUP|SAFEPATH|WARNINGS|BREAKPOINT)"
+                     r"|CARGO_ALIAS_\w+|RUST_TEST_\w+|_?JAVA_(?:TOOL_)?OPTIONS|CLASSPATH|PLAYWRIGHT_JSON_OUTPUT\w*")
 SHADOWS = STANDARD | {"pytest", "_pytest", "pluggy", "iniconfig", "packaging", "sitecustomize", "usercustomize"}
 VERUS_FILTERS = re.compile(r"--(?:verify-(?:root|module|only-module|function)|no-verify|no-lifetime|no-trait-conflicts|no-erasure-check|exclude)\b")
 NOT_LOADED = re.compile(r"collection failure|(?:ModuleNotFoundError|ImportError|SyntaxError|IndentationError)\b")
@@ -731,7 +734,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     root = pathlib.Path(root).resolve()
     given = check if isinstance(check, dict) else {}
     result = {"id": given.get("id"), "runner": given.get("runner"), "kinds": given.get("kinds"), "command": [], "ok": False,
-              "problems": problems(check, root), "tests": [], "counts": {"passed": 0, "failed": 0, "skipped": 0},
+              "problems": problems(check, root), "tests": [], "test_files": [], "counts": {"passed": 0, "failed": 0, "skipped": 0},
               "duration_sec": 0.0, "output_tail": ""}
     if result["problems"]:
         return result
@@ -740,8 +743,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     if runner == "tlc" and not (root / cmd[2]).is_file():
         found.append("tla2tools.jar was not found; ask a person to put it in .tools/")
         return result
-    env = {k: v for k, v in (os.environ if env is None else env).items()       # settings from outside must not choose which tests run
-           if k not in ("PYTEST_ADDOPTS", "NODE_TEST_CONTEXT") and not k.startswith("PLAYWRIGHT_JSON_OUTPUT")}
+    env = {k: v for k, v in (os.environ if env is None else env).items() if not DROPPED.fullmatch(k)}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     if runner == "verus":
         env["PATH"] = os.pathsep.join([*(str(p) for t in _tool_places(root) for p in sorted(t.glob("verus-*"))), env.get("PATH", "")])
@@ -783,6 +785,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
             found.append(f"{runner} exited {code} and left no result this plugin can read{detail}; read output_tail")
             return result
     result["tests"] = [{k: t[k] for k in ("id", "outcome", "requirements")} for t in tests]
+    result["test_files"] = [os.path.relpath((root / t["file"]).resolve(), root) if t["file"] else "" for t in tests]       # one for each test; empty when the tool does not say
     result["counts"] = counts or {o: sum(t["outcome"] == o for t in result["tests"]) for o in result["counts"]}
     passed, failed, skipped = (result["counts"][o] for o in ("passed", "failed", "skipped"))
     if failed:

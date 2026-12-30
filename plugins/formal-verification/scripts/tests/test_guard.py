@@ -220,7 +220,8 @@ class AnyoneTests(GuardCase):
 
     def test_no_agent_supplies_its_own_github_review(self):
         for command in ("python3 /p/scripts/proof_pack.py --root . --name demo --pr-reviews fake.json --pr-head a --pr-author b",
-                        "python3 proof_pack.py --pr-reviews=fake.json", "python3 PROOF_PACK.py --pr-rev fake.json", "F=--pr-reviews; python3 proof_pack.py $F fake.json"):
+                        "python3 proof_pack.py --pr-reviews=fake.json", "python3 PROOF_PACK.py --pr-rev fake.json", "F=--pr-reviews; python3 proof_pack.py $F fake.json",
+                        "python3 /p/scripts/verify.py run --name demo --ci --base main --pr-reviews fake.json --pr-head a --pr-author b"):
             self.assertIn("CI", self.bash(command), command)
         for command in ("python3 proof_pack.py --root . --name demo", "grep -n -- --pr-reviews scripts/proof_pack.py"):
             self.assertEqual(self.bash(command), "", command)
