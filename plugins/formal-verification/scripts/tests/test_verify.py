@@ -47,6 +47,8 @@ def requirement(**changes):
 
 
 class Case(unittest.TestCase):
+    name = "demo"
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -96,7 +98,7 @@ class Case(unittest.TestCase):
         self.write("verification/demo/checks.json", json.dumps({"schema": "checks/v1", "checks": list(checks)}))
 
     def verify(self, *args):
-        done = subprocess.run([sys.executable, str(HERE.parent / "verify.py"), args[0], "--root", str(self.root), "--name", "demo", *args[1:]],
+        done = subprocess.run([sys.executable, str(HERE.parent / "verify.py"), args[0], "--root", str(self.root), "--name", self.name, *args[1:]],
                               capture_output=True, text=True, timeout=300)
         self.assertNotIn("Traceback", done.stderr)
         self.out = done.stdout + done.stderr

@@ -97,9 +97,12 @@ This runs every check again in clean copies and prints one verdict:
 | test data outside the folder of the tests | `plan-test-writer`: move it there |
 | a test that contradicts the plan | `plan-test-writer`, with the sentence of the plan it contradicts |
 | a changed or missing test | `plan-test-writer`: restore it from git |
+| a small change that earlier tests noticed and today's do not | `plan-test-writer`: put the check back. If the plan does not ask for it, the person |
 | the plan, its approval or `source_commit` | the person (step 3) |
 
 Only `plan-test-writer` changes a test. It locks again, and its reason stays in the lock and in every later result.
+
+If the result has a part "What a person can accept", show the person that list and the command under it, word for word, and wait. Only the person can type it.
 
 A round is one trip to an agent and one new run. After at most 3 rounds, stop. Show the person the command, its output and your best guess at the cause, and ask how to go on.
 

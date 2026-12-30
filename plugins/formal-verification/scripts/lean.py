@@ -1,7 +1,7 @@
 """No more tests than needed, and none removed that would be missed.
 
 Each test belongs to a requirement of the plan. When tests are locked again, those of every earlier lock for the same
-plan are taken from git and run on today's code. A small change to the code that they notice and today's tests do not
+requirements are taken from git and run on today's code. A small change to the code that they notice and today's tests do not
 is a lost catch. verify.py makes the changes and decides the verdict. Standard library only.
 """
 from __future__ import annotations
@@ -42,29 +42,60 @@ def locked_on(lock: dict) -> str:
     return f"the tests locked on {lock['locks'][-1].get('at')}"
 
 
-def earlier(history: list[tuple[str, dict]], lock: dict) -> tuple[list[tuple[str, dict]], list[str], list[str]]:
-    """(the earlier locks to compare with, newest first; what is not certain; what is only noted).
+def why_changed(old: dict, lock: dict) -> str:
+    """The reason given when these tests were replaced."""
+    before, after = old["locks"], lock["locks"]
+    if len(before) < len(after) and after[:len(before)] == before:
+        return f'the reason given: "{" ".join(str(after[len(before)].get("reason")).split())}"'
+    return "no reason was given"
 
-    All of them, not only the newest: several small steps must not lose what one big step would not.
+
+def unchanged(old: dict, new: dict) -> set[str]:
+    """The requirements that say the same in two versions of a plan, with the decisions they rest on."""
+    def entries(plan):
+        decided = {d.get("id"): [d.get(k) for k in ("question", "options", "status", "settled")] for d in plan.get("decisions") or []}
+        return {r["id"]: (r, [decided.get(i) for i in r.get("decisions") or []]) for r in plan["requirements"]}
+    before, after = entries(old), entries(new)
+    return {i for i in after if before.get(i) == after[i]}
+
+
+def earlier(history: list[tuple[str, str, dict]], lock: dict, name: str, plan: dict, plan_of) -> tuple[list[tuple], list[str], list[str]]:
+    """(the earlier locks to compare with, newest first; what a person must look at; what is only noted).
+
+    history has (commit, plan folder, lock), oldest first. All of them count, not only the newest: several small steps must
+    not lose what one big step would not. Each pick is (commit, folder, lock, ids): ids are the requirements to compare
+    when the plan has changed since, None for all of them. plan_of(commit, folder, sha256) finds the plan of a lock.
     """
-    pick, unsure, notes = [], [], []
-    committed = {len(old["locks"]) for _, old in history}
+    def files(folder, given):                        # a plan folder may have been renamed
+        return {f.replace(f"verification/{folder}/", "verification/*/", 1): sha for f, sha in given["files"].items()}
+    pick, look, notes, seen = [], [], [], []
     for n, entry in enumerate(lock["locks"][:-1], 1):
-        if n not in committed:
-            unsure.append(f"git has no commit with the tests that were locked on {entry.get('at')}, so nobody can tell whether a catch was lost when they changed. "
-                          "A person must read the reason. Commit right after each lock")
-    for commit, old in reversed(history):
-        if old["files"] in (lock["files"], *(o["files"] for _, o in pick)):
+        if not any(old["locks"] == lock["locks"][:n] for _, _, old in history):
+            look.append(f"Git has no commit with the tests that were locked on {entry.get('at')}, so nobody can tell whether a catch was lost when they changed; the reason given: \"{lock['locks'][n].get('reason')}\"")
+    for commit, folder, old in reversed(history):
+        mine, ids = files(folder, old), None
+        if mine == files(name, lock) or (mine, old["plan_sha256"]) in seen:
             continue
+        seen.append((mine, old["plan_sha256"]))
         if old["plan_sha256"] != lock["plan_sha256"]:
-            notes.append(f"{locked_on(old)} were for another version of the plan, so they were not compared with today's")
-            continue
-        pick.append((commit, old))
-        models = sorted(f for f in {*old["files"], *lock["files"]} if f.endswith(plan_build.SPECS) and not plan_build.CONFIG.fullmatch(f)
-                        and old["files"].get(f) != lock["files"].get(f))
-        if models:
-            unsure.append(f"{', '.join(models)} changed since {locked_on(old)}. Changes to the code cannot show whether a model still checks as much. A person must compare the two")
-    return pick, unsure, notes
+            before = plan_of(commit, folder, old["plan_sha256"])
+            if before is None:
+                if folder == name:
+                    look.append(f"Git does not have the version of the plan that {locked_on(old)} were for, so they were not compared with today's; {why_changed(old, lock)}")
+                continue
+            ids = unchanged(before, plan)
+            other = [r["id"] for r in plan["requirements"] if r["id"] not in ids]
+            if folder == name:
+                notes.append(f"{locked_on(old)} were for another version of the plan, so they were not compared with today's" + (f" for {', '.join(other)}, which changed or {'is' if len(other) == 1 else 'are'} new" if ids and other else "" if ids else ". Every requirement changed"))
+            if not ids:
+                continue
+        if folder != name:
+            notes.append(f"{'The same plan' if ids is None else ', '.join(sorted(ids))} was locked before in verification/{folder}, so those tests are compared too")
+        pick.append((commit, folder, old, ids))
+        models = sorted(f for f in {*old["files"], *lock["files"]} if f.endswith(plan_build.SPECS) and not plan_build.CONFIG.fullmatch(f) and old["files"].get(f) != lock["files"].get(f))
+        if models and (ids is None or any(r["id"] in ids and "model" in r["checks"] for r in plan["requirements"])):
+            look.append(f"{', '.join(models)} changed since {locked_on(old)}. Changes to the code cannot show whether a model still checks as much; {why_changed(old, lock)}")
+    return pick, look, notes
 
 
 def read(root: pathlib.Path, commit: str, files: dict[str, str]) -> dict[str, bytes]:
@@ -81,8 +112,9 @@ def read(root: pathlib.Path, commit: str, files: dict[str, str]) -> dict[str, by
 class OldTests:
     """The tests of an earlier lock, run on today's code in a copy."""
 
-    def __init__(self, files: dict[str, bytes], today: dict, name: str, run, timeout: float):
-        """run(check, timeout, prepare, each) runs one check in a new copy, as verify.run_check does."""
+    def __init__(self, files: dict[str, bytes], today: dict, name: str, ids: set[str] | None, run, timeout: float):
+        """run(check, timeout, prepare, each) runs one check in a new copy, as verify.run_check does. ids: only the tests that
+        name one of these requirements count; None for all tests."""
         self.files, self.extra, self.run, self.timeout = files, set(today) - set(files), run, timeout
         self.checks, self.failing, self.broken = [], [], []         # failing: tests that do not agree with today's code
         for check in json.loads(files[f"verification/{name}/checks.json"])["checks"]:
@@ -91,12 +123,22 @@ class OldTests:
             both = [run(check, timeout, self.put) for _ in range(2)]                # a test that changes its mind shows nothing
             bad = {t["id"] for r in both for t in r["tests"] if t["outcome"] != "passed"}
             good = set.intersection(*({t["id"] for t in r["tests"]} for r in both)) - bad
+            nothing = not good and not bad or not bad and not all(r["ok"] for r in both)
+            if ids is not None:
+                good, bad = self.about(ids, both, good, bad)
             self.failing += sorted(bad)
-            if not good and not bad or not bad and not all(r["ok"] for r in both):
-                self.broken.append(f"check {check['id']}: {'; '.join(p for r in both for p in r['problems']) or 'no test ran'}")
+            if nothing:
+                self.broken.append((check["id"], "; ".join(dict.fromkeys(p for r in both for p in r["problems"])) or "no test ran"))
             if good:
                 slow = max(r["duration_sec"] for r in both)
                 self.checks.append((check, min(timeout, 10 + 5 * slow), page_strength.times(slow, len(good | bad)), good))
+
+    def about(self, ids: set[str], results: list[dict], good: set[str], bad: set[str]) -> tuple[set[str], set[str]]:
+        """Only what is about these requirements. A test that also names a changed one may fail today."""
+        named = {t["id"]: set(t["requirements"]) for r in results for t in r["tests"]}
+        lost = {i for r in results for i in r["lost"]
+                if any(ids & set(runners.requirement_ids(self.files.get(f, b"").decode(errors="replace"))) for f in r["not_loaded"])}
+        return {i for i in good if named[i] & ids}, {i for i in bad if named[i] and named[i] <= ids or i in lost}
 
     def put(self, copy: pathlib.Path) -> None:
         """Put these tests in the place of today's."""

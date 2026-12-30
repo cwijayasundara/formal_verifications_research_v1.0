@@ -131,5 +131,13 @@ class ChangesTests(unittest.TestCase):
         self.assertEqual(lines, sorted(set(lines)))
 
 
+class TextTests(unittest.TestCase):
+    def test_each_text_is_made_empty(self):
+        code = "'''Doc.'''\nA = 'a' + f'b{A}'\nB = b'c'\nC = ''\n"
+        self.assertEqual([(code[a:b], new, line) for a, b, new, _, line in page_strength.texts(code, "a.py")], [("'a'", '""', 2), ("f'b{A}'", '""', 2), ("b'c'", 'b""', 3)])
+        code = "import { x } from './x.ts';\nimport './y.ts';\nconst z = await import('./z.ts');\nexport const s = `a${x}` + 'b';\n"
+        self.assertEqual([code[a:b] for a, b, *_ in page_strength.texts(code, "a.ts")], ["`a${x}`", "'b'"])
+
+
 if __name__ == "__main__":
     unittest.main()

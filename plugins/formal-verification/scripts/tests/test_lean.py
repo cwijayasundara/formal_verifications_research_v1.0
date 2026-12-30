@@ -5,13 +5,15 @@ from __future__ import annotations
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
+import approve  # noqa: E402
 import lean  # noqa: E402
 import plan as core  # noqa: E402
 import test_verify  # noqa: E402
-from test_verify import APPROVERS, RIGHT, SEES, STRONG, UNIT  # noqa: E402
+from test_verify import APPROVERS, RIGHT, SEES, STRONG, UNIT, requirement  # noqa: E402
 
 LESS = STRONG.replace("(5000, 0), ", "")
 MORE = STRONG + "    def test_R1_again(self): self.assertEqual(shipping_fee(5000), 0)\n"
@@ -130,7 +132,7 @@ class RelockTests(test_verify.Case):
         self.again(LESS)
         self.write("src/shipping.py", RIGHT)
         self.again(STRONG, "back")
-        self.verdict("PARTLY VERIFIED", "git has no commit with the tests that were locked on")
+        self.verdict("PARTLY VERIFIED", "Git has no commit with the tests that were locked on")
 
     def test_old_tests_git_cannot_give_are_not_certain(self):
         self.start()
@@ -149,6 +151,148 @@ class RelockTests(test_verify.Case):
         self.lock("--reason", "a helper")
         self.verdict("NOT VERIFIED", LOST, "today's do not")
 
+    def judge(self, **limits):
+        with mock.patch.multiple(test_verify.verify, **limits):
+            return test_verify.verify.judge(self.root, "demo", 60, None)
+
+    def test_a_lost_catch_over_the_limit_is_named(self):
+        self.built()
+        self.again(LESS)
+        result = self.judge(MOST=1)
+        self.assertEqual([(s["tried"], s["caught"]) for s in result["strength"]], [(1, 1)])
+        self.assertIn("shipping_fee, " + LOST, [x["change"] for x in result["lost"]])
+        self.assertEqual(result["verdict"], "NOT VERIFIED")
+
+    def test_changes_that_are_still_untried_are_not_certain(self):
+        self.built(MORE)
+        self.again(STRONG)
+        self.assertEqual(self.judge(MOST=1)["verdict"], "VERIFIED")
+        result = self.judge(MOST=1, MOST_AGAIN=1)
+        self.assertEqual(result["verdict"], "PARTLY VERIFIED")
+        self.assertTrue(any("3 more small changes were not tried" in u for u in result["unsure"]), result["unsure"])
+
+    def test_a_dropped_check_of_a_text_beside_a_number(self):
+        code = "def shipping_fee(total):\n    if total >= 5000:\n        return 0, 'Free delivery'\n    return 500, 'Standard delivery'\n"
+        tests = STRONG.replace("(0, 500), (4999, 500), (5000, 0), (5001, 0)", "(0, S), (4999, S), (5000, F), (5001, F)").replace("class Fee", "S, F = (500, 'Standard delivery'), (0, 'Free delivery')\nclass Fee")
+        self.built(tests, code)
+        self.again(tests + "\n", "a line")
+        self.verdict("VERIFIED")
+        self.again(tests.replace("shipping_fee(total), fee)", "shipping_fee(total)[0], fee[0])"))
+        self.verdict("NOT VERIFIED", "line 3: 'Free delivery' becomes \"\"", "line 4: 'Standard delivery' becomes \"\"")
+        self.assertEqual(len(self.result["lost"]), 2)
+
+    def test_a_dropped_check_of_a_text_in_typescript(self):
+        test = "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { fee } from '../src/fee.ts';\n" \
+               "test('@R1', () => { for (const [t, f, s] of [[0, 500, 'Paid'], [4999, 500, 'Paid'], [5000, 0, 'Free'], [5001, 0, 'Free']]) assert.deepEqual(fee(t), [f, s]); });\n"
+        self.start(requirement(files=["src/fee.ts", "src/limit.ts"]), checks=[{"id": "ts", "runner": "node-test", "kinds": ["example"], "paths": ["tests/fee.test.ts"]}])
+        self.write("tests/fee.test.ts", test)
+        self.lock()
+        self.write("src/limit.ts", "export const limit = 5000;\n")
+        self.write("src/fee.ts", "import { limit } from './limit.ts';\nexport function fee(t: number) {\n  return t >= limit ? [0, 'Free'] : [500, 'Paid'];\n}\n")
+        self.again(test + "\n", rel="tests/fee.test.ts")
+        self.verdict("VERIFIED")
+        self.again(test.replace("fee(t), [f, s]", "fee(t)[0], f"), rel="tests/fee.test.ts")
+        self.verdict("NOT VERIFIED", "line 3: 'Free' becomes \"\"", "line 3: 'Paid' becomes \"\"")
+        self.assertEqual(len(self.result["lost"]), 2)
+
+    def renamed(self, tests):
+        """The plan folder gets another name, its lock is taken away, and other tests are locked as if they were the first."""
+        self.commit()
+        (self.root / "src/shipping.py").rename(self.top / "kept.py")
+        self.git("mv", "verification/demo", "verification/other")
+        (self.root / "verification/other/LOCK.json").unlink()
+        self.write("tests/test_shipping.py", tests)
+        self.pdir, self.name = self.root / "verification/other", "other"
+        self.lock()
+        (self.root / "src").mkdir(exist_ok=True)
+        (self.top / "kept.py").rename(self.root / "src/shipping.py")
+
+    def test_a_renamed_plan_folder_does_not_hide_a_loss(self):
+        self.built(files=APPROVERS)
+        self.renamed(LESS)
+        self.verdict("NOT VERIFIED", LOST, "today's do not", "was locked before in verification/demo")
+        self.ci(LOST, "today's do not")
+
+    def test_a_renamed_plan_folder_with_the_same_tests(self):
+        self.built()
+        self.renamed(STRONG)
+        self.verdict("VERIFIED")
+
+    def test_a_merge_does_not_hide_a_stronger_lock(self):
+        self.built(LESS)
+        self.commit()
+        self.git("checkout", "-q", "-b", "strong")
+        self.again(STRONG)
+        self.git("checkout", "-q", "-b", "weak", "HEAD~1")
+        self.again(LESS + "\n")
+        self.git("merge", "-q", "-s", "ours", "-m", "merge", "strong")
+        self.verdict("NOT VERIFIED", LOST, "today's do not")
+
+    def two(self, r1, r2):
+        both = "import unittest\nfrom shipping import shipping_fee, refund\nclass T(unittest.TestCase):\n    def test_R1(self): self.assertEqual([shipping_fee(t) for t in %s], %s)\n" \
+               "    def test_R2(self): self.assertEqual([refund(t) for t in %s], %s)\n"
+        return both % (r1, [0 if t >= 5000 else 500 for t in r1], r2, [0 if t > 30 else 9 for t in r2])
+
+    def test_a_new_plan_still_compares_what_it_did_not_change(self):
+        whole = [0, 4999, 5000, 5001], [0, 30, 31]
+        self.built(self.two(*whole), RIGHT + "\ndef refund(days):\n    return 0 if days > 30 else 9\n", requirement(), requirement(id="R2", statement="No refund after 30 days"))
+        data = core.load_plan(self.pdir)
+        data["requirements"][0]["statement"] = "Orders of 50 or more ship free."
+        core.save_plan(self.pdir, data)
+        self.approve()
+        self.again(self.two([0, 4999, 5001], whole[1]), "R1 changed")
+        self.verdict("VERIFIED", "not compared with today's for R1, which changed")
+        self.assertEqual(self.result["lost"], [])
+        self.again(self.two(whole[0], [0, 31]), "R2 did not")
+        self.verdict("NOT VERIFIED", "line 5: > becomes >=", "today's do not")
+        self.assertEqual({x["line"] for x in self.result["lost"]}, {5})
+        self.again(self.two(*whole), "back")
+        self.verdict("VERIFIED")
+
+    def accept(self, code=None):
+        return approve.accept({"cwd": str(self.root), "command_args": f"demo {code or self.result['accept']['code']}"})
+
+    def test_a_person_can_accept_a_corrected_test(self):
+        self.built(STRONG.replace("(5000, 0)", "(5000, 500)"), files=APPROVERS)
+        self.again(STRONG, "50 itself ships free")
+        self.verdict("PARTLY VERIFIED", "## What a person can accept", "/formal-verification:formalize-accept demo ")
+        self.assertIn(self.result["accept"]["code"], self.out)
+        with self.assertRaises(approve.Refused):
+            self.accept("00000000")
+        self.verdict("PARTLY VERIFIED")
+        self.assertIn("Ana accepted", self.accept())
+        self.verdict("VERIFIED", "Ana accepted this on 20", "50 itself ships free")
+        self.assertNotIn("What a person can accept", self.out)
+        self.ci("did not pass both times")                             # CI does not see what was typed on this computer
+        self.again(STRONG + "\n", "a line")
+        self.verdict("PARTLY VERIFIED", "## What a person can accept")
+
+    def test_an_accepted_loss_does_not_cover_the_next_one(self):
+        code = "def shipping_fee(total):\n    if total > 90000:\n        return 7\n    if total > 70000:\n        return 9\n    return 0 if total >= 5000 else 500\n"
+        whole = STRONG.replace("(5001, 0))", "(5001, 0), (70000, 0), (70001, 9), (90000, 9), (90001, 7))")
+        self.built(whole, code)
+        self.again(whole.replace("(90000, 9), ", ""), "the plan does not say it")
+        self.verdict("NOT VERIFIED", "line 2: > becomes >=", "the plan does not say it")
+        first = self.result["accept"]["code"]
+        self.accept()
+        self.verdict("VERIFIED", "Ana accepted this on")
+        self.assertTrue(self.result["lost"])
+        self.write("src/shipping.py", code.replace("    if total > 90000", "\n    if total > 90000"))
+        self.verdict("NOT VERIFIED", "today's do not")                 # the list is another one
+        self.assertNotEqual(self.result["accept"]["code"], first)
+
+    def test_data_beside_the_plan_comes_from_the_old_lock_too(self):
+        cases = "[[0, 500], [4999, 500], [5000, 0], [5001, 0]]"
+        test = "import json, unittest\nfrom shipping import shipping_fee\nclass T(unittest.TestCase):\n    def test_R1(self):\n        self.assertEqual(shipping_fee(6000), 0)\n" \
+               "        for t, f in json.load(open('verification/demo/cases.json')): self.assertEqual(shipping_fee(t), f)\n"
+        self.start()
+        self.write("verification/demo/cases.json", cases)
+        self.write("tests/test_shipping.py", test)
+        self.lock()
+        self.write("src/shipping.py", RIGHT)
+        self.again(cases.replace("[5000, 0], ", ""), rel="verification/demo/cases.json")
+        self.verdict("NOT VERIFIED", LOST, "today's do not")
+
     def test_ci_compares_from_the_history(self):
         self.built(files=APPROVERS)
         self.again(LESS)
@@ -159,8 +303,8 @@ class RelockTests(test_verify.Case):
     def test_a_changed_model_is_not_certain(self):
         old = {"plan_sha256": "p", "files": {"tests/A.tla": "1", "setup.cfg": "1"}, "locks": [{"at": "then", "reason": "first lock"}]}
         new = {"plan_sha256": "p", "files": {"tests/A.tla": "2", "setup.cfg": "2"}, "locks": [*old["locks"], {"at": "now", "reason": "smaller"}]}
-        self.assertEqual(lean.earlier([("c", old)], new)[0], [("c", old)])
-        unsure = lean.earlier([("c", old)], new)[1]
+        pick, unsure, _ = lean.earlier([("c", "demo", old)], new, "demo", {"requirements": []}, None)
+        self.assertEqual(pick, [("c", "demo", old, None)])
         self.assertEqual(len(unsure), 1)
         self.assertIn("tests/A.tla changed", unsure[0])
         self.assertNotIn("setup.cfg", unsure[0])

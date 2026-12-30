@@ -148,20 +148,22 @@ A `property` or `stateful` check needs a file that uses Hypothesis, fast-check, 
 
 ## Removing a test
 
-Tests may change after the lock, with a reason. The full check then makes sure that nothing they noticed is lost. It takes the tests of every earlier lock for the same plan from git, runs them on today's code, and gives them each small change that today's tests do not notice. In CI it does the same from the pull request's history.
+Tests may change after the lock, with a reason. The full check then makes sure that nothing they noticed is lost. It takes the tests of every earlier lock from git, runs them on today's code, and gives them each small change that today's tests do not notice. In CI it does the same from the pull request's history. It also finds earlier locks of the same plan in a renamed plan folder and on a merged branch.
 
 | What it finds | Result |
 | --- | --- |
 | The old tests notice a change that today's do not | `NOT VERIFIED`, and the result names each such change. Put the test back, or add one that notices the change, and lock again |
 | Everything the old tests noticed is still noticed, as when a duplicate is removed | no effect on the result |
-| An old test fails on today's code, for example because it contradicted the plan | `PARTLY VERIFIED`: that test is not compared, and a person must read the reason. The other old tests are compared |
-| Git does not have the old tests, or a `.tla` or `.cfg` file of a model changed | `PARTLY VERIFIED`: a person must compare them |
-| The old tests were locked for another version of the plan | not compared, only noted |
+| An old test fails on today's code, for example because it contradicted the plan | `PARTLY VERIFIED`: that test is not compared. The other old tests are |
+| Git does not have the old tests, a `.tla` or `.cfg` file of a model changed, or some changes were not tried | `PARTLY VERIFIED` |
+| The plan changed since | requirements that still say the same are compared, by the tests that name them. The others are only noted |
 
-- **Commit right after each lock.** A lock that was replaced before it was committed cannot be compared any more. Merging with squash also drops the earlier locks from the history.
+**When the change was right,** for example because the old test was wrong or checked something the plan never asked for, a person can accept it. The result ends its list with a command such as `/formal-verification:formalize-accept seats 1a2b3c4d`. The person reads the list and types the command; no agent can. The next run shows each point as a note with the person's name and the date, and the result can be `VERIFIED` again. This is also the way back after a squash merge. It covers only that list: a new lock or another point on the list needs a new one. CI does not see it.
+
+- **Commit right after each lock.** A lock that was replaced before it was committed cannot be compared any more. If the first lock was never committed and its file was deleted, nothing shows that it existed. Merging with squash also drops the earlier locks from the history.
 - **A test that names no requirement of the plan** is noted. Put the requirement's id in its name, or remove it.
-- **Limits:** in a file with more small changes than the check tries (40, or 12 for a page), a lost catch can be among the rest. The result says when that is possible. Whole functions are also emptied here, so a dropped check of a text is seen too.
-- **Time:** each earlier lock with other tests costs two runs of its tests, and one more for each change that today's tests miss.
+- **What is tried after a change of tests:** the small changes of the normal check, those it left out because of its limit (up to 200 more in a file, 40 for a page), each text in `.py` and `.ts` files made empty, and whole functions taken out. Texts in scripts of a page (`.js`) are not tried.
+- **Time:** each earlier lock with other tests costs two runs of its tests, one more for each change that today's tests miss or that was left out, and one of today's tests for each of those that the old tests notice.
 
 ## The check in CI
 

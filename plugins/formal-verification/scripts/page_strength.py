@@ -233,6 +233,16 @@ def changes(text: str, rel: str, limit: int) -> list[Change]:
     return _spread(_all(text, rel), limit)
 
 
+def texts(text: str, rel: str) -> list[Change]:
+    """Each text in Python or TypeScript code made empty, without docstrings and the names of imported files."""
+    out = []
+    for a, b in _strings(text, rel):
+        prefix = re.match(r"[A-Za-z]*", text[a:b])[0].lower()
+        if text[a + len(prefix):b].strip("\"'`") and not (rel.endswith(".ts") and re.search(r"(?:\bfrom|\bimport|\brequire)\s*\(?\s*$", text[max(0, a - 40):a])):
+            out.append((a, b, 'b""' if "b" in prefix else '""', "", text.count("\n", 0, a) + 1))
+    return out
+
+
 def split(text: str, rel: str, limit: int, before: str | None) -> tuple[list[Change], list[Change]]:
     """(changes on lines that are new since before, changes on lines that were there), at most limit together, new lines first."""
     if before is None:

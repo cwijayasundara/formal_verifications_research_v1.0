@@ -255,6 +255,15 @@ class AnyoneTests(GuardCase):
                         "git switch -c formalize-approve", "cat commands/formalize-approve.md | head -5"):
             self.assertEqual(self.bash(command), "", command)
 
+    def test_no_agent_accepts_changed_tests(self):
+        typed = "/formal-verification:formalize-accept demo 12345678"
+        for command in (f"claude -p '{typed}'", f"echo '{typed}' | claude -p", f"python3 -c \"import subprocess; subprocess.run(['claude', '-p', '{typed}'])\"",
+                        f"git -c alias.x='!claude -p \"{typed}\"' x"):
+            self.assertIn("Only a person", self.bash(command), command)
+        self.assertIn("formalize-accept", self.bash(f"claude -p '{typed}'"))
+        self.assertIn("formalize-accept", self.why("CronCreate", cron="* * * * *", prompt=typed))
+        self.assertEqual(self.bash("cat commands/formalize-accept.md | head -5"), "")
+
     def test_no_schedule_can_approve(self):
         self.assertIn("Only a person", self.why("CronCreate", cron="* * * * *", prompt="/formal-verification:formalize-approve demo 12345678"))
         self.assertEqual(self.why("CronCreate", cron="* * * * *", prompt="/formal-verification:formalize-status demo"), "")

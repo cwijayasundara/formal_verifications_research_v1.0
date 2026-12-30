@@ -43,6 +43,7 @@ from common import CopyError, copy_env, escaped, md_table, sha256_file, workspac
 
 ENOUGH = 0.8
 MOST = 40                                            # changes tried in one file
+MOST_AGAIN, PAGES_AGAIN = 200, 40                    # more changes tried in one file, or page file, when tests changed after the lock
 HEAVY = {"browser", "model", "proof"}                # what --quick leaves out
 GENERATED = {"property", "stateful"}                 # kinds that need made-up inputs
 MEASURED, PAGES, SPECS, CONFIG, DOCUMENT = plan_build.MEASURED, plan_build.PAGES, plan_build.SPECS, plan_build.CONFIG, plan_build.DOCUMENT
@@ -238,6 +239,41 @@ def versions(root: pathlib.Path, name: str) -> list[tuple[str, dict]]:
             except ValueError as exc:
                 raise Stop(f"LOCK.json in commit {commit[:12]} cannot be read ({exc}), so nobody can tell how the tests changed") from None
     return found
+
+
+def every_lock(root: pathlib.Path) -> tuple[list[tuple[str, str, dict]], list[str]]:
+    """(commit, plan folder, lock) for each LOCK.json ever committed, oldest first, also from branches that were merged and
+    folders that were renamed; and what could not be read."""
+    code, out = core._git(root, "log", "--full-history", "--topo-order", "--reverse", "--format=%H", "--", ":(glob)verification/*/LOCK.json")
+    found, bad, seen = [], [], set()
+    for commit in out.split() if code == 0 else []:
+        code, rows = core._git(root, "ls-tree", "-r", "-z", commit, "--", "verification/")
+        for row in rows.split("\0") if code == 0 else []:
+            blob, _, rel = row.partition("\t")
+            parts = rel.split("/")
+            if len(parts) != 3 or parts[2] != "LOCK.json" or (blob, rel) in seen:
+                continue
+            seen.add((blob, rel))
+            try:
+                found.append((commit, parts[1], parse_lock(core._git(root, "show", f"{commit}:./{rel}")[1])))
+            except ValueError as exc:
+                bad.append(f"{rel} in commit {commit[:12]} cannot be read ({exc}), so its tests were not compared with today's")
+    return found, bad
+
+
+def plan_of(root: pathlib.Path, commit: str, folder: str, sha: str) -> dict | None:
+    """The version of a plan with this hash, from the commit of its lock or any other."""
+    rel = f"verification/{folder}/PLAN.json"
+    code, out = core._git(root, "log", "--full-history", "--format=%H", "--", rel)
+    for c in [commit, *(out.split() if code == 0 else [])]:
+        code, text = core._git(root, "show", f"{c}:./{rel}")
+        try:
+            plan = json.loads(text) if code == 0 else None
+            if plan and core.plan_hash(plan) == sha:
+                return plan
+        except (ValueError, AttributeError, KeyError, TypeError):
+            continue
+    return None
 
 
 def relocks(root: pathlib.Path, name: str, lock: dict, ci: bool) -> tuple[list[dict], list[str]]:
@@ -979,26 +1015,44 @@ class Strength:
         old = " ".join(text[start:end].split())
         what = (old if len(old) <= 80 else old[:77] + "...") if page and label else f"{text[start:end]} becomes {new}"
         return {"file": rel, "line": line, "change": f"{label + ', ' if label else ''}line {line}: {what}", "source": text.splitlines()[line - 1].strip()[:120],
-                "at": start, "page": page, "text": text[:start] + new + text[end:]}
+                "at": start, "page": page, "label": label, "text": text[:start] + new + text[end:]}
 
-    def missed(self) -> list[dict]:
-        """Everything today's tests do not notice: changes tried in vain, changes on lines they do not run, and whole
-        functions, for results such as text that hold nothing small to change."""
-        out = [c for c in self.tried if c["state"] in ("survived", "stopped")]
+    def missed(self) -> tuple[list[dict], dict[str, int]]:
+        """(what today's tests do not notice, or were not asked; how many changes are left out in each file).
+
+        Changes tried in vain, changes on lines they do not run, changes over the limit, each text made empty, and whole
+        functions. "untried" says that today's tests were not asked yet.
+        """
+        out, over = [c for c in self.tried if c["state"] in ("survived", "stopped")], {}
         for rel, ran in self.hits.items():
             text, ran = (self.root / rel).read_text(), ran or set()
-            rest = set(range(1, text.count("\n") + 2)) - ran - (main_lines(text) if rel.endswith(".py") else set())
-            out += [{**c, "state": "not run"} for change in test_gap.changes(text, rel, rest, MOST) for c in [self.described(rel, text, change)] if self.viable(rel, c["text"])]
+            skip = main_lines(text) if rel.endswith(".py") else set()
+            every = [*test_gap.changes(text, rel, set(range(1, text.count("\n") + 2)) - skip, len(text)), *(c for c in page_strength.texts(text, rel) if c[4] not in skip)]
+            out += self.rest(rel, text, every, MOST_AGAIN, over, lambda line: "untried" if line in ran else "not run")
             caught = {c["line"] for c in self.tried if c["file"] == rel and c["state"] == "caught" and not c["page"]}
             for f in self.functions.get(rel, []):
                 new = None if caught & set(range(f["line"], f["end"] + 1)) else emptied(rel, text, f)
-                if new is None or new == text or not self.viable(rel, new):
-                    continue
-                state = self.attempt(rel, new) if f["called"] else "not run"
-                if state != "caught":
-                    out.append({"file": rel, "line": f["line"], "change": f"line {f['line']}: take out what {f['name'] or 'this function'} does",
-                                "source": text.splitlines()[f["line"] - 1].strip()[:120], "at": -1, "page": False, "text": new, "state": state})
-        return out
+                if new is not None and new != text and self.viable(rel, new):
+                    out.append({"file": rel, "line": f["line"], "change": f"line {f['line']}: take out what {f['name'] or 'this function'} does", "source": text.splitlines()[f["line"] - 1].strip()[:120],
+                                "at": -1, "page": False, "label": "", "text": new, "state": "untried" if f["called"] else "not run"})
+        for rel in sorted({c["file"] for c in self.tried if c["page"]}):
+            text = (self.root / rel).read_text()
+            out += self.rest(rel, text, page_strength.changes(text, rel, len(text)), PAGES_AGAIN, over, lambda line: "untried", page=True)
+        return out, over
+
+    def rest(self, rel: str, text: str, every: list[tuple], limit: int, over: dict[str, int], state, page: bool = False) -> list[dict]:
+        """The changes that were not tried, at most limit of them."""
+        known = {(c["at"], c["change"]) for c in self.tried if c["file"] == rel and c["page"] == page}
+        left = [c for change in every for c in [self.described(rel, text, change, page)] if (c["at"], c["change"]) not in known]
+        if len(left) > limit:
+            over[rel] = over.get(rel, 0) + len(left) - limit
+        return [{**c, "state": state(c["line"])} for c in left[:limit] if self.viable(rel, c["text"])]
+
+    def today(self, change: dict) -> str:
+        """What today's tests do with a change."""
+        if change["state"] == "untried":
+            change["state"] = self.page_attempt(change["file"], change["text"], change["label"]) if change["page"] else self.attempt(change["file"], change["text"])
+        return change["state"]
 
     def measure_pages(self) -> None:
         """Change the pages of each requirement with "ui": true, and see whether its browser tests notice."""
@@ -1057,39 +1111,56 @@ def shown(change: dict) -> dict:
     return {k: change[k] for k in ("file", "line", "change", "source")}
 
 
-def compare(root: pathlib.Path, name: str, lock: dict, power: Strength) -> tuple[list[dict], list[str], list[str], list[str]]:
-    """What the tests of earlier locks notice and today's do not: (the lost catches, what is wrong, what is not certain, notes)."""
-    pick, unsure, notes = lean.earlier(versions(root, name), lock)
-    gone, bad = [], []
-    left = power.missed() if pick else []
+def compare(root: pathlib.Path, name: str, plan: dict, lock: dict, power: Strength) -> dict[str, list]:
+    """What the tests of earlier locks notice and today's do not: "lost" catches, what is "wrong", "unsure" and "notes".
+    "look" says the same as "wrong" and "unsure" in words that stay the same from run to run, for a person to accept."""
+    history, look = every_lock(root)
+    pick, more, notes = lean.earlier(history, lock, name, plan, lambda *which: plan_of(root, *which))
+    look += more
+    lost, wrong, unsure = [], [], [f"{x}. A person must read it" for x in look]
+
+    def doubt(text: str, detail: str = "") -> None:
+        look.append(text)
+        unsure.append(f"{text}{detail and f' ({detail})'}. A person must read the reason")
+    left, over = power.missed() if pick else ([], {})
     caught = [c for c in power.tried if c["state"] == "caught"]
-    for commit, old in pick:
-        who = lean.locked_on(old)
-        why = f'A person must read the reason they changed: "{_line(lock["locks"][len(old["locks"])].get("reason"))}"' if len(old["locks"]) < len(lock["locks"]) else "A person must compare them"
+    for commit, folder, old, ids in pick:
+        who, why = lean.locked_on(old), lean.why_changed(old, lock)
         try:
-            tests = lean.OldTests(lean.read(root, commit, old["files"]), lock["files"], name, lambda check, limit, prepare, each=0: run_check(check, root, limit, prepare, each), power.timeout)
+            tests = lean.OldTests(lean.read(root, commit, old["files"]), lock["files"], folder, ids, lambda check, limit, prepare, each=0: run_check(check, root, limit, prepare, each), power.timeout)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-            unsure.append(f"{who} could not be compared with today's: {exc}. {why}")
+            doubt(f"{who} could not be compared with today's: {exc}; {why}")
             continue
         if tests.failing:
-            unsure.append(f"{who} include {len(tests.failing)} that did not pass both times on today's code, so what they noticed is not compared: {', '.join(tests.failing)}. {why}")
-        unsure += [f"{who} could not all run on today's code, so they are not fully compared: {b}. {why}" for b in tests.broken]
-        states = [(c, tests.attempt(c)) for c in left]
-        found = lean.lost([c for c, state in states if state == "caught"], caught)
-        stuck = [c for c, state in states if state == "stopped" and c["state"] != "stopped"]
+            doubt(f"{who} include {len(tests.failing)} that did not pass both times on today's code, so what they noticed is not compared: {', '.join(tests.failing)}; {why}")
+        for check, problem in tests.broken:
+            doubt(f"{who} could not all run on today's code, so check {check} is not fully compared; {why}", problem)
+        noticed, stuck = [], []
+        for c in left:
+            state = tests.attempt(c)
+            if state == "survived":
+                continue
+            now = power.today(c)                     # asked only when it matters
+            if now == "caught":
+                caught.append(c)
+            elif state == "caught":
+                noticed.append(c)
+            elif now != "stopped":
+                stuck.append(c)
+        found = lean.lost(noticed, caught)
         if found:
             one = len(found) == 1
-            bad.append(f"{who} noticed {len(found)} small change{'s' * (not one)} that today's do not, such as {found[0]['file']}: {found[0]['change']}. "
-                       f"Put back what was removed, or add a test that notices {'it' if one else 'each of them'}, and lock the tests again with --reason")
+            wrong.append(f"{who} noticed {len(found)} small change{'s' * (not one)} that today's do not, such as {found[0]['file']}: {found[0]['change']}. "
+                         f"Put back what was removed, or add a test that notices {'it' if one else 'each of them'}, and lock the tests again with --reason")
+            look += [f"{who} noticed this small change, and today's do not: {c['file']}: {c['change']}; {why}" for c in found]
         if stuck:
-            unsure.append(f"{who} only stopped at {len(stuck)} small change{'s' * (len(stuck) != 1)} that today's do not notice, such as {stuck[0]['file']}: {stuck[0]['change']}. "
-                          f"So nothing shows whether that catch was lost. {why}")
-        gone += found
-        left = [c for c in left if c not in found]       # named once is enough
-    if pick:
-        notes += [f"{s['file']}: at most {s['limit']} small changes{' to the page' * s['page']} were tried, so a catch that was lost elsewhere in it when the tests changed would not show"
-                  for s in power.rows if s["tried"] + s["stopped"] + s["old"] >= s["limit"]]
-    return [shown(c) for c in gone], bad, unsure, notes
+            doubt(f"{who} only stopped at {len(stuck)} small change{'s' * (len(stuck) != 1)} that today's do not notice, so nothing shows whether that catch was lost: "
+                  f"{'; '.join(c['file'] + ': ' + c['change'] for c in stuck)}; {why}")
+        lost += found
+        left = [c for c in left if c["state"] != "caught" and c not in found]       # named once is enough
+    for rel, n in over.items():
+        doubt(f"{rel}: {n} more small change{'s were' if n != 1 else ' was'} not tried after the tests changed, so a catch that was lost there would not show")
+    return {"lost": [shown(c) for c in lost], "wrong": wrong, "unsure": unsure, "notes": notes, "look": look}
 
 
 def approval(plan: dict, root: pathlib.Path, name: str, pr: dict | None) -> str:
@@ -1130,7 +1201,7 @@ def cover(plan: dict, checks: list[dict], results: list[dict], root: pathlib.Pat
 def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dict:
     """Run everything and return the result. "failures" and "unsure" decide the verdict."""
     out = {"schema": "result/v1", "name": name, "ci": pr is not None, "verdict": "", "plan_sha256": None, "files_sha256": None, "at": "", "failures": [], "unsure": [], "notes": [],
-           "requirements": [], "strength": [], "unnoticed": [], "lost": [], "relocks": [], "checks": [], "files": {}}
+           "requirements": [], "strength": [], "unnoticed": [], "lost": [], "accept": None, "relocks": [], "checks": [], "files": {}}
     failures = out["failures"]
     try:
         need_git(root)
@@ -1192,10 +1263,17 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
             failures += power.failures
             out["unsure"] += power.unsure
             if locked:
-                out["lost"], found, unsure, notes = compare(root, name, locked, power)
-                failures += found
-                out["unsure"] += unsure
-                out["notes"] += notes
+                found = compare(root, name, plan, locked, power)
+                out["lost"] = found["lost"]
+                out["notes"] += found["notes"]
+                code_sha = approve.accept_hash(lock_path(root, name).read_bytes(), found["look"])
+                by = approve.accepted(code_sha) if found["look"] and pr is None else None
+                if by:
+                    out["notes"] += [f"{by.get('by')} accepted this on {str(by.get('at'))[:10]}: {x}" for x in found["look"]]
+                else:
+                    failures += found["wrong"]
+                    out["unsure"] += found["unsure"]
+                    out["accept"] = {"code": code_sha[:approve.CODE], "list": found["look"]} if found["look"] and pr is None else None
         out["unsure"] += plan_build.capped(plan)
         for f in (f for f in code if DOCUMENT.fullmatch(f) and not f.endswith(".txt")):
             out["unsure" if reads(coded(root, plan), f) else "notes"].append(f"{f} is a document or a list of dependencies, so nothing here checked it")
@@ -1234,6 +1312,10 @@ def summary(result: dict) -> str:
     for title, key in (("What is wrong", "failures"), ("What is not certain", "unsure"), ("Also good to know", "notes")):
         if result[key]:
             out += [f"## {title}", "", *(f"- {_line(x)}" for x in result[key]), ""]
+    if result["accept"]:
+        out += ["## What a person can accept", "", "The tests changed after they were locked. If each of these is right, a person can accept them:", "",
+                *(f"- {_line(x)}" for x in result["accept"]["list"]), "", f"Type `/{approve.ACCEPT} {result['name']} {result['accept']['code']}`, then run this check again. "
+                "It covers only this list, and ends when the lock or the list changes. No agent can type it.", ""]
     if result["requirements"]:
         rows = [[r["id"], _line(r["statement"]), ", ".join(f"{k} ({n})" if n else f"{k} (none)" for k, n in r["kinds"].items()), r["tests"]] for r in result["requirements"]]
         out += ["## Requirements", "", md_table(["Requirement", "What it says", "Checks that ran, with passing tests", "Tests"], rows), ""]

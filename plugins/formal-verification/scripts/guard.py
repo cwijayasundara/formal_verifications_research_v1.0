@@ -28,6 +28,9 @@ TEST_NAMES = ("test_*", "*_test.*", "*.test.*", "*.spec.*", "conftest.py")
 TESTER = "plan-test-writer"
 APPROVE = ("Only a person approves a plan. Ask them to read the brief and type "
            "/formal-verification:formalize-approve <name> <code>, with the code shown on it.")
+ACCEPT = ("Only a person accepts that locked tests changed. Show them the list that verify.py run prints, and ask them to type the command under it, "
+          "/formal-verification:formalize-accept <name> <code>.")
+TYPED = re.compile(r"formalize-(approve|accept)", re.I)
 HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2(?=\n|\)|$)", re.S)
 SHELLS = {"sh", "bash", "zsh", "dash", "eval"}
 STARTERS = KEYWORDS | {"exec", "nohup", "sudo", "xargs", "builtin"}
@@ -35,7 +38,7 @@ SCRIPTING = re.compile(r"python[\d.]*|node|ruby|perl|php|deno|bun")
 INLINE = re.compile(r"-[A-Za-z]*[ce]|-p$|--eval|--print")          # the program text follows, as in python3 -c
 # Program text may not name these. What the text really does cannot be read.
 CODE = re.compile(r"\b(?:import|from)\s+[\w., \t]*\bapprove\b|(?:import_module|__import__)\W+approve\b|\bapprove\.py|\bplan\.py\b.*\b(?:approve|mark-ready)\b"
-                  r"|formalize-approve|formal-verification/+approvals|\bapprovals\.jsonl|--pr-reviews|(?<![\w-])LOCK\.json", re.I | re.S)
+                  r"|formalize-(?:approve|accept)|formal-verification/+approvals|\bapprovals\.jsonl|--pr-reviews|(?<![\w-])LOCK\.json", re.I | re.S)
 # These may name the approvals log or a lock: they read it, or only print the words.
 READERS = {"cat", "ls", "head", "tail", "grep", "rg", "wc", "stat", "jq", "less", "diff", "test", "[", "echo", "printf", "cd", "pushd", "sort", "uniq", "cut"}
 GIT_READS = {"add", "commit", "diff", "log", "show", "status", "grep", "blame", "ls-files", "push"}
@@ -268,19 +271,25 @@ def by_name(script: str, name: str, folder: str) -> str:
     return f"This was refused because the script is named {name}. {APPROVE} If it is another project's own script, ask the person to run it."
 
 
+def typed_by_a_person(text: str) -> str:
+    """The refusal for a text with a command that only a person may type, or an empty string."""
+    found = TYPED.search(text)
+    return "" if not found else APPROVE if found[1].casefold() == "approve" else ACCEPT
+
+
 def refuse_command(command: str, cwd: str, role: str = "") -> str:
     """Why this shell line may not run, or an empty string."""
     try:
         parts = read(command, cwd)
     except Unreadable:
         return f"This line cannot be read, and it names something agents may not touch. Write it more simply. {APPROVE}" if CODE.search(command) else ""
-    spoken = "formalize-approve" in command.casefold()
+    spoken = typed_by_a_person(command)
     for part in parts:
         words, folder = part["words"], part["folder"]
         writes = [p for t in part["targets"] for p in places(t, folder)]
         if words:
             if spoken and (words[0] != "git" and not only_reads(words) or any(w.startswith("alias.") for w in words)):
-                return APPROVE                 # something other than a reader could type the command for the person
+                return spoken                  # something other than a reader could type the command for the person
             script, told = script_of(part)
             if runs(script, "approve.py", folder):
                 return by_name(script, "approve.py", folder)
@@ -383,7 +392,7 @@ def decide(event: dict) -> dict | None:
         return out
     why = ""
     if tool == "CronCreate":
-        why = APPROVE if "formalize-approve" in json.dumps(given).casefold() else ""
+        why = typed_by_a_person(json.dumps(given))
     elif tool == "Bash":
         why = refuse_command(str(given.get("command") or ""), str(cwd), role)
     elif tool in ("Write", "Edit", "NotebookEdit"):

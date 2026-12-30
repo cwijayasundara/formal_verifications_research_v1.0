@@ -183,6 +183,57 @@ class HookTests(ApproveCase):
         self.assertEqual(hooks["UserPromptExpansion"][0]["hooks"][0]["args"], ["${CLAUDE_PLUGIN_ROOT}/scripts/approve.py", "hook"])
 
 
+class AcceptTests(ApproveCase):
+    """A person says that a change of locked tests is right."""
+    LOOK = ["the tests locked on Monday noticed this small change, and today's do not"]
+
+    def setUp(self):
+        super().setUp()
+        self.write()
+        self.send(f"demo {self.code()}")
+        (self.pdir / "LOCK.json").write_text("{}")
+        self.result(self.LOOK)
+
+    def result(self, look):
+        (self.pdir / "RESULT.json").write_text(json.dumps({"accept": {"code": "ffffffff", "list": look} if look else None}))
+
+    def accept(self, code=None, **kw):
+        return self.send(f"demo {code or approve.accept_hash((self.pdir / 'LOCK.json').read_bytes(), self.LOOK)[:8]}", name=approve.ACCEPT, **kw)
+
+    def test_it_is_recorded_and_the_plan_stays_approved(self):
+        digest, plan_text = approve.accept_hash(b"{}", self.LOOK), (self.pdir / "PLAN.json").read_text()
+        self.assertIsNone(approve.accepted(digest))
+        self.assertIn("Ana accepted the changed tests of 'demo'", self.accept()["hookSpecificOutput"]["additionalContext"])
+        entry = approve.accepted(digest)
+        self.assertEqual((entry["by"], entry["list"], entry["name"], entry["root"]), ("Ana", self.LOOK, "demo", str(self.root)))
+        self.assertTrue(approve.is_typed(self.load()))
+        self.assertEqual((self.pdir / "PLAN.json").read_text(), plan_text)
+        self.assertIn("already accepted", self.accept()["reason"])
+
+    def test_the_code_dies_with_the_lock_and_with_the_list(self):
+        code = approve.accept_hash(b"{}", self.LOOK)[:8]
+        (self.pdir / "LOCK.json").write_text("{ }")
+        for look in (self.LOOK, [*self.LOOK, "another"]):
+            self.result(look)
+            reason = self.accept(code)["reason"]
+            self.assertIn("Not accepted. The code", reason)
+            self.assertNotIn(approve.accept_hash(b"{ }", look)[:8], reason)
+            (self.pdir / "LOCK.json").write_text("{}")
+        self.assertEqual(len(self.log.read_text().splitlines()), 1)
+
+    def test_nothing_to_accept(self):
+        self.result(None)
+        self.assertIn("lists nothing to accept", self.accept()["reason"])
+        (self.pdir / "RESULT.json").unlink()
+        self.assertIn("lists nothing to accept", self.accept()["reason"])
+        self.assertIn("<name> <code>", self.send("demo", name=approve.ACCEPT)["reason"])
+        self.assertIsNone(self.accept(source="project"))
+
+    def test_only_a_person_can_start_the_command(self):
+        front = (PLUGIN / "commands/formalize-accept.md").read_text().split("---\n")[1]
+        self.assertIn("disable-model-invocation: true", front.splitlines())
+
+
 class TypedTests(ApproveCase):
     def approved(self) -> dict:
         self.write()

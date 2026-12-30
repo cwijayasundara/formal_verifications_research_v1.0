@@ -30,6 +30,7 @@ COMMANDS = [
     "formalize-assess",
     "formalize-intent",
     "formalize-approve",
+    "formalize-accept",
     "formalize-review",
     "formalize-oracles",
     "formalize-spec",
@@ -125,7 +126,7 @@ def usage(script: str, *words: str) -> str:
 class BuildPathTests(unittest.TestCase):
     def test_every_new_file_has_valid_frontmatter(self):
         self.assertEqual(set(fields(PLUGIN / BUILD[0])), {"description", "argument-hint", "arguments"})
-        for path in (*BUILD[1:4], "commands/formalize.md", "commands/formalize-status.md", "commands/formalize-approve.md"):
+        for path in (*BUILD[1:4], "commands/formalize.md", "commands/formalize-status.md", "commands/formalize-approve.md", "commands/formalize-accept.md"):
             fields(PLUGIN / path)
 
     def test_agents_have_only_the_tools_they_need_and_names_the_guard_knows(self):
@@ -163,13 +164,14 @@ class BuildPathTests(unittest.TestCase):
             self.assertIn(wanted, seen)
 
     def test_claude_cannot_start_the_approval(self):
-        self.assertEqual(fields(PLUGIN / "commands/formalize-approve.md")["disable-model-invocation"], "true")
+        for name in ("approve", "accept"):
+            self.assertEqual(fields(PLUGIN / f"commands/formalize-{name}.md")["disable-model-invocation"], "true")
         for path in BUILD:
             for script, words in script_lines((PLUGIN / path).read_text()):
                 self.assertNotEqual(script, "approve.py", path)
                 self.assertFalse(script == "plan.py" and {"approve", "mark-ready"} & set(words), path)
         for line in ("python3 scripts/approve.py hook", f'python3 "{PLUGIN}/scripts/plan.py" --dir verification/x approve --by A --role author',
-                     'claude -p "/formal-verification:formalize-approve x 12345678"'):
+                     'claude -p "/formal-verification:formalize-approve x 12345678"', 'claude -p "/formal-verification:formalize-accept x 12345678"'):
             self.assertTrue(guard.refuse_command(line, tempfile.gettempdir()), line)
         self.assertIn("/formal-verification:formalize-build $name", (PLUGIN / "commands/formalize-approve.md").read_text())
 
