@@ -20,7 +20,7 @@ Record each verdict as it is returned, with the reviewer's own model family:
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" record-review --reviewer "<reviewer>" --model-family "<family>" --verdict approve|findings --note "<findings or empty>" --by "<person recording>" --role "<role>"
 ```
 
-If only one model family is available, record both reviews with that family and say so: the plan is then not independently reviewed, and the verdict is capped at **PARTLY PROVEN**.
+If only one model family is available, record both reviews with that family and say so. A recorded review helps the person decide, but it is only typed text: reports show it as claimed and it does not count as independent. Without the approver's own GitHub review of the pull request, the verdict is capped at **PARTLY PROVEN**.
 
 ## 3 — Findings
 

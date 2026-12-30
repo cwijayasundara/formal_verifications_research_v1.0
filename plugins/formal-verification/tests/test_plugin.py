@@ -16,6 +16,7 @@ COMMANDS = [
     "formalize-preflight",
     "formalize-assess",
     "formalize-intent",
+    "formalize-approve",
     "formalize-review",
     "formalize-oracles",
     "formalize-spec",
@@ -51,6 +52,8 @@ SCRIPTS = [
     "common.py",
     "runners.py",
     "gate.py",
+    "approve.py",
+    "guard.py",
     "test_gap.py",
     "verify_skill.py",
     "quality.py",
@@ -108,12 +111,13 @@ class PluginStructureTests(unittest.TestCase):
             path = PLUGIN / "references" / ref
             self.assertTrue(path.exists() and len(path.read_text()) > 300, ref)
 
-    def test_hooks_call_the_gate_and_start_in_observe_mode(self):
+    def test_hooks_call_the_gate_the_guard_and_the_approval(self):
         hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]
-        self.assertEqual(set(hooks), {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"})
-        for entries in hooks.values():
-            for hook in entries[0]["hooks"]:
-                self.assertEqual(hook["args"], ["${CLAUDE_PLUGIN_ROOT}/scripts/gate.py", "hook"])
+        self.assertEqual(set(hooks), {"SessionStart", "UserPromptExpansion", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"})
+        expected = {"UserPromptExpansion": ["approve"], "PreToolUse": ["gate", "guard"], "PostToolUse": ["gate", "guard"]}
+        for event, entries in hooks.items():
+            self.assertEqual([hook["args"] for entry in entries for hook in entry["hooks"]],
+                             [[f"${{CLAUDE_PLUGIN_ROOT}}/scripts/{name}.py", "hook"] for name in expected.get(event, ["gate"])], event)
         options = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["userConfig"]
         self.assertEqual(options["commit_gate"]["default"], "observe")
         self.assertIs(options["check_on_finish"]["default"], False)
@@ -208,9 +212,13 @@ class PluginStructureTests(unittest.TestCase):
                        "--verdict", "approve", "--by", "claude", "--role", "agent")
             script("plan.py", "--dir", str(ws / "verification/demo"), "mark-ready", "--by", "Ana", "--role", "author")
             script("plan.py", "--dir", str(ws / "verification/demo"), "approve", "--by", "Ana", "--role", "author")
+            verdict = lambda: json.loads((ws / "verification/demo/VERDICT.json").read_text())["overall"]  # noqa: E731
             self.assertEqual(script("proof_pack.py", "--root", str(ws), "--name", "demo").returncode, 0)
-            verdict = json.loads((ws / "verification/demo/VERDICT.json").read_text())
-            self.assertEqual(verdict["overall"], "PROVEN")
+            self.assertEqual(verdict(), "PARTLY PROVEN")      # typed reviewers and a command-line approval prove nothing
+            (ws / "verification/reviews.json").write_text(json.dumps([{"user": {"login": "ana", "type": "User"}, "state": "APPROVED", "commit_id": "c1"}]))
+            self.assertEqual(script("proof_pack.py", "--root", str(ws), "--name", "demo", "--pr-reviews", str(ws / "verification/reviews.json"),
+                                    "--pr-head", "c1", "--pr-author", "bot").returncode, 0)
+            self.assertEqual(verdict(), "PROVEN")
             self.assertEqual(script("receipt.py", "--root", str(ws), "--name", "demo").returncode, 0)
             self.assertIn("PROVEN", (ws / "verification/demo/RECEIPT.md").read_text())
             status = script("status.py", "--root", str(ws), "--name", "demo")

@@ -19,7 +19,7 @@ from unittest import mock
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import test_scripts  # noqa: E402
-from test_scripts import run  # noqa: E402
+from test_scripts import attested, run  # noqa: E402
 import runners  # noqa: E402
 
 
@@ -36,7 +36,7 @@ class TrickTests(unittest.TestCase):
         self.assertEqual(self.verdict()[0], "PROVEN")
 
     def verdict(self) -> tuple[str, str]:
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         data = json.loads((self.root / "verification/demo/VERDICT.json").read_text())
         return data["overall"], " | ".join(r for v in data["verdicts"] for r in v["reasons"])
 

@@ -259,7 +259,7 @@ class ScriptTests(unittest.TestCase):
 
     def test_proof_pack_computes_verdicts_and_reports(self):
         self._write_proof_fixture()
-        res = run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        res = run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         verdict = json.loads((self.root / "verification/demo/VERDICT.json").read_text())
         self.assertEqual(verdict["overall"], "PROVEN")
         self.assertEqual(verdict["verdicts"][0]["module"], "pricing")
@@ -274,37 +274,37 @@ class ScriptTests(unittest.TestCase):
         reqs = json.loads((ev / "requirements.json").read_text())
         reqs[0]["status"] = "tested"
         (ev / "requirements.json").write_text(json.dumps(reqs))
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "PARTLY PROVEN")
         # stale source hash -> NOT PROVEN
         reqs[0]["status"] = "proven"
         (ev / "requirements.json").write_text(json.dumps(reqs))
         (self.root / "src/pricing.rs").write_text("pub fn changed() {}\n")
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "NOT PROVEN")
         # restore fixture, failed trust gate -> NOT PROVEN
         self.tmp.cleanup()
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name)
         self._write_proof_fixture(trust_ok=False)
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "NOT PROVEN")
         # unapproved survivor -> NOT PROVEN; approved equivalent -> PARTLY PROVEN
         self.tmp.cleanup()
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name)
         ev = self._write_proof_fixture(survivor=True)
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "NOT PROVEN")
         (self.root / "verification/demo/approved_equivalents.json").write_text(json.dumps([
             {"id": "M2", "approved_by": "Chaminda", "reviewer_model_family": "different-family", "reason": "observer-equivalent"}
         ]))
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "PARTLY PROVEN")
 
     def test_receipt_generation_and_validation(self):
         self._write_proof_fixture()
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         run("receipt.py", "--root", str(self.root), "--name", "demo", check=True)
         receipt = self.root / "verification/demo/RECEIPT.md"
         self.assertTrue(receipt.exists())
@@ -401,6 +401,13 @@ def git_baseline(root: pathlib.Path) -> str:
 def write_approvers(root: pathlib.Path) -> None:
     (root / "verification").mkdir(parents=True, exist_ok=True)
     (root / "verification/approvers.json").write_text(json.dumps({"people": [{"name": "Ana", "github": "ana"}]}))
+
+
+def attested(root: pathlib.Path) -> list[str]:
+    """proof_pack.py arguments that say Ana's own GitHub account approved the pull request."""
+    path = root / "verification/pr-reviews.json"
+    path.write_text(json.dumps([{"user": {"login": "ana", "type": "User"}, "state": "APPROVED", "commit_id": "c1"}]))
+    return ["--pr-reviews", str(path), "--pr-head", "c1", "--pr-author", "bot"]
 
 
 def stamp_reviews(data: dict) -> dict:
@@ -519,14 +526,16 @@ class PlanValidateTests(unittest.TestCase):
         requirements = [{"id": "R1", "module": "pricing", "statement": "Coupon leaves the discounted total.", "critical": True, "status": "proven"}]
         formal = [{"kind": "proof", "exit_code": 0, "errors": 0,
                    "source_hashes": {"src/pricing.rs": sha(src / "pricing.rs")}}]
-        res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
+        ana = [{"user": {"login": "ana", "type": "User"}, "state": "APPROVED", "commit_id": "c1"}]
+        res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None,
+                                  pr={"reviews": ana, "head": "c1", "author": "bot"})
         self.assertEqual(res["failures"], [])
         self.assertEqual(res["partial"], [])
         self.assertEqual(res["summary"]["state"], "approved")
         self.assertEqual(res["summary"]["review_families"], ["family-a", "family-b"])
 
         res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
-        # open decision on a requirement -> PARTLY PROVEN; single review family -> PARTLY PROVEN
+        # open decision on a requirement -> PARTLY PROVEN; no review by a person -> PARTLY PROVEN
         p = self.plan.load_plan(plan_dir)
         p["decisions"][0]["status"] = "open"
         p["decisions"][0]["settled"] = None
@@ -538,9 +547,7 @@ class PlanValidateTests(unittest.TestCase):
         self.assertEqual(res["failures"], [])
         self.assertTrue(any("DC-1" in s for s in res["partial"]), res["partial"])
 
-        p = self.plan.load_plan(plan_dir)
-        p["readiness"]["reviews"] = p["readiness"]["reviews"][:1]
-        res = self.plan.plan_gate(p, [], requirements, formal, self.root, None)
+        res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
         self.assertTrue(any("review" in s for s in res["partial"]), res["partial"])
 
     def test_gate_failures(self):
@@ -826,8 +833,8 @@ class PlanGateTests(unittest.TestCase):
             self._approve(data)
         plan.save_plan(self._pdir(), data)
 
-    def _verdict(self) -> str:
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+    def _verdict(self, *args) -> str:
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *(args or attested(self.root)), check=True)
         return json.loads((self._pdir() / "VERDICT.json").read_text())["overall"]
 
     def _fresh_fixture(self, **kw):
@@ -906,9 +913,8 @@ class PlanGateTests(unittest.TestCase):
         self.assertEqual(self._verdict(), "PARTLY PROVEN")
         self.assertTrue(any("DC-1" in r and "assumed" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
 
-    def test_single_review_family_is_partly_proven(self):
-        self._mutate(lambda d: d["readiness"].update(reviews=d["readiness"]["reviews"][:1]))
-        self.assertEqual(self._verdict(), "PARTLY PROVEN")
+    def test_reviews_that_are_only_typed_text_are_partly_proven(self):
+        self.assertEqual(self._verdict("--fail-under", "PARTLY"), "PARTLY PROVEN")       # no pull request review
         self.assertTrue(any("review" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
 
     def test_plan_edit_after_capture_is_stale_evidence(self):
@@ -938,7 +944,7 @@ class TrustSignoffTests(unittest.TestCase):
                    "--note", note, "--by", by, "--role", role)
 
     def _gate(self):
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         v = json.loads((self._pdir() / "VERDICT.json").read_text())
         return v["overall"], json.dumps(v)
 

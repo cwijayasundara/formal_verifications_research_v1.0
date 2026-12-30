@@ -344,7 +344,7 @@ def render_html(name: str, result: dict) -> str:
         f'<section class="card"><h2>Plan</h2><p>State: <strong>{esc(plan0.get("state") or "missing")}</strong>'
         + (f'; approved by {esc(plan0["approver"])} on {esc(plan0["approved_on"])}</p>' if plan0.get("approver") else "</p>")
         + f'<p>Requirements traced: {esc(plan0.get("traced", 0))}/{esc(plan0.get("requirements", 0))} · '
-          f'Independent review: {esc(", ".join(plan0.get("review_families") or []) or "none")} · '
+          f'Independent review: {esc(plan0.get("review") or "none")} · '
           f'Open decisions: {esc(", ".join(plan0.get("open_decisions") or []) or "none")}</p></section>'
     )
     return f"""<!DOCTYPE html>
@@ -405,7 +405,7 @@ def render_markdown(name: str, result: dict) -> str:
             f"- Plan: {v.get('plan', {}).get('state') or 'missing'}"
             + (f", approved by {v['plan']['approver']} on {v['plan']['approved_on']}" if v.get("plan", {}).get("approver") else "")
             + (f", open decisions: {', '.join(v['plan']['open_decisions'])}" if v.get("plan", {}).get("open_decisions") else "")
-            + (f", reviewed by {', '.join(v['plan']['review_families'])}" if v.get("plan", {}).get("review_families") else ""),
+            + f", independent review: {v.get('plan', {}).get('review') or 'none'}",
             "",
             "### Reasons",
             "",
@@ -423,7 +423,7 @@ def render_markdown(name: str, result: dict) -> str:
         "## Plan", "",
         f"- State: {result['verdicts'][0].get('plan', {}).get('state') or 'missing'}",
         f"- Requirements traced: {result['verdicts'][0].get('plan', {}).get('traced', 0)}/{result['verdicts'][0].get('plan', {}).get('requirements', 0)}",
-        f"- Independent review: {', '.join(result['verdicts'][0].get('plan', {}).get('review_families') or []) or 'none'}",
+        f"- Independent review: {result['verdicts'][0].get('plan', {}).get('review') or 'none'}",
         "",
         "## Next step",
         "",

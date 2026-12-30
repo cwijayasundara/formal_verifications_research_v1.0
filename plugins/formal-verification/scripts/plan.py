@@ -914,7 +914,7 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
     summary: dict = {
         "state": None, "approver": None, "approved_on": None, "open_decisions": [],
         "review_families": [], "requirements": 0, "traced": 0, "identity": "unattested",
-        "objections": [], "open_comments": [], "trust": [],
+        "objections": [], "open_comments": [], "trust": [], "review": "none",
     }
     if plan is None:
         failures.append("plan: PLAN.json missing")
@@ -951,6 +951,12 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
             (failures if require_identity else partial).append(f"plan: approval not attested: {why_not}")
     elif require_identity:
         failures.append("plan: approval identity is required but no pull request reviews were supplied")
+    attested = summary["identity"] == "github_review"
+    if approved and not attested:
+        import approve                               # it imports this file, so not at the top
+        if not approve.is_typed(plan):
+            partial.append("plan: the approval was not typed by a person on this computer, and no GitHub review attests it; "
+                           "type /formal-verification:formalize-approve <name> <code>, with the code shown on the brief")
 
     tracked = set()
     proved: dict[tuple, dict] = {}
@@ -1039,10 +1045,11 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
     families = sorted({str(rv.get("model_family")) for rv in latest.values()
                        if rv.get("verdict") == "approve" and rv.get("model_family")})
     summary["review_families"] = families
-    if len(families) < 2:
-        partial.append(
-            f"plan: independently reviewed by {len(families)} model family(ies); two different families must approve "
-            "the current plan content")
+    # Anyone can type a review into the plan, so it is shown as a claim. A GitHub review comes from a person's own account.
+    claimed = f"claimed by {', '.join(families) or 'no model family'}"
+    summary["review"] = (f"GitHub review by {summary['approver']}" if attested else "none") + (f"; {claimed}, not counted" if families else "")
+    if not attested:
+        partial.append(f"plan: no independent review ({claimed}, which is only typed text); the approver must approve the pull request on GitHub")
 
     source_commit = plan.get("source_commit")
     if approved and source_commit and "source_commit" not in approved[-1]:

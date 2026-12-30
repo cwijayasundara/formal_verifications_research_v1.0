@@ -1,5 +1,5 @@
 {
-  "description": "Commit gate and finish check (scripts/gate.py). Reports only, until a person turns on enforce.",
+  "description": "Commit gate and finish check (scripts/gate.py): reports only, until a person turns on enforce. Typed approvals (scripts/approve.py) and agent roles (scripts/guard.py): always on.",
   "hooks": {
     "SessionStart": [
       {
@@ -12,6 +12,21 @@
               "hook"
             ],
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/approve.py",
+              "hook"
+            ],
+            "timeout": 60
           }
         ]
       }
@@ -30,6 +45,20 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": "Write|Edit|NotebookEdit|Bash|CronCreate",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.py",
+              "hook"
+            ],
+            "timeout": 30
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -41,6 +70,20 @@
             "command": "python3",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/scripts/gate.py",
+              "hook"
+            ],
+            "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.py",
               "hook"
             ],
             "timeout": 60

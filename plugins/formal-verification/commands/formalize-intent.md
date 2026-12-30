@@ -58,12 +58,13 @@ The `--why` is required (at most 300 characters) and keeps the person's words. I
 
 ## 4 — Ready, then approved
 
-Ask the person to run two commands (or to tell you to run them on their behalf, naming them):
+Ask the person to read the plan and type this themselves:
 
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" mark-ready --by "<person>" --role "<role>"
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" approve --by "<person>" --role "<role>"
+```text
+/formal-verification:formalize-approve $name <code>
 ```
+
+The code is the first 8 characters of the plan's hash, shown on the brief, so they approve the version they read. A hook records `ready` and `approved`. You cannot start this command, schedule it, or run `plan.py mark-ready` or `approve`: a guard refuses. An approval inside `plan-responses.json` counts as a claim, so the person still types this command.
 
 `draft` → `ready` → `approved` are three separate states. Readiness means the plan validates; it is not permission to prove. Any change to the plan's binding content after approval (a settled decision, a requirement) reverts it to `draft` until a person approves it again. **Do not start oracles, a spec, or a proof until `plan.py` reports `state: "approved"`.**
 

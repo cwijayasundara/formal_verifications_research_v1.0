@@ -12,7 +12,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import plan
 import plan_steps
 import test_scripts
-from test_scripts import run
+from test_scripts import attested, run
 
 
 class PlanStepTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class PlanStepTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _judge(self) -> str:
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         return json.loads((self.pdir / "VERDICT.json").read_text())["overall"]
 
     def _page(self) -> str:

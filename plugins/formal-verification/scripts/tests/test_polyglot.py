@@ -21,7 +21,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 import plan  # noqa: E402
 import prove  # noqa: E402
 import trust_gate  # noqa: E402
-from test_scripts import ScriptTests, git_baseline, minimal_plan, run, sha, write_approvers  # noqa: E402
+from test_scripts import ScriptTests, attested, git_baseline, minimal_plan, run, sha, write_approvers  # noqa: E402
 
 
 class LoopholeTests(unittest.TestCase):
@@ -37,7 +37,7 @@ class LoopholeTests(unittest.TestCase):
         self.pdir = self.root / "verification/demo"
 
     def verdict(self, *args) -> tuple[str, str]:
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *args, check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *(args or attested(self.root)), check=True)
         data = json.loads((self.pdir / "VERDICT.json").read_text())
         return data["overall"], " | ".join(r for v in data["verdicts"] for r in v["reasons"])
 
@@ -87,7 +87,7 @@ class LoopholeTests(unittest.TestCase):
 
     def test_review_of_older_content_does_not_count(self):
         self.change(lambda d: [r.update(plan_sha256="0" * 64) for r in d["readiness"]["reviews"]])
-        self.expect("PARTLY PROVEN", "0 model family")
+        self.expect("PARTLY PROVEN", "claimed by no model family", "--fail-under", "PARTLY")
 
     def test_approver_not_on_the_list(self):
         self.change(lambda d: d["approvals"][-1].update(by="claude"))
@@ -122,7 +122,7 @@ class LoopholeTests(unittest.TestCase):
         self.expect("NOT PROVEN", "not attested", *args)
 
     def test_fail_under_sets_the_exit_code(self):
-        base = ("--root", str(self.root), "--name", "demo", "--fail-under", "PROVEN")
+        base = ("--root", str(self.root), "--name", "demo", "--fail-under", "PROVEN", *attested(self.root))
         self.assertEqual(run("proof_pack.py", *base).returncode, 0)
         self.requirements(lambda rows: rows[0].update(status="tested"))
         self.assertEqual(run("proof_pack.py", *base).returncode, 1)
