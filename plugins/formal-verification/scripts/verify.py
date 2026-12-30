@@ -490,27 +490,24 @@ def why_failed(result: dict) -> str:
 
 # --- the values of the plan's examples --------------------------------------
 
-NUMBER = re.compile(r"(?<![\w.])-?\d+(?:_\d+)*(?:,\d{3})*(?:\.\d+)?(?:[eE][-+]?\d+)?(?=n?(?!\w))")
-QUOTED = re.compile(r"(?<!\w)([\"'])((?:(?!\1)[^\n])+)\1(?!\w)|“([^”]+)”|‘([^’]+)’")
-ERROR = re.compile(r"\b[A-Z]\w*(?:Error|Exception)\b")
-
-
 def numbers(text: str) -> set[Decimal]:
-    return {Decimal(n.replace("_", "").replace(",", "")) for part in (text, text.replace(",", ", ")) for n in NUMBER.findall(part)}
+    return {Decimal(n.replace("_", "").replace(",", "")) for part in (text, text.replace(",", ", ")) for n in plan_build.NUMBER.findall(part)}
 
 
 def missing_values(said: str, code: str) -> list[str]:
-    """The numbers, quoted words and names of errors in a sentence of the plan that this code does not have."""
-    out, have = [], numbers(code)
-    for m in QUOTED.finditer(said):
-        text = m[2] or m[3] or m[4]
-        if re.search(r"[\"']", text):                 # such as JSON: look for the values in it
-            out += missing_values(text, code)
-        elif not re.search(rf"(?<!\w){re.escape(text)}(?!\w)" if text[0].isalnum() and text[-1].isalnum() else re.escape(text), code):
-            out.append(m[0])
-    rest = QUOTED.sub(" ", said)
-    out += [n for n in NUMBER.findall(rest) if not numbers(n) & have or "," in n and Decimal(n.replace("_", "").replace(",", "")) not in have and not numbers(n.replace(",", ", ")) <= have]
-    return list(dict.fromkeys(out + [e for e in ERROR.findall(rest) if not re.search(rf"\b{e}\b", code)]))
+    """The values in a sentence of the plan that this code does not have."""
+    have = numbers(code)
+
+    def there(value: str) -> bool:
+        if value[0] in "\"'“‘":
+            text = value[1:-1]
+            if not text.strip():                     # empty text: only its quotes can be found
+                return bool(re.search(rf"(?<![\w\\\"'`])([\"'`]){re.escape(text)}\1(?![\w\"'`])", code))
+            return bool(re.search(rf"(?<!\w){re.escape(text)}(?!\w)" if text[0].isalnum() and text[-1].isalnum() else re.escape(text), code))
+        if plan_build.ERROR.fullmatch(value):
+            return bool(re.search(rf"\b{value}\b", code))
+        return Decimal(value.replace("_", "").replace(",", "")) in have or "," in value and numbers(value.replace(",", ", ")) <= have
+    return [v for v in plan_build.values(said) if not there(v)]
 
 
 def python_code(node: ast.AST) -> str:
@@ -576,7 +573,7 @@ def unshown(reqs: list[dict], checks: list[dict], root: pathlib.Path, locked: se
                 own = ["\n".join(code for _, code in tests)]
             mine += [f"{code}\n{shared}" for code in own]
         for e in r["examples"]:
-            said = f"when {e['when']}, then {e['then']}"
+            said = plan_build.said(e)
             lost = min((missing_values(said, code) for code in mine or [""]), key=len)
             if lost:
                 out.append(f'{r["id"]}: no test that names it has the values of the example "{said}"; missing: {", ".join(lost)}. Write one test with exactly these values, and with {r["id"]} in its name')

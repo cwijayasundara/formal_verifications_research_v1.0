@@ -717,6 +717,22 @@ class ExampleTests(Case):
         self.write("tests/fee.test.ts", head + "describe('R1 fees', () => {\n  it('charges', () => assert.equal(fee(4_999), 599));\n  it('is free', () => assert.equal(fee(5000), 0));\n});\n")
         self.lock()
 
+    def test_empty_text_is_a_value(self):
+        examples = [{"given": "no title", "when": "slugify('') is called", "then": "it returns ''"}, {"given": "a title", "when": 'slugify("A b", "") is called', "then": "it returns 'a-b'"}]
+        ts = [{"id": "ts", "runner": "node-test", "kinds": ["example"], "paths": ["tests/slug.test.ts"]}]
+        for rel, checks, test in (("tests/test_shipping.py", None, "import unittest\nfrom shipping import slugify\nclass T(unittest.TestCase):\n    def test_R1(self):\n"
+                                   "        self.assertEqual(slugify(EMPTY), EMPTY)\n        self.assertEqual(slugify('A b', EMPTY), 'a-b')\n"),
+                                  ("tests/slug.test.ts", ts, "import test from 'node:test'; import assert from 'node:assert/strict'; import { slugify } from '../src/slug.ts';\n"
+                                   "test('R1 \"\"', () => { assert.equal(slugify(EMPTY), EMPTY); assert.equal(slugify('A b', EMPTY), 'a-b'); }); // ''\n")):
+            with self.subTest(rel):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.start(requirement(files=["src/slug.ts" if checks else "src/shipping.py"], examples=examples), **({"checks": checks} if checks else {}))
+                self.write(rel, test.replace("EMPTY", "'x'"))
+                self.refused("missing: ''.")
+                self.write(rel, test.replace("EMPTY", '""'))
+                self.lock()
+
     def test_only_a_browser_check_is_left_out(self):
         self.assertEqual(verify.unshown([requirement(checks=["browser"], ui=True, examples=self.FREE)], [], self.root, set()), [])
 

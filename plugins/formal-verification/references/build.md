@@ -98,7 +98,7 @@ This example still has an open decision, so its brief says "Not ready".
 }
 ```
 
-- **The examples are the contract.** The test writer sees no code, so `when` must give the exact call, address or click, and `then` the exact result. The lock looks for the numbers, quoted words and error names of both in the tests of that requirement, so write only values a test can hold.
+- **The examples are the contract.** The test writer sees no code, so `when` must give the exact call, address or click, and `then` the exact result. The lock looks for the numbers, quoted words and error names of both in the tests of that requirement, and the brief lists them, so write exact calls and exact results: `plan.py validate` warns about a number in prose, such as "2 visitors".
 - `disposition` is `prove` when `checks` has `proof`, otherwise `test`. A `proof` also needs `entrypoint`.
 - `inputs` lists the limits of whole-number inputs and the values where behaviour changes. The person sees them on the brief.
 - `stateful` with only one actor needs `single_actor_reason`.

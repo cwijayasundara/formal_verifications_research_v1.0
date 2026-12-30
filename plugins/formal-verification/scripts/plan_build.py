@@ -114,6 +114,47 @@ def capped(plan: dict) -> list[str]:
                   if not f.endswith((*MEASURED, *SPECS)) and not CONFIG.fullmatch(f) and (f.endswith(".txt") or not DOCUMENT.fullmatch(f))]
 
 
+# --- the values of the examples ----------------------------------------------
+
+NUMBER = re.compile(r"(?<![\w.])-?\d+(?:_\d+)*(?:,\d{3})*(?:\.\d+)?(?:[eE][-+]?\d+)?(?=n?(?!\w))")
+QUOTED = re.compile(r"(?<!\w)([\"'])((?:(?!\1)[^\n])*)\1(?!\w)|“([^”]*)”|‘([^’]*)’")          # also '', before the next quote can close it
+ERROR = re.compile(r"\b[A-Z]\w*(?:Error|Exception)\b")
+CALL = re.compile(r"(?:\w|[=,(]\s*|\breturns?\s+)\([^()]*\)|\[[^\[\]]*\]|\{[^{}]*\}")
+ADDRESS = re.compile(r"\bhttps?://\S+|(?<!\S)/\S*")
+RESULT = re.compile(rf"\breturns?\s+{NUMBER.pattern}|\b(?:is|are|equals?|gives?|status)\s+{NUMBER.pattern}(?=\s*(?:$|[.,;]|and\b))")
+PAGE = re.compile(r"\b(?:the|a|web) ?page\b|\bclick(?:s|ed)?\b|\bbuttons?\b", re.I)
+
+
+def values(said: str) -> list[str]:
+    """The quoted texts, numbers and names of errors in a sentence of an example. A test of it must have each one."""
+    out = []
+    for m in QUOTED.finditer(said):
+        text = m[0][1:-1]
+        out += values(text) if re.search(r"[\"']", text) else [m[0]]        # such as JSON: the values in it count
+    rest = QUOTED.sub(" ", said)
+    return list(dict.fromkeys(out + NUMBER.findall(rest) + ERROR.findall(rest)))
+
+
+def said(example: dict) -> str:
+    return f"when {example['when']}, then {example['then']}"
+
+
+def warnings(plan: dict) -> list[str]:
+    """Numbers that stand in prose, such as "2 visitors": a test would need them too, and may have no place for them."""
+    out = []
+    for r in plan["requirements"] if plan.get("profile") == PROFILE else []:
+        for e in r.get("examples") or [] if not _requirement_problems(r) and set(r["checks"]) & set(TESTS) else []:
+            loose = []
+            for key in ("when", "then"):
+                text, before = QUOTED.sub(" ", e[key]), ""
+                while text != before:                # the innermost brackets first
+                    text, before = CALL.sub(" ", text), text
+                loose += NUMBER.findall(RESULT.sub(" ", ADDRESS.sub(" ", text)))
+            if loose:
+                out.append(f'{r["id"]}: the example "{said(e)}" has a number in prose ({", ".join(loose)}), and the tests must contain it. Write the exact call and the exact result, or put what a person sees in quotes')
+    return out
+
+
 # --- brief ------------------------------------------------------------------
 
 # "\\" first: the others add it. "&" so no entity can stand for a hidden character, "<" and "[" so no comment,
@@ -145,6 +186,9 @@ def _requirement_lines(r: dict) -> list[str]:
            f"- May change: {', '.join(_line(f) for f in _items(r.get('files'))) or 'no file'}"]
     for e in _items(r.get("examples")):
         out.append("- Example: " + ("; ".join(f"{k} {_line(e.get(k))}" for k in EXAMPLE) if isinstance(e, dict) else _line(e)))
+    needed = dict.fromkeys(v for e in _items(r.get("examples")) for v in values(said(e))) if not _requirement_problems(r) and set(r["checks"]) & set(TESTS) else {}
+    if needed:
+        out.append(f"- The tests must contain: {', '.join(_line(v) for v in needed)}")
     state = r.get("stateful")
     if isinstance(state, dict):
         out += [f"- {key.capitalize().replace('_', ' ')}: {', '.join(_line(v) for v in _items(state[key]))}"
@@ -207,7 +251,8 @@ def brief(plan: dict, name: str | None = None) -> str:
     if why:
         out += ["Not ready. Fix these, then read the brief again:", ""] + [f"- {_line(w)}" for w in why]
     else:
-        best = capped(plan)
+        best = capped(plan) + [f'{r["id"]} reads like a page, and nothing measures yet whether tests would notice a broken page. If it is one, add "ui": true' for r in plan["requirements"]
+                               if r.get("ui") is not True and PAGE.search(" ".join([r["statement"], *(said(e) for e in r["examples"])]))]
         out += [f"Best possible result: {'PARTLY VERIFIED, because:' if best else 'VERIFIED, when every check passes.'}", "", *(f"- {_line(b)}" for b in best), *([""] if best else [])]
         out += ["If this is what you want, type:", "",
                 f"    /formal-verification:formalize-approve {name} {core.plan_hash(plan)[:8]}"]

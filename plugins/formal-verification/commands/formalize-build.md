@@ -57,7 +57,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" settl
 
 Then add the settled example to the requirement it belongs to. An answer that raises a new question gets a new decision. If AskUserQuestion is not available, leave the decisions `open`, print each question with its options and worked examples, and stop. Never answer for the person.
 
-Finish with `plan.py validate` and fix every finding.
+Finish with `plan.py validate`, fix every finding, and rewrite each example it warns about.
 
 ## 3. Get the approval
 

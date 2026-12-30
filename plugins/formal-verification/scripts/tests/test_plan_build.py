@@ -63,6 +63,25 @@ class RuleTests(unittest.TestCase):
         self.clean()
         self.assertEqual(plan.validate(build()), [])
 
+    def test_a_number_in_prose_is_a_warning(self):
+        for when, then, number in (("2 visitors book", "it returns False", "2"), ("the clock shows 12:05", "it returns 1", "12, 05"), ("pay() is called", "the page shows $49.99", "49.99"),
+                                   ("book(1) is called", "3 seats are left", "3")):
+            got = plan_build.warnings(build(requirement(examples=[{"given": "9 seats", "when": when, "then": then}])))
+            self.assertEqual(len(got), 1, (when, then, got))
+            self.assertIn(f"R1: ", got[0])
+            self.assertIn(f"({number})", got[0])
+        for when, then in (("book(1, key=(2, [3])) is called", "it returns 750"), ("GET /seats?day=3 is sent", "the status is 404"), ("http://localhost:8000/a/1 is opened", "the page shows '2 left'"),
+                           ("f({'a': 1}) is called", "it returns (0, 599)"), ("f(2) is called", "it returns [1, 2] and the total is 4."), ("f('') is called", "it returns -1")):
+            self.assertEqual(plan_build.warnings(build(requirement(examples=[{"given": "9 seats", "when": when, "then": then}]))), [], (when, then))
+        self.assertEqual(plan_build.warnings({"requirements": [requirement(examples=[{"given": "", "when": "2 visitors", "then": "x"}])]}), [])     # only a build plan
+
+    def test_validate_prints_the_warning_and_still_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, "PLAN.json").write_text(json.dumps(build(requirement(examples=[{"given": "a hall", "when": "2 visitors book", "then": "one gets the seat"}]))))
+            out = test_scripts.run("plan.py", "--dir", tmp, "validate")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("(2)", json.loads(out.stdout)["warnings"][0])
+
     def test_missing_and_invalid_keys(self):
         self.found("R1", "risk", risk=None)
         self.found("R1", "risk", risk="huge")
@@ -488,6 +507,19 @@ class BriefTests(test_approve.ApproveCase):
             self.assertIn(why, text)
             self.assertLess(text.index("Best possible"), text.index("formalize-approve"))
         self.assertIn("Best possible result: VERIFIED", plan_build.brief(build(requirement(files=["src/a.py", "README.md"]))))
+
+    def test_the_brief_lists_what_the_tests_must_contain(self):
+        said = [{"given": "7 seats", "when": "2 visitors call book('A1', '') at 12:05", "then": "the price is $49.99"}, {"given": "x", "when": "book('A1', -1) is called", "then": "it raises ValueError"}]
+        text = plan_build.brief(build(requirement(examples=said), requirement(id="R2", checks=["browser"], ui=True), requirement(id="R3", examples=[{**said[0], "when": "it runs", "then": "it works"}])))
+        self.assertIn("- The tests must contain: 'A1', '', 2, 12, 05, 49.99, -1, ValueError\n", text)
+        self.assertEqual(text.count("must contain"), 1)
+
+    def test_a_requirement_that_reads_like_a_page(self):
+        for changes in ({"statement": "The page shows the free seats"}, {"examples": [{"given": "a seat", "when": "a visitor clicks 'A1'", "then": "it is taken"}]}):
+            text = plan_build.brief(build(requirement(**changes)))
+            self.assertIn("Best possible result: PARTLY VERIFIED", text)
+            self.assertIn('R1 reads like a page', text)
+        self.assertEqual(plan_build.capped(build(requirement(statement="The page shows the free seats"))), [])     # a guess on the brief, never part of a verdict
 
     def test_the_command_on_the_brief_approves_the_plan(self):
         self.write(profile="build", request="Coupons", requirements=[requirement()], decisions=[])

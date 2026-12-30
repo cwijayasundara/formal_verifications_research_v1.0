@@ -1244,9 +1244,10 @@ def _main() -> int:
             print(json.dumps({"ok": False, "findings": [str(exc)]}, indent=2))
             return 1
         findings = validate(data)
+        import plan_build
         import plan_inputs
         shaped = not plan_shape.problems(data)
-        print(json.dumps({"ok": not findings, "findings": findings, "warnings": plan_inputs.warnings(data) if shaped else [],
+        print(json.dumps({"ok": not findings, "findings": findings, "warnings": plan_inputs.warnings(data) + plan_build.warnings(data) if shaped else [],
                           "state": effective_state(data) if shaped else "draft", "plan_sha256": plan_hash(data) if shaped else None}, indent=2))
         return 0 if not findings else 1
 
