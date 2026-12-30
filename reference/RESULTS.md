@@ -338,9 +338,13 @@ bash reference/scripts/ci-local.sh
 | --- | --- | --- |
 | Held-out defects, before the changes | first | not yet measured |
 | Held-out defects, after the changes | second | not yet measured |
-| Coverage gap (both `boundary` files changed since the last run) | third | not yet measured |
+| Coverage gap (both `boundary` files changed since the last run) | third | **2 of 167** changes unnoticed, in 1 of 6 files. Both are harmless, see below |
 | The 12 known defects, run again | fourth | not yet measured |
 | Seconds per CI step | fourth | not yet measured |
+
+The two unnoticed changes are in the trim loop of `ts/src/boundary.ts` (`<` to `<=` and `>` to `>=`). They matter only when both ends of the text meet, and the trimmed text is the same either way. We compared all strings of up to 6 characters over a small alphabet and found no difference. So no test can notice them. The earlier figure was 0 of 144.
+
+The first `ci-local.sh` run on 2026-12-30 stopped at `plan-pilot.test.py`, because the pricing plan was not approved. The known-defect run comes after that step, so it has no result yet.
 
 How to read them when they arrive:
 
