@@ -75,3 +75,8 @@ fn differential_legacy_vs_new_respects_allowlist() {
     assert!(samples >= 5_000);
     let _ = apply_coupon(0, 0);
 }
+
+#[test]
+fn legacy_oracle_does_not_use_the_new_pricing_code() {
+    assert!(!include_str!("../src/pricing_legacy.rs").contains("crate::pricing::"));
+}
