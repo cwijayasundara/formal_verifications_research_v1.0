@@ -1,12 +1,14 @@
 # Formal Verification
 
-Point Claude at a codebase and get four things: an approved plain-language intent, empirical oracles, a two-sided formal specification with proofs or a model check, and **a script-computed verdict on evidence a person can review** — plus the explicit trusted base underneath it. It works with Rust, TypeScript, C/C#, Python, Go, and any protocol or state machine; it is deliberately selective, not a repo-wide proof attempt.
+**Build something new:** say what you want, approve a one-page plan, and get code that is checked against tests written before it. A script gives the verdict, not the model.
+
+**Verify code that exists:** point Claude at a codebase and get four things: an approved plain-language intent, empirical oracles, a two-sided formal specification with proofs or a model check, and **a script-computed verdict on evidence a person can review** — plus the explicit trusted base underneath it. It works with Rust, TypeScript, C/C#, Python, Go, and any protocol or state machine; it is deliberately selective, not a repo-wide proof attempt.
 
 ![One report page with everything found so far: a green PROVEN banner, the checks that ran, requirements, trusted boundaries, and the next command.](assets/media/report-glance.svg)
 
 ## Install
 
-You need [Claude Code](https://code.claude.com) and `python3` (3.9 or newer). From a checkout of this repository:
+You need [Claude Code](https://code.claude.com) and `python3` (3.12 or newer). From a checkout of this repository:
 
 ```
 /plugin marketplace add /path/to/formal_verifications_research_v1.0
@@ -19,9 +21,30 @@ Or try it directly without installing:
 claude --plugin-dir /path/to/formal_verifications_research_v1.0/plugins/formal-verification
 ```
 
-Start with one module or one state machine as a pilot, not the whole repository.
+Start with one small feature, module or state machine, not the whole repository.
 
-## Start here
+## Build a feature
+
+Open the project, or an empty folder, and type:
+
+```
+/formal-verification:formalize-build seats Let people book seats for a show. Children pay half.
+```
+
+| Step | Who | What happens |
+| --- | --- | --- |
+| Plan | Claude asks, you decide | Every question that changes the behaviour comes with worked examples. The plan says for each requirement how risky it is and how it will be checked. |
+| Approve | **You** | You read a one-page brief and type the approval command shown on it. Claude cannot start that command. |
+| Tests | `plan-test-writer` | Writes the tests from the plan alone, before any code exists. The tests must fail first, then they are locked and committed. |
+| Code | `plan-coder` | Writes the code, one requirement at a time. It cannot change the tests. |
+| Check | `verify.py` | Runs every check again in clean copies, and counts how many small changes to the code the tests notice. At most 3 rounds of fixes, then a person is asked. |
+| Use | `app-tester` | Uses the running app knowing only the plan, and reports problems. |
+
+The result is `verification/<name>/RESULT.md` with one of three verdicts. **VERIFIED:** every planned check passed on these files, the tests notice at least 80% of the small changes, and a person typed the approval. **PARTLY VERIFIED:** nothing failed, but something is not certain, such as code in a language whose test strength cannot be measured (only Python and TypeScript can). **NOT VERIFIED:** something failed, is missing, or changed after it was approved or locked.
+
+**What this does not promise.** Tests show what was tried, not everything. Only a requirement with a proof check is proved. An agent with a shell can forge local files, so the local verdict keeps honest work honest; the same check in CI, with a person's GitHub review, is the real gate.
+
+## Verify code that exists
 
 Open a folder for the work and type `/formal-verification:formalize`. It asks what you want proved and which surface is the first pilot, writes your answers once to `verification/<name>/INTENT.md`, shows the road ahead, and gives the exact first command. Every later command reads what you said, so nothing is asked twice. **Not sure what to prove?** Choose *Assess the risk and plan only*: you get a ranked assessment and a recommendation, and no proof work.
 
@@ -40,7 +63,8 @@ Each step stands alone, so you can stop and review after any of them. A person d
 
 | Step | Command | What you get |
 | --- | --- | --- |
-| 0 | `/formal-verification:formalize` | Say what you want and which surface. Writes `INTENT.md`; every later command reads it. |
+| — | `/formal-verification:formalize-build <name> <what to build>` | The build path above: plan, tests, code, checks and a try-out. Run it again with only the name to continue. |
+| 0 | `/formal-verification:formalize` | Say what you want and which surface. Writes `INTENT.md`; every later command reads it. A request for something new goes to the build path. |
 | 1 | `/formal-verification:formalize-preflight <name>` | Are the toolchains ready? Which build/test commands exist? Asks the five questions only a person can answer (scope, can it build/test here, custom build tooling, prior attempts, off-limits). Writes `PREFLIGHT.md`. |
 | 2 | `/formal-verification:formalize-assess <name>` | A ranked list of high-blast-radius candidates (Tier 0–3), a suggested backend per language, and one recommended pilot. Writes `ASSESSMENT.md` + `assessment.json`. |
 | 3 | `/formal-verification:formalize-intent <name>` | A proposed `PLAN.json`: plain-language decision cards with a **worked example for every option**, requirements with IDs, entrypoints and a disposition (**Prove**, **Test**, **Trust**, **Not applicable**), and a flow map. A person settles each decision with a reason and approves the plan; the model never does. `INTENT_ARTIFACT.md`, `plans/<name>.md` and the offline `PLAN.html` (click a diagram step to see its decisions and proof status) are generated from it. |
@@ -162,7 +186,7 @@ The commands keep production source read-only by convention. A `.claude/settings
 
 - File writes are matched through the `Edit` rule, which also covers the Write tool. A leading `/` anchors a rule at the workspace root.
 - When a proof needs an in-place contract in a protected source file, `/formal-verification:formalize-prove` writes a proposed patch under `verification/<name>/patches/`; a person reviews and applies it, or explicitly relaxes the deny rule for that file.
-- Shell commands still ask according to your permission mode. The scripts (`plan.py`, `prove.py`, `scan_repo.py`, `check_preflight.py`, `capture_evidence.py`, `spec_mutate.py`, `trust_gate.py`, `proof_pack.py`, `receipt.py`, `status.py`, `gate.py`, `approve.py`, `guard.py`) only read files, write under `verification/` (or a scratch temp dir for mutation, the plugin's own data folder for the gate, or `~/.claude/formal-verification` for the approvals log), and run the verification commands you approve.
+- Shell commands still ask according to your permission mode. The scripts (`plan.py`, `prove.py`, `scan_repo.py`, `check_preflight.py`, `capture_evidence.py`, `spec_mutate.py`, `trust_gate.py`, `proof_pack.py`, `receipt.py`, `status.py`, `gate.py`, `approve.py`, `guard.py`, `verify.py`) only read files, write under `verification/` (or a scratch temp dir for mutation, the plugin's own data folder for the gate, or `~/.claude/formal-verification` for the approvals log), and run the verification commands you approve.
 - `python3` is the only hard runtime requirement; formal backends are optional and detected by `preflight`.
 - There is no telemetry. Everything runs offline except `fetch_provers.py --yes`, which downloads the pinned Python and TypeScript verifiers into `.tools/polyglot` after a person approves.
 
@@ -181,13 +205,14 @@ None. This plugin collects no usage data. The hooks run `scripts/gate.py`, which
 
 ## Working in a team
 
-State lives in files under `verification/<name>/`, not in chat. A second person or fresh session can run `/formal-verification:formalize-status` and continue. The plugin never commits to your repository; its hooks only check commits that Claude makes.
+State lives in files under `verification/<name>/`, not in chat. A second person or fresh session can run `/formal-verification:formalize-status` and continue. The build path commits the project setup, the plan, the tests and their lock, so a later change to them shows; it leaves the code for you to commit. The other commands never commit. The hooks only check commits that Claude makes.
 
 | Artifact | Suggested reviewer |
 | --- | --- |
 | `INTENT.md`, `PREFLIGHT.md` | whoever owns the build and the scope boundary |
 | `ASSESSMENT.md` | engineering lead / sponsor choosing the pilot |
 | `PLAN.json`, `PLAN.html`, `INTENT_ARTIFACT.md` | business/domain expert settling decisions with a reason; a person approving |
+| `checks.json`, `LOCK.json`, `RESULT.md`, `app-test/REPORT.md` | approver of a build: do the tests say what the plan says, and what was not checked |
 | `readiness.reviews` | second engineer or formal-methods reviewer; shown as claims |
 | `ORACLES.md` | test owner / domain expert checking property and differential coverage |
 | `SPEC.md`, `SPEC_REVIEWS.md`, `mutation-plan.json` | second engineer or formal-methods reviewer; spec changes need human approval |
@@ -197,8 +222,8 @@ State lives in files under `verification/<name>/`, not in chat. A second person 
 ## Good to know
 
 - **Adapting it.** Commands, agents, references and scripts are plain Markdown, Python and JSON. Fork them to fit your stack or add a backend; the verdict rules stay in `scripts/proof_pack.py`.
-- **Agents.** `intent-elicitor`, `empirical-oracle-engineer`, `spec-reviewer`, `proof-adversary`, `model-checker`, and `proof-auditor` are invoked by the commands (or directly). Reviewers and adversaries are read-only; the auditor re-runs evidence and reports a verdict only as computed by the script.
-- **Tests.** Script and plugin structure tests are in `scripts/tests/` and `tests/`; run `python3 -m unittest discover -s plugins/formal-verification/scripts/tests` and `python3 plugins/formal-verification/tests/test_plugin.py`.
+- **Agents.** `intent-elicitor`, `empirical-oracle-engineer`, `spec-reviewer`, `proof-adversary`, `model-checker`, and `proof-auditor` are invoked by the commands (or directly). `plan-test-writer`, `plan-coder` and `app-tester` work for `formalize-build`. Reviewers and adversaries are read-only; the auditor re-runs evidence and reports a verdict only as computed by the script.
+- **Tests.** Script and plugin structure tests are in `scripts/tests/` and `tests/`; run `python3 -m unittest discover -s plugins/formal-verification/scripts/tests -p "test_*.py"` and `python3 plugins/formal-verification/tests/test_plugin.py`.
 - **Related.** The companion white paper (`docs/formal-verification-whitepaper.md`), research synthesis (`docs/verifying-agent-code-at-scale.md`), roadmap (`docs/implementation-plan.md`), and ProofLab reference implementation (`reference/`) live in this repository.
 - **Python and TypeScript.** `prove.py` drives Nagini, CrossHair and LemmaScript + Dafny; see `references/toolchains.md` and the `reference/polyglot` pilot.
 - **Attested approval in CI.** `proof_pack.py --base <ref> --pr-reviews <file> --pr-head <sha> --pr-author <login> --require-identity --fail-under PROVEN` accepts an approval only when that person's GitHub account approved the pull request. Names without it are unchecked text. Only CI supplies `--pr-reviews`, from GitHub itself; the guard refuses it in an agent's Bash.

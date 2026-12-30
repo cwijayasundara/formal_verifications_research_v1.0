@@ -24,6 +24,7 @@ Formal verification earns trust only when the specification matches intent and e
 Use the plugin commands for the full lifecycle:
 
 - `/formal-verification:formalize` — front door
+- `/formal-verification:formalize-build` — build a feature from an approved plan, tests first
 - `/formal-verification:formalize-preflight` — toolchains and scope
 - `/formal-verification:formalize-assess` — risk-tier candidate ranking
 - `/formal-verification:formalize-intent` — decision cards and approved intent
