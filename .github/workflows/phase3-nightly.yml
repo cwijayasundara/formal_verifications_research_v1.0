@@ -9,6 +9,25 @@ jobs:
   nightly:
     runs-on: ubuntu-latest
     steps:
+      - name: Choose tonight's seeds
+        # GITHUB_RUN_ID stays the same when a run is repeated. fast-check seeds are 32-bit.
+        run: |
+          seed=$(( GITHUB_RUN_ID % 2147483648 ))
+          {
+            echo "PROP_SEED=$seed"
+            echo "FUZZ_SEED=$seed"
+            echo "DST_START=$seed"
+          } >> "$GITHUB_ENV"
+          cat <<EOF
+          Replay this run locally, from the repository root:
+            export PROP_SEED=$seed FUZZ_SEED=$seed DST_START=$seed
+            export DST_SWEEP=2000 DST_STEPS=200 FUZZ_ITERATIONS=100000
+            PROP_CASES=20000 cargo test --manifest-path reference/Cargo.toml --test property
+            bash reference/scripts/verify-py.sh
+            bash reference/scripts/verify-ts.sh
+            bash reference/scripts/dst-replay.sh --sweep $seed 2000 --steps 200
+            bash reference/scripts/fuzz-boundary.sh --seed $seed --iterations 100000
+          EOF
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -31,10 +50,14 @@ jobs:
           DST_STEPS: "200"
           FUZZ_ITERATIONS: "100000"
         run: bash reference/scripts/verify-ts.sh
+      - name: Rust property tests (nightly budget)
+        env:
+          PROP_CASES: "20000"
+        run: cargo test --manifest-path reference/Cargo.toml --test property
       - name: Rust DST sweep (nightly budget)
-        run: bash reference/scripts/dst-replay.sh --sweep 0 2000 --steps 200
+        run: bash reference/scripts/dst-replay.sh --sweep "$DST_START" 2000 --steps 200
       - name: Rust boundary fuzz (nightly budget)
-        run: bash reference/scripts/fuzz-boundary.sh --seed 1 --iterations 100000
+        run: bash reference/scripts/fuzz-boundary.sh --seed "$FUZZ_SEED" --iterations 100000
       - name: Cross-language DST parity
         run: bash reference/scripts/cross-language-dst.sh
       - name: TCB report check

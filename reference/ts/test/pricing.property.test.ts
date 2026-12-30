@@ -13,7 +13,30 @@ import { isAllowlistedDifference, legacyOrderTotal } from "../src/pricingLegacy.
 
 const subtotal = fc.integer({ min: 0, max: MAX_SUBTOTAL_CENTS });
 const percent = fc.integer({ min: 0, max: 100 });
-const fcConfig = { seed: 42, numRuns: 200 };
+// BigInt rejects a value that is not a whole number; Number alone would give NaN.
+function propSeed(): number {
+  return Number(BigInt(process.env.PROP_SEED ?? "42"));
+}
+
+const fcConfig = { seed: propSeed(), numRuns: 200 };
+console.log(`PROP_SEED=${fcConfig.seed}`);
+
+test("seed comes from the environment", async () => {
+  const saved = process.env.PROP_SEED;
+  const draw = () => fc.sample(subtotal, { seed: propSeed(), numRuns: 50 });
+  try {
+    delete process.env.PROP_SEED;
+    assert.equal(propSeed(), 42);
+    const defaultDraw = await draw();
+    assert.deepEqual(await draw(), defaultDraw);
+    process.env.PROP_SEED = "9";
+    assert.equal(propSeed(), 9);
+    assert.notDeepEqual(await draw(), defaultDraw);
+  } finally {
+    if (saved === undefined) delete process.env.PROP_SEED;
+    else process.env.PROP_SEED = saved;
+  }
+});
 
 test("order total matches contract", () => {
   fc.assert(

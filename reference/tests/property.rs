@@ -6,13 +6,44 @@ use prooflab::pricing::{
     SHIPPING_FEE_CENTS,
 };
 use proptest::prelude::*;
+use proptest::strategy::ValueTree;
+use proptest::test_runner::{RngSeed, TestRunner};
+use std::io::Write;
+use std::sync::Once;
 
-proptest! {
-    #![proptest_config(ProptestConfig {
-        cases: 256,
+/// The proptest setup for the variables that `lookup` returns: `PROP_SEED`
+/// (default 42) and `PROP_CASES` (default 256).
+fn config(lookup: impl Fn(&str) -> Option<String>) -> ProptestConfig {
+    let number = |name: &str, default: u64| match lookup(name) {
+        Some(value) => value
+            .parse()
+            .unwrap_or_else(|_| panic!("{name} must be a whole number, got {value:?}")),
+        None => default,
+    };
+    ProptestConfig {
+        cases: u32::try_from(number("PROP_CASES", 256)).expect("PROP_CASES must fit in u32"),
+        rng_seed: RngSeed::Fixed(number("PROP_SEED", 42)),
         failure_persistence: None,
         ..ProptestConfig::default()
-    })]
+    }
+}
+
+fn env_config() -> ProptestConfig {
+    static ANNOUNCE: Once = Once::new();
+    let config = config(|name| std::env::var(name).ok());
+    // Written to the handle directly, so the test harness does not capture it.
+    ANNOUNCE.call_once(|| {
+        let line = format!(
+            "PROP_SEED={} PROP_CASES={}\n",
+            config.rng_seed, config.cases
+        );
+        let _ = std::io::stderr().write_all(line.as_bytes());
+    });
+    config
+}
+
+proptest! {
+    #![proptest_config(env_config())]
 
     #[test]
     fn rule_codec_round_trip(threshold in 0u64..1_000_000, fee in 0u64..10_000) {
@@ -60,6 +91,33 @@ proptest! {
         prop_assert_eq!(order_total(subtotal, percent), discounted + fee);
     }
 
+}
+
+#[test]
+fn seed_and_cases_come_from_the_environment() {
+    let unset = config(|_| None);
+    assert_eq!((unset.rng_seed, unset.cases), (RngSeed::Fixed(42), 256));
+
+    let set = config(|name| match name {
+        "PROP_SEED" => Some("9".to_string()),
+        "PROP_CASES" => Some("20000".to_string()),
+        _ => None,
+    });
+    assert_eq!((set.rng_seed, set.cases), (RngSeed::Fixed(9), 20000));
+
+    let draw = |config: ProptestConfig| {
+        let mut runner = TestRunner::new(config);
+        (0..8)
+            .map(|_| {
+                (0u64..=MAX_SUBTOTAL_CENTS)
+                    .new_tree(&mut runner)
+                    .unwrap()
+                    .current()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(draw(unset.clone()), draw(unset.clone()));
+    assert_ne!(draw(unset), draw(set));
 }
 
 #[test]

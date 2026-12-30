@@ -10,9 +10,15 @@ function fnv1a64(data: Uint8Array): bigint {
   return fnv1a64Update(fnv1a64Init(), data);
 }
 
+function fuzzSeed(): bigint {
+  return BigInt(process.env.FUZZ_SEED ?? "1");
+}
+
 test("bounded boundary fuzz is clean", () => {
   const iterations = Number(process.env.FUZZ_ITERATIONS ?? "2000");
-  const r = runBoundaryFuzz(1n, iterations);
+  const seed = fuzzSeed();
+  console.log(`FUZZ_SEED=${seed}`);
+  const r = runBoundaryFuzz(seed, iterations);
   assert.equal(r.iterations, iterations);
   assert.deepEqual(r.failures, []);
 });
@@ -28,6 +34,21 @@ test("inputs reach every branch of the normalizer", () => {
 test("inputs are the same in every language", () => {
   const text = sampleInputs(1n, 2000).join("\0");
   assert.equal(fnv1a64(new TextEncoder().encode(text)), EXPECTED_DIGEST);
+});
+
+test("seed comes from the environment", () => {
+  const saved = process.env.FUZZ_SEED;
+  try {
+    delete process.env.FUZZ_SEED;
+    assert.equal(fuzzSeed(), 1n);
+    const defaultInputs = sampleInputs(fuzzSeed(), 50);
+    process.env.FUZZ_SEED = "9";
+    assert.equal(fuzzSeed(), 9n);
+    assert.notDeepEqual(sampleInputs(fuzzSeed(), 50), defaultInputs);
+  } finally {
+    if (saved === undefined) delete process.env.FUZZ_SEED;
+    else process.env.FUZZ_SEED = saved;
+  }
 });
 
 test("boundary fuzzer is deterministic", () => {

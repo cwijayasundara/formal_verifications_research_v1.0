@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runSeed, runSweep } from "../src/dst.ts";
 
+function dstStart(): bigint {
+  return BigInt(process.env.DST_START ?? "0");
+}
+
 test("same seed replays identically", () => {
   const a = runSeed(42n, 200);
   const b = runSeed(42n, 200);
@@ -17,11 +21,28 @@ test("same seed replays identically", () => {
 test("sweep uses env budget and exercises faults", () => {
   const seeds = Number(process.env.DST_SWEEP ?? "200");
   const steps = Number(process.env.DST_STEPS ?? "100");
-  const r = runSweep(0n, seeds, steps);
+  const start = dstStart();
+  console.log(`DST_START=${start}`);
+  const r = runSweep(start, seeds, steps);
   assert.equal(r.seeds, seeds);
   assert.deepEqual(r.violations, []);
   assert.ok(r.writeFailures > 0, "expected injected write failures");
   assert.ok(r.reloads > 0, "expected crash/reload steps");
+});
+
+test("start seed comes from the environment", () => {
+  const saved = process.env.DST_START;
+  try {
+    delete process.env.DST_START;
+    assert.equal(dstStart(), 0n);
+    const defaultHash = runSeed(dstStart(), 100).traceHash;
+    process.env.DST_START = "9";
+    assert.equal(dstStart(), 9n);
+    assert.notEqual(runSeed(dstStart(), 100).traceHash, defaultHash);
+  } finally {
+    if (saved === undefined) delete process.env.DST_START;
+    else process.env.DST_START = saved;
+  }
 });
 
 test("different seeds diverge", () => {
