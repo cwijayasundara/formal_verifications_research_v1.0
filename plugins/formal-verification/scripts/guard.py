@@ -37,8 +37,9 @@ INLINE = re.compile(r"-[A-Za-z]*[ce]|-p$|--eval|--print")          # the program
 CODE = re.compile(r"\b(?:import|from)\s+[\w., \t]*\bapprove\b|(?:import_module|__import__)\W+approve\b|\bapprove\.py|\bplan\.py\b.*\b(?:approve|mark-ready)\b"
                   r"|formalize-approve|formal-verification/+approvals|\bapprovals\.jsonl|--pr-reviews|(?<![\w-])LOCK\.json", re.I | re.S)
 # These may name the approvals log or a lock: they read it, or only print the words.
-READERS = {"cat", "ls", "head", "tail", "grep", "rg", "wc", "stat", "jq", "less", "diff", "test", "[", "echo", "printf", "cd", "pushd"}
+READERS = {"cat", "ls", "head", "tail", "grep", "rg", "wc", "stat", "jq", "less", "diff", "test", "[", "echo", "printf", "cd", "pushd", "sort", "uniq", "cut"}
 GIT_READS = {"add", "commit", "diff", "log", "show", "status", "grep", "blame", "ls-files", "push"}
+PATTERN = re.compile(r"[*?[]")
 LOCKS = ":(glob)**/verification/*/LOCK.json"
 
 
@@ -192,7 +193,8 @@ def script_of(part: dict) -> tuple[str, list[str]]:
     """(the script this command runs, what it is told). A script that is only an argument, as in cat plan.py, does not run."""
     words = part["words"]
     if not SCRIPTING.fullmatch(words[0]):
-        return part["program"], words[1:]
+        label = PATTERN.search(part["program"]) and "/" not in part["program"]      # *.py) in a case line, not a program
+        return "" if label else part["program"], words[1:]
     rest = words[1:]
     while rest and rest[0].startswith("-"):
         if module := re.fullmatch(r"-[A-Za-z]*m(.*)", rest[0]):
@@ -204,9 +206,11 @@ def script_of(part: dict) -> tuple[str, list[str]]:
     return (rest[0], rest[1:]) if rest else ("", [])
 
 
-def runs(script: str, name: str) -> bool:
-    """Whether a script has this name, in any letter case, or a pattern that fits it."""
-    return fnmatch.fnmatchcase(name, os.path.basename(script).casefold())
+def runs(script: str, name: str, folder: str) -> bool:
+    """Whether a script has this name, in any letter case. A pattern counts when it finds such a file in the folder."""
+    if PATTERN.search(script) and re.search(r"[A-Za-z]", os.path.basename(script)):
+        return any(os.path.basename(f).casefold() == name for f in itertools.islice(glob.iglob(os.path.expanduser(script), root_dir=folder), 1000))
+    return os.path.basename(script).casefold() == name
 
 
 def own(script: str, folder: str) -> bool:
@@ -228,6 +232,10 @@ def only_reads(words: list[str]) -> bool:
     """Whether this command may name the approvals log or a lock."""
     if words[0] == "git":
         return git_command(words, "")[0] in GIT_READS and not any(w.startswith("--out") for w in words)
+    if words[0] == "sort" and any(re.match(r"-[A-Za-z]*o|--o", w) for w in words[1:]):
+        return False
+    if words[0] == "uniq" and sum(not w.startswith("-") and w != "<" for w in words[1:]) > 1:
+        return False                           # the second file is the one it writes
     return words[0] in READERS
 
 
@@ -237,7 +245,7 @@ def places(word: str, folder: str) -> list[pathlib.Path]:
     for text in {word, word.partition("=")[2]}:
         if text and "\n" not in text and len(text) < 1000:
             text = os.path.expanduser(text)
-            found = itertools.islice(glob.iglob(text, root_dir=folder), 1000) if re.search(r"[*?[]", text) else []
+            found = itertools.islice(glob.iglob(text, root_dir=folder), 1000) if PATTERN.search(text) else []
             out += [pathlib.Path(folder, p).resolve() for p in (text, *found)]
     return out
 
@@ -251,7 +259,14 @@ def keeper(path: pathlib.Path) -> str:
     return ""
 
 
-def refuse_command(command: str, cwd: str) -> str:
+def by_name(script: str, name: str, folder: str) -> str:
+    """The refusal to approve. When the script may be another project's own, it says that the name is the reason."""
+    if own(script, folder):
+        return APPROVE
+    return f"This was refused because the script is named {name}. {APPROVE} If it is another project's own script, ask the person to run it."
+
+
+def refuse_command(command: str, cwd: str, role: str = "") -> str:
     """Why this shell line may not run, or an empty string."""
     try:
         parts = read(command, cwd)
@@ -262,28 +277,31 @@ def refuse_command(command: str, cwd: str) -> str:
         words, folder = part["words"], part["folder"]
         writes = [p for t in part["targets"] for p in places(t, folder)]
         if words:
-            if spoken and (words[0] not in READERS | {"git"} or any(w.startswith("alias.") for w in words)):
+            if spoken and (words[0] != "git" and not only_reads(words) or any(w.startswith("alias.") for w in words)):
                 return APPROVE                 # something other than a reader could type the command for the person
             script, told = script_of(part)
-            if runs(script, "approve.py"):
-                return APPROVE
-            if runs(script, "proof_pack.py") and any(w.startswith("--pr-r") for w in told):
+            if runs(script, "approve.py", folder):
+                return by_name(script, "approve.py", folder)
+            if runs(script, "proof_pack.py", folder) and any(w.startswith("--pr-r") for w in told):
                 return "Only CI supplies --pr-reviews, from GitHub itself. Run proof_pack.py without it: the local verdict stays PARTLY PROVEN until CI has the review."
-            if runs(script, "plan.py"):
+            verify = runs(script, "verify.py", folder)
+            if verify and role in ("plan-coder", "app-tester") and "lock" in told:
+                return f"{role} may not lock the tests: {TESTER} owns them, and the lock is taken before the code is written. Leave the lock as it is, and report what is wrong with it."
+            if runs(script, "plan.py", folder):
                 while told and told[0].startswith("-"):
                     told = told[1 if "=" in told[0] else 2:]
                 if told and told[0] in ("approve", "mark-ready"):
-                    return APPROVE
+                    return by_name(script, "plan.py", folder)
                 if told and re.search(r"[$\x60]", told[0]) and own(script, folder):
                     return f"Write out what plan.py should do instead of '{told[0]}'. {APPROVE}"
             if not script and SCRIPTING.fullmatch(words[0]):
                 code = [*words[1:], *part["bodies"]] if told else part["texts"]
                 if any(CODE.search(text) for text in code):
                     return f"This code uses the approval script, the approvals log, a pull request review or a lock, and agents may not. {APPROVE}"
-            if not only_reads(words) and not runs(script, "verify.py"):
+            if not only_reads(words) and not verify:
                 base = git_command(words, folder)[1] if words[0] == "git" else folder
                 writes += [p for w in words[1:] for p in places(w, base)]
-            elif runs(script, "verify.py"):    # it writes the lock, but never the log
+            elif verify:                       # it writes the lock, but never the log
                 writes += [p for w in words[1:] for p in places(w, folder) if in_approvals(p)]
         for path in writes:
             if why := keeper(path):
@@ -316,7 +334,7 @@ def changed(event: dict, cwd: pathlib.Path) -> list[str]:
     tops: set[pathlib.Path] = set()
     for folder in touched(event, cwd):
         locks |= locks_above(folder)
-        tops |= {next((up for up in (folder, *folder.parents) if (up / ".git").exists()), folder)}
+        tops |= set(itertools.islice((up for up in (folder, *folder.parents) if (up / ".git").exists()), 1))     # none outside a repository
     out = []
     for top in sorted(tops):
         listed = git(str(top), "ls-files", "-coz", "--exclude-standard", "--", LOCKS) or ""
@@ -365,7 +383,7 @@ def decide(event: dict) -> dict | None:
     if tool == "CronCreate":
         why = APPROVE if "formalize-approve" in json.dumps(given).casefold() else ""
     elif tool == "Bash":
-        why = refuse_command(str(given.get("command") or ""), str(cwd))
+        why = refuse_command(str(given.get("command") or ""), str(cwd), role)
     elif tool in ("Write", "Edit", "NotebookEdit"):
         if not file_of(event):
             raise ValueError(f"the {tool} call names no file")

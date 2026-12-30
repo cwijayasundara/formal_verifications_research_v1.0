@@ -176,16 +176,47 @@ class AnyoneTests(GuardCase):
             self.assertEqual(self.bash(command), "", command)
 
     def test_the_approval_script_never_runs_in_bash(self):
+        self.tools = self.home / "tools"
+        self.tools.mkdir()
+        (self.tools / "approve.py").write_text("")
         for command in ("X=hook; python3 /p/scripts/approve.py $X < e.json", "python3 /p/scripts/approve.py", "python3 /p/scripts/APPROVE.PY hook",
-                        "python3 /p/scripts/approve.p[y] hook", "S=/p/scripts/approve.py; python3 $S hook", "/p/scripts/approve.py hook", "python3 -m approve hook",
+                        f"python3 '{self.tools}'/approve.p[y] hook", f"cd '{self.tools}' && python3 *.py hook", f"cd '{self.tools}' && ./appr*.py hook", "S=/p/scripts/approve.py; python3 $S hook", "/p/scripts/approve.py hook", "python3 -m approve hook",
                         "python3 -Bm scripts.approve hook", "if true; then python3 approve.py hook; fi", "nohup python3 -u approve.py hook",
                         "python3 -c 'import approve; approve.hook()'", "python3 -c 'import sys, approve'", "python3 -c 'from approve import record'",
                         "python3 <<'EOF'\nimport approve\napprove.hook()\nEOF", "echo 'import approve' | python3", "echo 'python3 approve.py hook' | sh",
                         "eval python3 approve.py hook", "echo $(python3 approve.py hook)", "echo `python3 approve.py hook`", "x=$(python3 approve.py hook)", "python3 -c \"__import__('approve')\"", "python3 /p/PLAN.PY --dir x approve", "env A=1 python3 plan.py --dir x mark-ready"):
             self.assertIn("Only a person", self.bash(command), command)
         for command in ("python3 -m unittest test_approve", "python3 -m py_compile scripts/approve.py", "cat approve.py hook", "python3 -c 'import json'",
-                        "git commit -m 'import approve' && python3 -c 'print(1)'"):
+                        "git commit -m 'import approve' && python3 -c 'print(1)'", "python3 *.py", "python3 src/*.py",
+                        "case $x in\n a) echo a;;\n *) echo b;;\nesac", "case $x in *.py) echo a;; *) echo b;; esac",
+                        f"cd '{self.tools}' && case $x in *.py) echo a;; *) echo b;; esac", "for f in *.py; do python3 \"$f\"; done"):
             self.assertEqual(self.bash(command), "", command)
+
+    def test_a_refusal_over_a_name_says_so(self):
+        for command, name in (("python3 tools/approve.py --all", "approve.py"), ("python3 plan.py approve", "plan.py")):
+            why = self.bash(command)
+            self.assertIn(f"because the script is named {name}", why)
+            self.assertIn("another project", why)
+        for name in ("approve.py hook", "plan.py --dir x approve"):
+            self.assertNotIn("another project", self.bash(f"python3 '{HERE.parent}'/{name}"))
+
+    def test_lists_of_names_can_be_sorted(self):
+        log = "~/.claude/formal-verification/approvals.jsonl"
+        for command in ("grep -rl formalize-approve . | sort | uniq -c | sort -rn", "grep -rh formalize-approve . | cut -d: -f1 | sort -u", f"sort {log}"):
+            self.assertEqual(self.bash(command), "", command)
+        for command in ("grep -r formalize-approve . | sort -o a.txt", "grep -r formalize-approve . | sort -uo a.txt", "grep -r formalize-approve . | sort --output=a.txt",
+                        f"sort a -o {log}", f"uniq a {log}"):
+            self.assertIn("Only a person", self.bash(command), command)
+
+    def test_only_some_roles_lock_the_tests(self):
+        for command in ("python3 /p/scripts/verify.py lock --name demo", "python3 /p/scripts/verify.py --root . --name demo lock", "cd a && ./verify.py lock",
+                        "bash -c 'python3 verify.py lock'", "A=lock; python3 verify.py $A"):
+            for role in ("plan-coder", "app-tester"):
+                self.assertIn("plan-test-writer", self.bash(command, role), (command, role))
+            for role in (None, "plan-test-writer", "spec-reviewer"):
+                self.assertEqual(self.bash(command, role), "", (command, role))
+        for command in ("python3 verify.py run --name demo", "cat verify.py lock", "git log -- verify.py lock"):
+            self.assertEqual(self.bash(command, "plan-coder"), "", command)
 
     def test_no_agent_supplies_its_own_github_review(self):
         for command in ("python3 /p/scripts/proof_pack.py --root . --name demo --pr-reviews fake.json --pr-head a --pr-author b",
@@ -266,6 +297,13 @@ class LockTests(GuardCase):
         self.assertEqual(self.after(role="plan-test-writer"), "")
         self.assertTrue(self.after(role="plan-coder", cwd=self.root / "src"))
         self.assertTrue(self.after(f"cd '{self.root}' && true", cwd=self.home))
+
+    def test_folders_outside_a_repository_start_no_git(self):
+        for i in range(5):
+            (self.home / f"d{i}").mkdir()
+        command = "ls " + " ".join(f"'{self.home}/d{i}/x'" for i in range(5))
+        with mock.patch.object(guard, "git", side_effect=AssertionError("git was started")):
+            self.assertEqual(self.after(command, cwd=self.home), "")
 
     def test_a_failed_command_is_checked_too(self):
         self.lock()
