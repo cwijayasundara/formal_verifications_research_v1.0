@@ -16,7 +16,7 @@ Build the empirical layer for `$name` so formal verification starts from a worki
 3. Mock only what you do not control, and say what the mock leaves out.
 4. Test only what the plan lists.
 5. Remove a test only with proof that nothing is lost.
-   For Python and TypeScript, save a report with `test_gap.py --out` before you remove the test. Then run `test_gap.py --baseline <that report>` with a different `--out`. A `LOST` line means a catch was lost. Exit 2 means the two runs cannot be compared, which proves nothing. For Rust, compare `cargo-mutants` and any seeded-defect run before and after.
+   For Python and TypeScript, save a report with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/test_gap.py" ... --out` before you remove the test. Then run `test_gap.py --baseline <that report>` with a different `--out`. A `LOST` line means a catch was lost. Exit 2 means the two runs cannot be compared, which proves nothing. For Rust, compare `cargo-mutants` and any seeded-defect run before and after.
 
 ## 1 — Verify loop and feature map
 
@@ -25,7 +25,7 @@ Find the repository's real build/test commands from `PREFLIGHT.md`. If a repo-lo
 - the exact commands that run the app/service or library tests;
 - the **feature map** for the chosen surface: inputs, boundary values, expected observable outcomes;
 - the **3-round escalation rule**: fix locally up to three times, then stop and escalate with the exact command, output, and hypothesis;
-- the **flaky-test rule**: never skip, sleep-pad, or blind-retry; fix the root cause or delete the test with a written reason.
+- the **flaky-test rule**: never skip, sleep-pad, or blind-retry; fix the root cause, or delete the test with a written reason and the proof that rule 5 asks for.
 
 ## 2 — Property and differential oracles
 

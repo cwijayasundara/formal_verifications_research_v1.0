@@ -23,6 +23,8 @@ The source of truth for intent, requirements, decisions, flow and approvals is `
 
 Optional keys: a decision's `recommended` (option id) and `binding` (`{"file": "src/cart.py", "symbol": "apply_coupon", "args": ["subtotal", "percent"], "result": "payable"}`, or a list with one per language), a diagram node's `requirements` and `trust` (lists of ids it rests on), and the plan's `scope` (globs) and `diagrams`. The people who may settle and approve are listed in `verification/approvers.json`: `{"people": [{"name": "Ana", "github": "ana"}]}`.
 
+A settled decision records `settled: {option, by, role, on, why}` with `why` of at most 300 characters; `role` is never `agent`. The plan moves `draft` → `ready` (a person runs `plan.py mark-ready`) → `approved` (a person runs `plan.py approve`); any change to the binding content reverts it to `draft`. and Schemas
+
 ### Input limits and boundary cases
 
 A requirement may declare the integer limits of its function's inputs. Declare them per function, and include in `at` the thresholds the function compares against:
@@ -43,8 +45,6 @@ A requirement may declare the integer limits of its function's inputs. Declare t
 ```
 
 Accepted values are each limit and threshold with its two neighbours, kept inside the range; inputs are crossed in the order declared, the last varying fastest. Each refused case puts one input just outside its range and the others at their lowest allowed value (`min`, or else the smallest accepted value). A requirement may have at most 1000 cases. Integers are exact and can exceed 2^53, so a JavaScript reader must take care with larger values: `JSON.parse` rounds them.
-
-A settled decision records `settled: {option, by, role, on, why}` with `why` of at most 300 characters; `role` is never `agent`. The plan moves `draft` → `ready` (a person runs `plan.py mark-ready`) → `approved` (a person runs `plan.py approve`); any change to the binding content reverts it to `draft`. and Schemas
 
 ## Decision card (in `INTENT_ARTIFACT.md`)
 

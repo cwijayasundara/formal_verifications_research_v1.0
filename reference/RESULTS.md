@@ -318,7 +318,7 @@ The empirical tests changed. **Their new scores are not yet measured.** The figu
 
 ### Two defects found and fixed
 
-Both were in `parse_u64`, the Python number parser. Rust was right in both cases.
+Both were in `parse_u64`, the Python number parser. Rust was right in both cases. This does not mean that all parsers agree: the coupon parsers still differ on some characters. See "Honest limitations".
 
 - It accepted a number followed by a newline.
 - It raised an exception on numbers of more than 4300 digits, instead of refusing them.
@@ -345,6 +345,8 @@ bash reference/scripts/ci-local.sh
 How to read them when they arrive:
 
 - **The known defects were used to design these changes.** A better score on them proves little. The held-out defects are the fair test: whoever changed the tests has not seen them.
+- **Compare "by either" with "by either".** Use that count from both runs. It is v1 or the plan's boundary cases. `main` has no boundary cases, so there it equals v1.
+- **At most the pricing half of the held-out set can move.** Nothing in this change touches the auth tests, so a change in the auth half would not come from this work.
 - **The held-out set is small.** A difference of one or two defects is weak evidence.
 - **The "before" run is not exactly repeatable.** Its Rust property tests use random seeds.
 
@@ -355,12 +357,14 @@ How to read them when they arrive:
 | Rust tests | 32 | **40** | `verify.sh` |
 | Python tests | 26 | **37** | `verify-py.sh` |
 | TypeScript tests | 26 | **36** | counted in the test files; the full suite was not run |
-| Plugin script tests | 94 | **217** | `unittest discover` |
-| Plugin structure tests | 9 | **11** | `test_plugin.py` |
+| Plugin script tests | 135 | **217** | `unittest discover`; earlier figure from the README on `main` |
+| Plugin structure tests | 10 | **11** | `test_plugin.py`; earlier figure from the README on `main` |
 | Checklist items | 12 | **13** | `checklist.json` |
 | Checklist engine tests | 4/4 | **6/6** | `diff-checklist.test.mjs` |
 | Items selected on the demo paths | 9 of 12 | **10 of 13** | the same paths, with `reference/` in front |
 | Trusted boundaries in Rust | 2 | **3** | `trust-gate.mjs`, 0 escapes |
+
+Two earlier plugin figures were published. The pilot section above says 94 and 9 (2026-12-29). The table uses the later ones, 135 and 10.
 
 Trusted code, from `node reference/scripts/tcb-audit.mjs --check`:
 
@@ -389,6 +393,7 @@ Runs stamp tests, `verify.sh`, Python/TypeScript harnesses, DST replay/sweep, bo
 - **Demo scope, synthetic evidence.** ProofLab is a small demonstration module, not a production service; the 12 seeded defects and checklist items are synthetic/derived from decision cards and public boundary patterns, not historical production incidents.
 - **No independent LLM reviewers/adversaries.** No subagent tool was available, so the PDD Kit two-reviewer / two-adversary agent loop and cross-model-family equivalent-mutant rule were not executed; spec mutation and SPOTs are the automated stand-ins. Equivalent-mutant claims were not made (0 survivors).
 - **Trusted boundary remains empirical.** `decode_rule`, `parse_coupon_percent`, and caller-supplied `now` are outside the proofs; they are covered by tests, not proved.
+- **Open: the coupon parsers do not agree on whitespace (recorded 2026-12-30).** `parse_coupon_percent` and `normalize_coupon_code` use the built-in trim of each language, and these differ. Before a `5`, Python accepts U+0085 and U+001C, Rust accepts only U+0085, and TypeScript accepts only U+FEFF. `normalize_coupon_code` trims in the same way, so one input can give different codes. This is older than the 2026-12-30 changes and is not fixed. `parse_subtotal_cents` is not affected: it trims the same four characters in all three languages.
 - **Finite TLA+ model.** TLC exhaustively checks a bounded model (time/expiry ≤ 4, TTL 1–2, fixed initial state); trace replay checks model-to-code conformance only over bounded action traces up to depth 4. The Rust `is_usable` predicate (A2–A5 defects) was covered by empirical tests, not by the TLA+ transition trace replay.
 - **Verus TCB and toolchain.** Trust in Verus, Z3, Rust/rustc, `vstd`, and the pinned toolchain is assumed; the manifest only guards against edits to the verified source after verification.
 - **cargo-mutants macro blind spot.** `cargo-mutants` produced no mutants for `src/pricing.rs` because of the `verus!` macro; spec mutation and seeded defects cover that module. The one auth mutant that did not compile was classified unviable.
