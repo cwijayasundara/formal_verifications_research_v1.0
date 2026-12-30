@@ -143,7 +143,7 @@ Java is never installed: the script prints the command and leaves it to the pers
 - R3: `POST /claim` answers 201 the first time, 200 for the same visitor, 409 when none are left (`integration`)
 - R4: the page shows how many are left and disables the button at 0 (`browser`, `integration`, `ui: true`)
 
-**Needs the owner's yes first:** 24 Python packages and Playwright 1.66.0.
+**Agreed by the owner on 2026-12-30 and installed:** 24 Python packages and Playwright 1.66.0.
 
 - [ ] **Step 1: Set up the tools with `setup_checks.py --yes`.** Expected: exit 0 on the next plain run.
 - [ ] **Step 2: Write `real_run.py`.** It copies the example to a temporary git repository, has a scripted owner approve with a temporary home folder (never the real approval log), locks the tests, adds the code and runs the check.
@@ -152,4 +152,41 @@ Java is never installed: the script prints the command and leaves it to the pers
 - [ ] **Step 5: Fix what the real tools show in the plugin,** each with a test in the normal suite.
 - [ ] **Step 6: Record in the README** what ran, the versions, the seconds and what is still open. Commit.
 
-The plugin's CI workflow is tried on GitHub after this, because it needs a push and a review from a second GitHub account.
+The plugin's CI workflow is not tried on GitHub: the owner decided on 2026-12-30 that the checks run through the harness and Claude Code. The README says it has never run there.
+
+### Task 6: Mutation testing as wide as Stryker's
+
+Built after Task 3 and before Tasks 4 and 5. Today test strength changes only comparisons, arithmetic, `and`/`or` and whole numbers. A forgotten save or a wrong `True` is never tried.
+
+**Files:**
+- Create: `scripts/code_changes.py`, `scripts/tests/test_code_changes.py`
+- Modify: `scripts/test_gap.py` (`changes`, `viable`), `references/build.md`, `references/toolchains.md`, `README.md`
+- Unchanged: the changes `prove.py` makes for proofs
+
+**Interfaces:**
+- Produces: `code_changes.changes(text: str, rel: str) -> list[tuple[int, int, str, str, int]]`, the same tuple as `test_gap.changes`, for `.py`, `.ts` and `.js`. `test_gap.changes` adds these to its own.
+
+New changes, each in Python and TypeScript:
+
+| Kind | Example |
+| --- | --- |
+| true and false | `True` becomes `False` |
+| not | `not paid` becomes `paid` |
+| condition | `if held:` becomes `if True:` and `if False:` |
+| call on its own line | `db.commit()` is taken out |
+| assignment to a field or an item | `self.owner = user` is taken out |
+| returned value | `return total` becomes `return None` (`undefined`) |
+| text | `"sold"` becomes `""`, not for documentation, log calls or error messages |
+| membership and identity | `in` becomes `not in`, `is` becomes `is not` |
+| min and max | `min(a, b)` becomes `max(a, b)` |
+| decimal number | `0.5` becomes `1.5` |
+
+- [ ] **Step 1: Write a failing test for each row and language,** with the exact text before and after, and one test for each exception (documentation, logs, error messages, proof contracts).
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement.** Python from the syntax tree. TypeScript with `ts_scan` and `prove.code_mask`.
+- [ ] **Step 4: Share the limit of 40 fairly:** `test_limit_keeps_every_kind`. When there are more changes than the limit, take them in turn from each kind.
+- [ ] **Step 5: Test the reason for this task:** `test_forgotten_save_is_noticed_as_missing_test`. Code calls `save()`, no test looks at what was saved, and the change is listed as not noticed.
+- [ ] **Step 6: Check for false alarms** on the demo function and the example: list each unnoticed change and say whether a test could notice it. Leave out a kind that mostly makes changes no test can notice.
+- [ ] **Step 7: Run the suite, update the documents, commit.**
+
+Stryker (TypeScript and JavaScript) and mutmut (Python) are then run once on the same small files as a comparison, if the owner agrees to that download. They stay optional: neither covers both languages, and neither says which requirement's test noticed a change.
