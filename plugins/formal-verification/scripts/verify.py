@@ -51,6 +51,10 @@ CODE = core.CODE_SUFFIXES | {".sh", ".html", ".css", ".vue", ".svelte"}
 INSTALLED = ("node_modules", ".venv", "venv", ".tools", ".git", "site-packages")
 BUILT = {"__pycache__", "target", "dist", "build", "out", "coverage", "htmlcov", "playwright-report", "test-results", "blob-report", ".next", ".tox", ".nox",
          ".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis", ".claude"}
+# What the plugin itself keeps under verification/. Tests may not take expected values from the first group.
+OWN = r"PLAN\.json|LOCK\.json|RESULT\.(?:json|md)|app-test(?:/.*)?|evidence(?:/.*)?"
+KEPT = re.compile(rf"verification/(?:(?:approvers|gate|quality|reviews)\.json|[^/]+/(?:{OWN}|checks\.json|(?:PLAN|REPORT)\.html|(?:boundaries|DECISIONS|VERDICT|plan-responses|assessment|preflight|oracles"
+                  r"|trust-config|mutation-plan|proof-hints|approved_equivalents)\.json|(?:INTENT|INTENT_ARTIFACT|PREFLIGHT|ASSESSMENT|ORACLES|SPEC|SPEC_REVIEWS|VERIFICATION|RECEIPT)\.md|plans/.*))", re.S)
 # Prints a TypeScript file without its types.
 BARE = "process.stdout.write(require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync(process.argv[1], 'utf8')))"
 QUICK_PASSED = 3                                     # not 0, which means VERIFIED
@@ -155,7 +159,8 @@ def locked_files(root: pathlib.Path, name: str, checks: list[dict]) -> set[str]:
     """What the lock covers. A new file here also counts as a change.
 
     A helper or test data can change what a test means, so everything in a folder of tests is covered. PLAN.json is not:
-    the lock names the plan by its hash, which stays the same when somebody only adds a comment.
+    the lock names the plan by its hash, which stays the same when somebody only adds a comment. Data beside the plan is
+    covered when a test names it, or names the folder verification, where it could look for files.
     """
     files, out = listed(root), {f"verification/{name}/checks.json"}
     out |= {f for f in files if CONFIG.fullmatch(f) or any(under(f, d) for d in test_folders(root, checks))}
@@ -164,6 +169,21 @@ def locked_files(root: pathlib.Path, name: str, checks: list[dict]) -> set[str]:
             out |= set() if (root / path).is_dir() else {path}
             if check["runner"] == "tlc":             # the model may use its neighbours, and an unnamed .cfg
                 out |= {f for f in files if f.endswith(SPECS) and pathlib.PurePosixPath(f).parent == pathlib.PurePosixPath(path).parent}
+    said = "\n".join((root / f).read_text(errors="replace") for f in sorted(out) if not re.fullmatch(r"verification/[^/]+/checks\.json", f) and (root / f).is_file())
+    out |= {f for f in files if f.startswith("verification/") and not re.fullmatch(rf"verification/[^/]+/(?:{OWN}|checks\.json)", f, re.S)
+            and (reads(said, f) or "verification" in said and not KEPT.fullmatch(f))}
+    return out
+
+
+def own_files_read(root: pathlib.Path, files: set[str]) -> list[str]:
+    """Tests that read what the plugin writes. Such a file changes without a lock, so it cannot say what is right."""
+    out = []
+    for f in sorted(f for f in files if f.endswith(runners.SOURCES) and (root / f).is_file()):
+        tests, around = code_parts(f, (root / f).read_text(errors="replace"))
+        code = "\n".join([around, *(c for _, c in tests)])
+        names = [n for n in ("PLAN.json", "LOCK.json", "RESULT.json", "RESULT.md") if reads(code, n) and ("verification" in code or not any(pathlib.PurePosixPath(g).name == n for g in files))]
+        names += [n for n in ("app-test", "evidence") if "verification" in code and re.search(rf"[/'\"]{n}[/'\"]", code)]
+        out += [f"{f} reads {', '.join(names)}, which the plugin writes and no lock covers. In the test, work out the expected values from the plan by hand, or keep them in the folder of the tests"] if names else []
     return out
 
 
@@ -201,6 +221,7 @@ def lock_problems(root: pathlib.Path, name: str, plan: dict, checks: list[dict])
     if checks:
         out += [f"{rel} was added after the tests were locked, and it can change what they show. Remove it, or lock the tests again with a reason"
                 for rel in sorted(locked_files(root, name, checks) - set(lock["files"]))]
+        out += own_files_read(root, set(lock["files"]))
     return lock, out
 
 
@@ -287,8 +308,8 @@ def unplanned(root: pathlib.Path, name: str, plan: dict, tests: set[str], pr: di
         if pathlib.PurePosixPath(f).suffix in CODE:
             if not (inside and f.endswith(".html")):     # those are the plan's own pages
                 bad.append(f"{f} changed, and no approved requirement lists it. Undo the change, or ask for a new plan")
-        elif not inside:
-            user = next((t for t, text in said.items() if reads(text, f)), None)
+        elif not KEPT.fullmatch(f):
+            user = None if inside else next((t for t, text in said.items() if reads(text, f)), None)
             if user:
                 bad.append(f"{f} changed, and {user} names it. Put test data in the folder of the tests, so it is locked with them, or undo the change")
             elif DOCUMENT.fullmatch(f) and not reads(code, f):
@@ -564,7 +585,7 @@ def unshown(reqs: list[dict], checks: list[dict], root: pathlib.Path, locked: se
             if g in locked and g != f and not g.endswith(DATA) and os.path.splitext(g)[0] in near:
                 inner, around = code_parts(g, (root / g).read_text(errors="replace"))
                 shared += "\n".join(["", around, *(code for _, code in inner)])
-            elif g.endswith(DATA) and not g.startswith("verification/") and reads(whole, g):
+            elif g.endswith(DATA) and (g in locked and not KEPT.fullmatch(g) or not g.startswith("verification/")) and reads(whole, g):
                 shared += "\n" + (root / g).read_text(errors="replace")
         parts[f] = (tests, shared)
     for r in (r for r in reqs if set(r["checks"]) & set(runners.TESTS)):
@@ -680,7 +701,7 @@ def lock(root: pathlib.Path, name: str, reason: str, timeout: float) -> int:
             raise Stop(*early)
         missing = [f"{r['id']} needs {kind} evidence, and no {kind} check has a file that names {r['id']}{" and makes up its own inputs" if kind in GENERATED else ''}. Write one and list it in checks.json"
                    for r in plan["requirements"] for kind in r["checks"] if not any(kind in c["kinds"] and names(r, c, root, kind) for c in checks)]
-        missing = missing or unshown(plan["requirements"], checks, root, files)
+        missing = missing or own_files_read(root, files) or unshown(plan["requirements"], checks, root, files)
         if missing:
             raise Stop(*missing)
         hashes = {f: sha256_file(root / f) for f in sorted(files)}

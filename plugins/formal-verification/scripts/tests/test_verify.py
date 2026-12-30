@@ -565,6 +565,49 @@ class TrickTests(Case):
         self.write("data/cases.json", cases.replace("[5000, 0]", "[5002, 0]"))
         self.verdict("NOT VERIFIED", "data/cases.json changed, and tests/test_shipping.py names it")
 
+    def beside_the_plan(self, where):
+        self.start(files=APPROVERS)
+        self.write("tests/test_shipping.py", "import json, pathlib, unittest\nfrom shipping import shipping_fee\nROOT = pathlib.Path(__file__).parents[1]\nclass T(unittest.TestCase):\n    def test_R1(self):\n"
+                                             f"        for p in {where}:\n            for t, f in json.loads(p.read_text()): self.assertEqual(shipping_fee(t), f)\n        self.assertEqual(shipping_fee(6000), 0)\n")
+
+    def test_test_data_beside_the_plan_is_locked(self):
+        cases = "[[0, 500], [4999, 500], [5000, 0], [5001, 0]]"
+        for where in ("[ROOT / 'verification/demo/cases.json']", "[ROOT / 'verification' / 'demo' / 'cases.json']", "sorted((ROOT / 'verification/demo').glob('ca*.json'))"):
+            with self.subTest(where):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.beside_the_plan(where)
+                self.write("verification/demo/cases.json", cases)
+                self.lock()
+                self.write("src/shipping.py", RIGHT)
+                self.verdict("VERIFIED")
+                self.write("src/shipping.py", WRONG)
+                self.write("verification/demo/cases.json", cases.replace("[5000, 0]", "[5000, 500]"))
+                self.verdict("NOT VERIFIED", "verification/demo/cases.json changed after the tests were locked")
+                self.ci("verification/demo/cases.json changed after the tests were locked")
+
+    def test_the_plugins_own_files_are_no_test_data(self):
+        self.start()
+        for own in ("PLAN.json", "RESULT.json", "app-test/REPORT.md", "evidence/proof.json"):
+            self.write("tests/test_shipping.py", STRONG + f"    def test_R1_x(self): self.assertTrue(open('verification/demo/{own}').read())\n")
+            self.refused(f"tests/test_shipping.py reads {own.split('/')[0]}", "work out the expected values")
+        self.write("tests/test_shipping.py", STRONG + "    def test_R1_x(self): pass  # verification/demo/PLAN.json says why\n")
+        self.lock()
+
+    def test_the_pages_and_records_of_the_plugin_are_not_locked(self):
+        self.beside_the_plan("[ROOT / 'verification/demo/cases.json']")
+        self.write("verification/demo/cases.json", "[[0, 500], [4999, 500], [5000, 0], [5001, 0]]")
+        self.lock()
+        self.write("src/shipping.py", RIGHT)
+        for rel in ("PLAN.html", "INTENT_ARTIFACT.md", "app-test/REPORT.md", "evidence/x.json"):
+            self.write(f"verification/demo/{rel}", "x")
+        self.verdict("VERIFIED")
+
+    def test_unknown_data_beside_the_plan_is_not_certain(self):
+        self.built()
+        self.write("verification/demo/rates.json", "[1]")
+        self.verdict("PARTLY VERIFIED", "verification/demo/rates.json changed, and no approved requirement lists it")
+
     def test_a_python_path_from_outside(self):
         self.built(code=WRONG)
         (self.top / "out").mkdir()

@@ -144,7 +144,7 @@ A `property` or `stateful` check needs a file that uses Hypothesis, fast-check, 
 
 - **Put property and example tests in separate files.** A file counts as property evidence when it makes up inputs, so a plain example in the same file would count as one too.
 - **Every requirement needs a test that compares a result.** A test that only stops with an error when the code is wrong does not count.
-- **A lock covers the whole `tests` folder,** because a helper can change what a test means. When a second plan adds tests there, lock the first plan again with that as the reason.
+- **A lock covers the whole `tests` folder,** because a helper can change what a test means. When a second plan adds tests there, lock the first plan again with that as the reason. Data below `verification/` is locked too when a test names the file or that folder. No test may read what the plugin writes there (`PLAN.json`, `LOCK.json`, `RESULT.*`, `app-test/`, `evidence/`): work out expected values by hand.
 
 ## Removing a test
 
