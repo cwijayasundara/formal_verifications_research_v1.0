@@ -627,6 +627,14 @@ class HonestTests(Case):
         self.write("src/greet.py", "def greet(name):\n    return f'Hello, {name}'\n")
         self.verdict("PARTLY VERIFIED", "src/greet.py is loaded by the tests, and has no number")
 
+    def test_two_files_with_only_values(self):
+        self.start(requirement(files=["src/a.py", "src/b.py"], examples=GREET))
+        self.write("tests/test_shipping.py", "import unittest\nfrom a import A\nfrom b import B\nclass T(unittest.TestCase):\n    def test_R1(self): self.assertEqual(('greet', 'Al', A, B), ('greet', 'Al', 'Hello, Al', 'b'))\n")
+        self.lock()
+        self.write("src/a.py", "A = 'Hello, Al'\n")
+        self.write("src/b.py", "B = 'b'\n")
+        self.verdict("PARTLY VERIFIED", "R1: its files hold no function to change", "src/a.py is loaded by the tests", "src/b.py is loaded by the tests")
+
     def test_text_in_typescript_and_its_empty_test(self):
         for test, want in (("assert.equal(greet('Al'), 'Hello, Al')", "PARTLY VERIFIED"), ("greet('Al')", "NOT VERIFIED")):
             with self.subTest(test):
@@ -760,19 +768,50 @@ class CapTests(Case):
 
 PAGE = '<!doctype html>\n<title>Seats</title>\n<p id="state">A1 is free</p>\n<button id="book" aria-label="Book A1">A1</button>\n'
 SEES = "  expect(await page.content()).toContain('A1 is free</p>');\n  expect(await page.content()).toContain('<button id=\"book\" aria-label=\"Book A1\">A1</button>');\n"
-# Stands in for npx playwright, which is not installed here. It leaves out the browser and the server: the page is the text
-# of the files in "// page:", or what page() returns in a Python file. The server stops when the page lacks the text in
-# "// server needs:". It knows two steps, toContain on the page's text and click on an id, and reports as Playwright does.
+# Stands in for npx playwright, which is not installed here. The page is the text of the files in "// page:", or what page()
+# returns in a Python file. Scripts run in node with a tiny page: what they put in an element is added to the text. A page()
+# that raises gives an error page with status 500, as web frameworks do, and with --trace=on each test leaves a trace with that
+# status. The server stops when the page lacks the text in "// server needs:". It knows two steps, toContain on the page's text
+# and click on an id. After "// waits" a click on a missing id waits for the whole time limit of the test. It leaves out the
+# real browser and server, styles, and everything the page does after a click.
 NPX = r'''#!%s
-import json, os, pathlib, re, runpy, sys
+import json, os, pathlib, re, runpy, subprocess, sys, time, zipfile
 assert sys.argv[1:4] == ["--no-install", "playwright", "test"], sys.argv
+given = dict(a[2:].split("=", 1) for a in sys.argv[4:] if a.startswith("--") and "=" in a)
+wait = int(given.get("timeout", 30000)) / 1000
+BROWSER = """
+const vm = require('vm'), els = {};
+const el = (k) => els[k] ??= { innerHTML: '', textContent: '', addEventListener() {} };
+const document = { querySelector: el, getElementById: (k) => el('#' + k), addEventListener() {} };
+for (const s of JSON.parse(require('fs').readFileSync(0, 'utf8'))) try { vm.runInNewContext(s, { document }); } catch {}
+process.stdout.write(Object.values(els).map((e) => e.innerHTML + e.textContent).join(''));
+"""
+def render(files):
+    text, scripts = "", []
+    for f in files:
+        if f.endswith(".py"):
+            app = runpy.run_path(f)
+            try:
+                text += app["page"]()
+            except Exception:
+                return "<h1>500 Internal Server Error</h1>", 500
+        elif f.endswith(".js"):
+            scripts.append(pathlib.Path(f).read_text())
+        else:
+            def cut(m, folder=pathlib.Path(f).parent):
+                src = re.search(r'src="([^"]+)"', m[1])
+                scripts.append((folder / src[1]).read_text() if src else m[2])
+                return ""
+            text += re.sub(r"<script([^>]*)>(.*?)</script>", cut, pathlib.Path(f).read_text(), flags=re.S)
+    if scripts:
+        text += subprocess.run(["node", "-e", BROWSER], input=json.dumps(scripts), capture_output=True, text=True, check=True).stdout
+    return text, 200
 suites, errors = [], []
 for rel in (a.replace("\\", "") for a in sys.argv[4:] if not a.startswith("--")):
     spec = pathlib.Path(rel).read_text()
-    files = re.search(r"// page: (.+)", spec)[1].split()
     needs = re.search(r"// server needs: (.+)", spec)
     try:
-        page = "".join(runpy.run_path(f)["page"]() if f.endswith(".py") else pathlib.Path(f).read_text() for f in files)
+        page, status = render(re.search(r"// page: (.+)", spec)[1].split())
     except OSError:
         page = None
     if page is None or needs and needs[1] not in page:
@@ -785,11 +824,18 @@ for rel in (a.replace("\\", "") for a in sys.argv[4:] if not a.startswith("--"))
             if text and text not in page:
                 said = "Error: expect(received).toContain(expected) // indexOf"
             elif click and 'id="%%s"' %% click not in page:
-                said = "TimeoutError: page.click: Timeout 1000ms exceeded."
+                time.sleep(wait if "// waits" in body else 0)
+                said = "Test timeout of %%dms exceeded." %% (wait * 1000)
             if said:
                 break
+        left = []
+        if given.get("trace") == "on":
+            left = [{"name": "trace", "path": f"{given['output']}/{len(specs)}/trace.zip"}]
+            os.makedirs(os.path.dirname(left[0]["path"]))
+            with zipfile.ZipFile(left[0]["path"], "w") as z:
+                z.writestr("0-trace.network", json.dumps({"type": "resource-snapshot", "snapshot": {"response": {"status": status}}}) + "\n")
         specs.append({"title": title, "tags": [], "tests": [{"expectedStatus": "passed", "projectName": "", "status": "unexpected" if said else "expected",
-                                                             "results": [{"errors": [{"message": said}] if said else []}]}]})
+                                                             "results": [{"errors": [{"message": said}] if said else [], "attachments": left}]}]})
     suites.append({"title": rel, "file": rel, "specs": specs})
 pathlib.Path(os.environ["PLAYWRIGHT_JSON_OUTPUT_NAME"]).write_text(json.dumps({"config": {"rootDir": os.getcwd()}, "suites": suites, "errors": errors, "stats": {}}))
 sys.exit(bool(errors) or any(s["tests"][0]["status"] != "expected" for x in suites for s in x["specs"]))
@@ -801,7 +847,7 @@ class PageTests(Case):
     BROWSER = {"id": "page", "runner": "playwright", "kinds": ["browser"], "paths": ["tests/e2e/page.spec.ts"]}
     STILL = "R3: its browser tests still pass when the page is changed"
 
-    def page(self, tests, files=("src/index.html",), code=None, reqs=None, needs="", more=None, **start):
+    def page(self, tests, files=("src/index.html",), code=None, reqs=None, needs="", more=None, before=None, **start):
         """A built page. tests: the title and the steps of each browser test."""
         npx = self.top / "bin/npx"
         npx.parent.mkdir()
@@ -810,7 +856,7 @@ class PageTests(Case):
         patch = mock.patch.dict(os.environ, {"PATH": f"{npx.parent}{os.pathsep}{os.environ['PATH']}"})
         patch.start()
         self.addCleanup(patch.stop)
-        self.start(*(reqs or [requirement(id="R3", ui=True, checks=["browser"], files=list(files))]), **{"checks": [self.BROWSER], **start})
+        self.start(*(reqs or [requirement(id="R3", ui=True, checks=["browser"], files=list(files))]), files=before or {}, **{"checks": [self.BROWSER], **start})
         self.write("tests/e2e/page.spec.ts", "import { test, expect } from '@playwright/test';\n" + f"// page: {' '.join(files)}\n" + (f"// server needs: {needs}\n" if needs else "")
                    + "".join(f"test('{title}', async ({{ page }}) => {{\n  await page.goto('/');\n{steps}}});\n" for title, steps in tests.items()))
         for rel, text in (more or {}).items():
@@ -858,11 +904,11 @@ class PageTests(Case):
         self.page({"@R3 shows A1": SEES}, files=files, code={"src/index.html": PAGE, "src/more.html": "<p>More</p>"})
         self.verdict("PARTLY VERIFIED", "src/more.html holds nothing on a page that can be changed")
 
-    def python_page(self, steps):
-        code = "def page(seats=3):\n    return f'<p id=\"state\">{seats - 1} free</p>'\n"
-        self.page({"@R3 shows the free seats": steps}, files=("src/shipping.py",), code={"src/shipping.py": code}, checks=[self.BROWSER, {**UNIT, "kinds": ["integration"]}],
-                  reqs=[requirement(id="R3", ui=True, checks=["browser", "integration"], files=["src/shipping.py"], examples=[{"given": "3 seats", "when": "one is sold", "then": "the page shows '>2 free<'"}])],
-                  more={"tests/test_shipping.py": "import unittest\nfrom shipping import page\nclass T(unittest.TestCase):\n    def test_R3(self): self.assertIn('>2 free<', page())\n"})
+    def python_page(self, steps, code="def page(seats=3):\n    return f'<p id=\"state\">{seats - 1} free</p>'\n", **more):
+        files = ("src/shipping.py", *more)
+        self.page({"@R3 shows the free seats": steps}, files=files, code={"src/shipping.py": code, **more}, checks=[self.BROWSER, {**UNIT, "kinds": ["integration"]}],
+                  reqs=[requirement(id="R3", ui=True, checks=["browser", "integration"], files=list(files), examples=[{"given": "3 seats", "when": "one is sold", "then": "the page shows '>2 free<'"}])],
+                  more={"tests/test_shipping.py": "import unittest\nfrom shipping import page\nclass T(unittest.TestCase):\n    def test_R3(self): self.assertIn('>2 free<', str(page()))\n"})
 
     def test_a_page_built_by_python(self):
         self.python_page("  expect(await page.content()).toContain('>2 free<');\n")
@@ -871,6 +917,79 @@ class PageTests(Case):
     def test_a_page_built_by_python_that_is_only_loaded(self):
         self.python_page("  expect(await page.content()).toContain('state');\n")
         self.verdict("NOT VERIFIED", self.STILL)
+
+    LOADS = "  expect(await page.content()).toContain('Seats');\n"
+
+    def test_a_python_page_with_placeholders_that_is_only_loaded(self):
+        self.python_page(self.LOADS, "def page(seats=3):\n    return '<h1>Seats</h1><p id=\"state\">%d free</p><button>Book %s</button>' % (seats - 1, 'A1')\n")
+        self.verdict("NOT VERIFIED", self.STILL, "src/shipping.py: the browser tests noticed only 0 of 2")
+
+    def test_a_server_error_is_no_catch(self):
+        self.python_page("  expect(await page.content()).toContain('>2 free<');\n  expect(await page.content()).toContain('Book');\n",
+                         "def page(seats=3):\n    html = f'<p id=\"state\">{seats - 1} free</p><button>Book</button>'\n    return html[:html.index('Book')] + html[html.index('Book'):]\n")
+        self.verdict("PARTLY VERIFIED", "src/shipping.py: 1 of 2 small changes to the page only stopped the browser tests")
+        self.assertEqual([(s["caught"], s["stopped"]) for s in self.result["strength"] if s["page"]], [(1, 1)])
+
+    def test_a_page_made_by_an_inline_script_that_is_only_loaded(self):
+        self.page({"@R3 loads": self.LOADS}, code={"src/index.html": "<main></main>\n<script>\nconst free = 3 - 1;\ndocument.querySelector('main').innerHTML = '<h1>Seats</h1><p id=\"state\">'"
+                                                   " + free + ' free</p><button id=\"book\" disabled>Book</button>';\n</script>\n"})
+        self.verdict("NOT VERIFIED", "src/index.html: the browser tests noticed only 1 of 4", self.STILL)
+
+    def test_a_whole_script_is_never_the_only_catch(self):
+        self.page({"@R3 loads": self.LOADS}, code={"src/index.html": "<main></main>\n<script>document.querySelector('main').textContent = 'Seats';</script>\n"})
+        self.verdict("PARTLY VERIFIED", "R3: its browser tests only noticed that a whole script was gone")
+
+    def test_a_page_built_from_pieces_beside_a_page_that_is_measured(self):
+        code = "def tag(name, text):\n    return f'<{name}>{text}</{name}>'\n\n\ndef page(seats=3):\n    return tag('p', f'{seats - 1} free') + tag('button', 'Book')\n"
+        self.python_page(self.LOADS, code, **{"src/index.html": "<h1 id=\"t\">Seats</h1>\n"})
+        self.verdict("PARTLY VERIFIED", "src/shipping.py looks like it builds a page")
+
+    def test_server_code_beside_a_page_needs_no_page_content(self):
+        self.python_page(SEES, "def page(seats=3):\n    return f'>{seats - 1} free< ' if seats < 9 else 'text/html'\n", **{"src/index.html": PAGE})
+        self.verdict("NOT VERIFIED")
+        self.assertNotIn("looks like it builds a page", self.out)
+
+    def test_a_measured_page_needs_no_number_to_change(self):
+        for code in ("def page(seats=2):\n    return f'<p id=\"state\">{seats} free</p>'\n", "PAGE = '<p id=\"state\">2 free</p>'\npage = lambda: PAGE\n"):
+            with self.subTest(code):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                shutil.rmtree(self.top / "bin", ignore_errors=True)
+                self.python_page("  expect(await page.content()).toContain('>2 free<');\n", code)
+                self.verdict("VERIFIED")
+
+    OLD = "<h1>Shop</h1>\n" + "".join(f"<button>Old {i}</button>\n" for i in range(20))
+
+    def test_a_line_added_to_an_old_page(self):
+        self.page({"@R3 shows A1": SEES.splitlines(True)[0]}, code={"src/index.html": self.OLD + "<p id=\"state\">A1 is free</p>\n"}, before={"src/index.html": self.OLD})
+        self.verdict("VERIFIED", "src/index.html: noticed 1 of 1 small changes to the page tried", "src/index.html: the browser tests noticed 0 of 11 small changes to what was there before the work started")
+        self.assertNotIn("Old", self.out)
+
+    def test_a_line_added_to_an_old_page_that_is_not_checked(self):
+        self.page({"@R3 loads": "  expect(await page.content()).toContain('free');\n"}, code={"src/index.html": self.OLD + "<button>Buy</button> free\n"}, before={"src/index.html": self.OLD})
+        self.verdict("NOT VERIFIED", self.STILL, "the browser tests noticed only 0 of 1")
+
+    def test_an_old_page_whose_tests_notice_nothing_is_not_certain(self):
+        self.page({"@R3 loads": self.LOADS}, code={"src/index.html": PAGE}, before={"src/index.html": PAGE},
+                  reqs=[requirement(id="R3", ui=True, existing=True, checks=["browser"], files=["src/index.html"])])
+        self.verdict("PARTLY VERIFIED", "R3: its browser tests noticed no change to the page, and nothing on it is new")
+
+    def test_an_attribute_nobody_sees_is_not_tried(self):
+        self.page({"@R3 shows A1": "  expect(await page.content()).toContain('A1 is free</p>');\n  expect(await page.content()).toContain('A1</button>');\n"},
+                  code={"src/index.html": "<p id=\"state\" role=\"status\" aria-live=\"polite\">A1 is free</p>\n<button id=\"book\">A1</button>\n"})
+        self.verdict("VERIFIED", "noticed 3 of 3")
+
+    def test_clicks_that_wait_do_not_hide_a_catch(self):
+        click = "  // waits\n  await page.click('#book');\n"
+        self.page({"@R3 a": click, "@R3 b": click, "@R3 c": click, "@R3 shows A1": SEES}, code={"src/index.html": PAGE})
+        with mock.patch.object(verify.page_strength, "WAIT", 0.2):
+            result = verify.judge(self.root, "demo", 60, None)
+        self.assertEqual(result["verdict"], "VERIFIED", result)
+
+    def test_the_tests_get_time_to_stop_by_themselves(self):
+        limit, each = verify.page_strength.times(2.0, 5)
+        self.assertGreater(limit, 5 * each)
+        self.assertGreater(each, 5)                  # an expect waits that long
 
     def test_a_tool_that_stops_the_check_is_a_failure(self):
         self.page({"@R3 shows A1": SEES})

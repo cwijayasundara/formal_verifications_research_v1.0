@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -457,7 +458,7 @@ class RunnerCase(unittest.TestCase):
 
     def go(self, runner, *paths, timeout=60, **kw):
         res = runners.run(self.check(runner, *paths, **kw), self.root, timeout)
-        self.assertEqual(set(res), {"id", "runner", "kinds", "command", "ok", "problems", "tests", "test_files", "asserted", "tool_path", "counts", "duration_sec", "output_tail"})
+        self.assertEqual(set(res), {"id", "runner", "kinds", "command", "ok", "problems", "tests", "test_files", "asserted", "server_errors", "tool_path", "counts", "duration_sec", "output_tail"})
         self.assertEqual(res["ok"], not res["problems"])
         return res
 
@@ -803,6 +804,40 @@ class RecordedRunnerTests(RunnerCase):
         self.fails(self.recorded("playwright", rel, report=self.playwright(suites=suites), kinds=("browser",)), "1 failed")
         self.fails(self.recorded("playwright", rel, code=1, report=self.playwright(suites=[], errors=[{"message": "No tests found."}]), kinds=("browser",)), "No tests found")
         self.fails(self.recorded("playwright", rel, code=1, report='{"suites": [', kinds=("browser",)), "no result this plugin can read")
+
+    def test_a_playwright_trace_shows_a_server_error(self):
+        rel, zips = self.put("tests/a.spec.js"), self.root / "trace.zip"
+        for lines, want in (([200, 304], False), ([200, 503], True), ([-1], False), (None, None), ("{", None)):
+            with zipfile.ZipFile(zips, "w") as z:
+                z.writestr("test.trace", "{}")
+                if lines is not None:
+                    z.writestr("0-trace.network", lines if isinstance(lines, str) else "".join(json.dumps({"type": "resource-snapshot", "snapshot": {"response": {"status": n}}}) + "\n" for n in lines))
+            for path, wanted in ((str(zips), want), (str(self.root / "none.zip"), None)):
+                spec = {"title": "R5", "tests": [{"status": "unexpected", "expectedStatus": "passed", "results": [{"attachments": [{"name": "trace", "path": path}]}]}]}
+                res = self.recorded("playwright", rel, code=1, report=self.playwright(suites=[{"title": rel, "file": rel, "specs": [spec]}]), kinds=("browser",))
+                self.assertEqual(res["server_errors"], [wanted], (lines, path))
+
+    def test_an_expect_in_the_code_excerpt_is_no_failed_expect(self):
+        """What Playwright 1.66.0 wrote about a click that found nothing, and about a failed expect."""
+        excerpt = "\n\n\n  2 | test('@R1 a', async ({ page }) => { await expect(page.getByRole('button')).toBeDisabled(); });\n> 3 | test('@R1 b', async ({ page }) => { await page.getByRole('button').click(); });"
+        late = "\x1b[31mTest timeout of 1500ms exceeded.\x1b[39m"
+        click = "Error: locator.click: Test timeout of 1500ms exceeded.\nCall log:\n\x1b[2m  - waiting for getByRole('button')\x1b[22m\n" + excerpt
+        check = "Error: \x1b[2mexpect(\x1b[22m\x1b[31mlocator\x1b[39m\x1b[2m).\x1b[22mtoBeDisabled\x1b[2m(\x1b[22m\x1b[2m)\x1b[22m failed\n\nLocator:  getByRole('button')" + excerpt
+        rel = self.put("tests/a.spec.js")
+        for said, want in (([late, click], False), ([check], True), ([late, check], True), ([late], False), (["Error: the button is off\n\nexpect(locator).toBeDisabled() failed" + excerpt], True), (["AssertionError [ERR_ASSERTION]: 1 == 2" + excerpt], True)):
+            spec = {"title": "R1", "tests": [{"status": "unexpected", "expectedStatus": "passed", "results": [{"error": {"message": said[0]}, "errors": [{"message": m} for m in said]}]}]}
+            res = self.recorded("playwright", rel, code=1, report=self.playwright(suites=[{"title": rel, "file": rel, "specs": [spec]}]), kinds=("browser",))
+            self.assertEqual(res["asserted"], [want], said)
+
+    def test_playwright_gets_a_time_limit_only_when_asked(self):
+        rel = self.put("tests/a.spec.js")
+        self.recorded("playwright", rel, report=self.playwright(), kinds=("browser",))
+        self.assertFalse([a for a in self.cmd if a.startswith(("--timeout", "--trace"))])
+        check = {"id": "c", "runner": "playwright", "kinds": ["browser"], "paths": [rel]}
+        seen = []
+        with mock.patch.object(runners, "run_bounded", lambda cmd, *a: seen.append(cmd) or (1, "", "")):
+            runners.run(check, self.root, each=2.5)
+        self.assertEqual([a for a in seen[0] if a.startswith(("--timeout", "--trace"))], ["--timeout=2500", "--trace=on"])
 
     def test_verus(self):
         rel = self.put("a.rs")

@@ -11,6 +11,7 @@ import json
 import pathlib
 import subprocess
 
+import page_strength
 import plan_build
 import runners
 
@@ -29,6 +30,12 @@ def lost(old: list[dict], new: list[dict]) -> list[dict]:
         return change["file"], change["line"], change["change"], change.get("at")
     kept = {key(c) for c in new}
     return [c for c in old if key(c) not in kept]
+
+
+def noticed_page(result: dict) -> set[str]:
+    """The browser tests that noticed a change to a page: an expect failed, and the trace shows that no server failed."""
+    return {t["id"] for t, asserted, error in zip(result["tests"], result["asserted"], result["server_errors"])
+            if t["outcome"] == "failed" and asserted is True and error is False}
 
 
 def locked_on(lock: dict) -> str:
@@ -75,8 +82,8 @@ class OldTests:
     """The tests of an earlier lock, run on today's code in a copy."""
 
     def __init__(self, files: dict[str, bytes], today: dict, name: str, run, timeout: float):
-        """run(check, timeout, prepare) runs one check in a new copy, as verify.run_check does."""
-        self.files, self.extra, self.run = files, set(today) - set(files), run
+        """run(check, timeout, prepare, each) runs one check in a new copy, as verify.run_check does."""
+        self.files, self.extra, self.run, self.timeout = files, set(today) - set(files), run, timeout
         self.checks, self.failing, self.broken = [], [], []         # failing: tests that do not agree with today's code
         for check in json.loads(files[f"verification/{name}/checks.json"])["checks"]:
             if check["runner"] == "cargo-test" or not set(check["kinds"]) & NOTICING:
@@ -89,8 +96,7 @@ class OldTests:
                 self.broken.append(f"check {check['id']}: {'; '.join(p for r in both for p in r['problems']) or 'no test ran'}")
             if good:
                 slow = max(r["duration_sec"] for r in both)
-                limit = 10 + 5 * slow + (10 * len(good) if "browser" in check["kinds"] else 0)          # a failed expect waits first
-                self.checks.append((check, min(timeout, limit), good))
+                self.checks.append((check, min(timeout, 10 + 5 * slow), page_strength.times(slow, len(good | bad)), good))
 
     def put(self, copy: pathlib.Path) -> None:
         """Put these tests in the place of today's."""
@@ -107,12 +113,12 @@ class OldTests:
         def prepare(copy):
             self.put(copy)
             (copy / change["file"]).write_text(change["text"])
-        for check, limit, good in self.checks:
+        for check, limit, (page_limit, each), good in self.checks:
             if not set(check["kinds"]) & ({"browser"} if change["page"] else set(runners.TESTS)):
                 continue
-            result = self.run(check, limit, prepare)
-            if any(t["outcome"] == "failed" and t["id"] in good and t["id"] not in result["lost"] and (asserted is True or not change["page"])
-                   for t, asserted in zip(result["tests"], result["asserted"])):
+            result = self.run(check, min(self.timeout, page_limit), prepare, each) if change["page"] else self.run(check, limit, prepare)
+            failed = noticed_page(result) if change["page"] else {t["id"] for t in result["tests"] if t["outcome"] == "failed"} - set(result["lost"])
+            if failed & good:
                 return "caught"
             if not result["tests"] or any(t["outcome"] != "passed" for t in result["tests"] if t["id"] in good) or not good <= {t["id"] for t in result["tests"]}:
                 status = "stopped"

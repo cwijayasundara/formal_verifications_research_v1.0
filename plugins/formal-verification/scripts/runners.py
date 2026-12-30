@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import zipfile
 import xml.etree.ElementTree as ET
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -324,13 +325,13 @@ def command(check: dict, root: pathlib.Path) -> list[str]:
 
 # --- reading reports --------------------------------------------------------
 
-def _test(name: str, outcome: str, extra: str = "", file: str = "", lost: bool = False, title: str | None = None, asserted: bool | None = None) -> dict:
+def _test(name: str, outcome: str, extra: str = "", file: str = "", lost: bool = False, title: str | None = None, asserted: bool | None = None, server_error: bool | None = None) -> dict:
     """One test. "file" is where it came from; "lost" means it failed only because code could not be loaded.
 
     title is the name without the file, because a file's name says nothing about a test. "asserted" tells a failed
-    check of a result from a crash; None when the tool does not say.
+    check of a result from a crash; None when the tool does not say. "server_error": see _server_error.
     """
-    return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name if title is None else title} {extra}"), "file": file, "lost": lost, "asserted": asserted}
+    return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name if title is None else title} {extra}"), "file": file, "lost": lost, "asserted": asserted, "server_error": server_error}
 
 
 def _title(name: str, module: str) -> str:
@@ -410,6 +411,20 @@ def _playwright_report(output: str) -> dict:
     raise ValueError("no JSON report")
 
 
+def _server_error(results: list[dict]) -> bool | None:
+    """Whether a server answered a browser test with an error (status 500 or more), from the trace. None when no trace says it."""
+    found = None
+    try:
+        for a in (a for r in results for a in r.get("attachments") or [] if a.get("name") == "trace"):
+            with zipfile.ZipFile(a["path"]) as z:
+                for name in (n for n in z.namelist() if n.endswith(".network")):
+                    lines = [json.loads(line) for line in z.read(name).decode().splitlines() if line.strip()]
+                    found = bool(found) or any(e["snapshot"]["response"]["status"] >= 500 for e in lines if e.get("type") == "resource-snapshot")
+    except (*UNREADABLE, zipfile.BadZipFile):
+        return None
+    return found
+
+
 def _playwright_tests(report: dict) -> list[dict]:
     out = []
 
@@ -422,8 +437,10 @@ def _playwright_tests(report: dict) -> list[dict]:
                     "passed" if status == "expected" else "failed"
                 name = " > ".join([*above, str(spec.get("title"))]) + (f" [{t['projectName']}]" if t.get("projectName") else "")
                 said = [ANSI.sub("", str(e.get("message"))) for r in t.get("results") or [] for e in [*(r.get("errors") or []), r.get("error")] if e]
+                # Not from the whole message: an excerpt of the test can follow, with "3 | " before each line. After an expect with a message of its own, "expect(" starts a later line.
+                first = [m.strip().split("\n")[0] for m in said] + [line for m in said for line in m.split("\n") if line.startswith("expect(")]
                 out.append(_test(name, outcome, " ".join(map(str, spec.get("tags") or [])), file, title=" > ".join([*above[1:], str(spec.get("title"))]),
-                                 asserted=any("expect(" in m or "AssertionError" in m for m in said) if said else None))
+                                 asserted=any("expect(" in m or "AssertionError" in m for m in first) if said else None, server_error=_server_error(t.get("results") or [])))
         for inner in suite.get("suites") or []:
             walk(inner, above, file)
     for suite in report["suites"]:
@@ -751,15 +768,17 @@ def _node_report(report: pathlib.Path) -> list[str]:
     return [f"--test-reporter={reporter}", f"--test-reporter-destination={report}"]
 
 
-def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None = None) -> dict:
+def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None = None, each: float = 0) -> dict:
     """Run one check in root and report what really happened. ok only when something passed and nothing else happened.
 
     For a copy of a project, env is common.copy_env(...), and common.escaped(...) must be empty afterwards.
+    each: the seconds each Playwright test may take; then a trace is kept too, which shows whether the server failed. On the
+    command line both count for more than the project's settings.
     """
     root = pathlib.Path(root).resolve()
     given = check if isinstance(check, dict) else {}
     result = {"id": given.get("id"), "runner": given.get("runner"), "kinds": given.get("kinds"), "command": [], "ok": False,
-              "problems": problems(check, root), "tests": [], "test_files": [], "asserted": [], "tool_path": "", "counts": {"passed": 0, "failed": 0, "skipped": 0},
+              "problems": problems(check, root), "tests": [], "test_files": [], "asserted": [], "server_errors": [], "tool_path": "", "counts": {"passed": 0, "failed": 0, "skipped": 0},
               "duration_sec": 0.0, "output_tail": ""}
     if result["problems"]:
         return result
@@ -783,7 +802,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
         report = pathlib.Path(tmp) / "report"
         actual = {"pytest": [*cmd[:3], *_pytest_report(report), *cmd[3:]],
                   "node-test": [cmd[0], *_node_report(report), *cmd[1:]],
-                  "playwright": [*cmd[:4], f"--output={tmp}/results", *cmd[4:]],
+                  "playwright": [*cmd[:4], f"--output={tmp}/results", *([f"--timeout={each * 1000:.0f}", "--trace=on"] if each else []), *cmd[4:]],
                   "tlc": [*cmd[:4], "-metadir", tmp, *cmd[4:]]}.get(runner, cmd)
         evidence = root / "verification" / cmd[-1] / "evidence"
         if runner == "unittest":
@@ -813,6 +832,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     result["tests"] = [{k: t[k] for k in ("id", "outcome", "requirements")} for t in tests]
     result["test_files"] = [os.path.relpath((root / t["file"]).resolve(), root) if t["file"] else "" for t in tests]       # one for each test; empty when the tool does not say
     result["asserted"] = [t.get("asserted") for t in tests]       # whether a failed test failed on a check of a result; None when the tool does not say
+    result["server_errors"] = [t.get("server_error") for t in tests]
     result["counts"] = counts or {o: sum(t["outcome"] == o for t in result["tests"]) for o in result["counts"]}
     passed, failed, skipped = (result["counts"][o] for o in ("passed", "failed", "skipped"))
     if failed:

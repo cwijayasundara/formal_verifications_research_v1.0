@@ -352,8 +352,8 @@ def link_tools(root: pathlib.Path, copy: pathlib.Path) -> None:
         (copy / ".tools").symlink_to(tools)
 
 
-def run_check(check: dict, root: pathlib.Path, timeout: float, prepare=None) -> dict:
-    """Run one check in its own copy, so no check can change what another one sees."""
+def run_check(check: dict, root: pathlib.Path, timeout: float, prepare=None, each: float = 0) -> dict:
+    """Run one check in its own copy, so no check can change what another one sees. each: see runners.run."""
     try:
         with workspace_copy(root) as made:
             copy = made.resolve()
@@ -361,12 +361,12 @@ def run_check(check: dict, root: pathlib.Path, timeout: float, prepare=None) -> 
             if prepare:
                 prepare(copy)
             env = {k: v for k, v in os.environ.items() if not runners.DROPPED.fullmatch(k)}
-            result = runners.run(check, copy, timeout, copy_env(root, copy, env))
+            result = runners.run(check, copy, timeout, copy_env(root, copy, env), each)
             why = escaped(copy, python=bool(result["duration_sec"]) and check["runner"] in ("pytest", "unittest"))
             result["not_loaded"] = not_loaded(check, result, copy)
             result["lost"] = sorted(i for f in result["not_loaded"] for i in load_ids(f, copy))
     except (CopyError, OSError) as exc:
-        result, why = {"id": check["id"], "runner": check["runner"], "kinds": check["kinds"], "command": [], "problems": [], "tests": [], "test_files": [], "asserted": [], "lost": [], "tool_path": "",
+        result, why = {"id": check["id"], "runner": check["runner"], "kinds": check["kinds"], "command": [], "problems": [], "tests": [], "test_files": [], "asserted": [], "server_errors": [], "lost": [], "tool_path": "",
                        "counts": {"passed": 0, "failed": 0, "skipped": 0}, "duration_sec": 0.0, "output_tail": "", "not_loaded": []}, str(exc)
     if why:
         result["problems"].append(why)
@@ -787,8 +787,10 @@ class Strength:
         self.checks = [(c, min(timeout, 10 + 5 * r["duration_sec"])) for c, r in zip(checks, results)
                        if set(c["kinds"]) & set(runners.TESTS) and c["runner"] != "cargo-test"]           # cargo runs no Python or TypeScript
         self.pages = [r for r in plan["requirements"] if r.get("ui") is True]
-        self.browser = [(c, min(timeout, 10 + 5 * r["duration_sec"] + 10 * len(r["tests"]))) for c, r in zip(checks, results) if "browser" in c["kinds"]]     # a failed expect waits first
-        self.page_caught, self.page_passed = set(), set()              # requirements whose browser tests noticed a change to the page, and did not
+        self.browser = [(c, page_strength.times(r["duration_sec"], len(r["tests"]))) for c, r in zip(checks, results) if "browser" in c["kinds"]]
+        self.page_caught, self.page_passed, self.page_blank = set(), set(), set()        # requirements whose browser tests noticed a change to the page, did not, and noticed that a script was gone
+        self.page_measured = set()                                     # files with a page whose changes were noticed
+        self.resting: list[tuple[list[str], str]] = []                 # (files, what is not certain about them unless each has such a page)
         self.caught = {r["id"]: 0 for r in self.reqs}                  # by a failed check of a result
         self.crashed = dict(self.caught)                               # by a test that only stopped with an error
         self.rows, self.unnoticed, self.failures, self.unsure, self.notes, self.idle = [], [], [], [], [], []
@@ -824,22 +826,23 @@ class Strength:
                 status = "stopped"
         return status
 
-    def page_attempt(self, rel: str, text: str) -> str:
-        """The same for a change to the page, with the browser tests of its requirements. Only a failed expect is a catch: a
-        server that did not start or a click that found nothing says that a run stopped, not that a test checks the page."""
+    def page_attempt(self, rel: str, text: str, label: str = "", old: bool = False) -> str:
+        """The same for a change to the page, with the browser tests of its requirements. Only a failed expect is a catch: a server
+        that did not start or answered with an error, or a click that found nothing, says that a run stopped, not that a test checks
+        the page. old: the changed line was there before the work started, so a test may let it pass."""
         if not self.viable(rel, text):
             return "unviable"
         owners, status = [r for r in self.pages if rel in r["files"]], "survived"
-        for check, limit in self.browser:
+        for check, (limit, each) in self.browser:
             if not any(names(r, check, self.root) for r in owners):
                 continue
-            result = run_check(check, self.root, limit, lambda copy: (copy / rel).write_text(text))
-            noticed = {t["id"] for t, a in zip(result["tests"], result["asserted"]) if t["outcome"] == "failed" and a is True}
+            result = run_check(check, self.root, min(self.timeout, limit), lambda copy: (copy / rel).write_text(text), each)
+            noticed = lean.noticed_page(result)
             for r in owners:
                 mine = tests_of(r, check, result, self.root)
                 if any(t["id"] in noticed for t in mine):
-                    self.page_caught.add(r["id"])
-                elif mine and all(t["outcome"] == "passed" for t in mine):
+                    (self.page_blank if label == page_strength.SCRIPT else self.page_caught).add(r["id"])
+                elif mine and not old and all(t["outcome"] == "passed" for t in mine):
                     self.page_passed.add(r["id"])
             if noticed:
                 status = "caught"
@@ -885,18 +888,25 @@ class Strength:
         idle |= {f: f"{f} is loaded by the tests, and has no number, comparison or calculation to change, so test strength says nothing about it" for f in self.idle}
         for f, why in idle.items():                  # names and values that measured code uses are tested there; anything else was not measured at all
             near = any(self.linked(f, g) or self.linked(g, f) for g in tried if tried[g])
-            (self.notes if near and not any(d["name"] for d in functions.get(f, [])) else self.unsure).append(why)
+            if near and not any(d["name"] for d in functions.get(f, [])):
+                self.notes.append(why)
+            else:
+                self.resting.append(([f], why))
 
     def linked(self, a: str, b: str) -> bool:
         """Whether b imports a."""
         path = pathlib.PurePosixPath(a)
         return bool({path.with_suffix("").as_posix(), *([path.parent.as_posix()] if path.stem in ("__init__", "index") else [])} & imported(self.root, b))
 
+    def before(self, rel: str) -> str | None:
+        """The file when the work started; None when it was not there."""
+        code, text = core._git(self.root, "show", f"{self.plan.get('source_commit')}:./{rel}")
+        return text if code == 0 else None
+
     def one_file(self, rel: str, ran: set[int], functions: list[dict]) -> int:
         """Returns how many changes showed something."""
         text = (self.root / rel).read_text()
-        code, before = core._git(self.root, "show", f"{self.plan.get('source_commit')}:./{rel}")
-        lost, old, lines = unrun(rel, text, ran, functions, before if code == 0 else "")
+        lost, old, lines = unrun(rel, text, ran, functions, self.before(rel) or "")
         self.failures += lost
         self.notes += old
         if lines:
@@ -912,19 +922,23 @@ class Strength:
             self.idle.append(rel)
         return tried
 
-    def try_all(self, rel: str, text: str, changes: list[tuple], lines: list[int], page: bool = False) -> int:
-        """Try each change and write down what the tests noticed. Returns how many changes showed something."""
-        count = dict.fromkeys(("caught", "survived", "stopped", "unviable"), 0)
-        for start, end, new, label, line in changes:
-            state = (self.page_attempt if page else self.attempt)(rel, text[:start] + new + text[end:])
-            count[state] += 1
+    def try_all(self, rel: str, text: str, changes: list[tuple], lines: list[int], page: bool = False, old: list[tuple] = ()) -> int:
+        """Try each change and write down what the tests noticed. Returns how many changes showed something. old: more changes to a
+        page, on lines that were there before the work started. What the tests miss there is only noted."""
+        count, was = (dict.fromkeys(("caught", "survived", "stopped", "unviable"), 0) for _ in range(2))
+        for n, (start, end, new, label, line) in enumerate([*changes, *old]):
+            after, extra = text[:start] + new + text[end:], n >= len(changes)
+            state = self.page_attempt(rel, after, label, extra) if page else self.attempt(rel, after)
+            (was if extra else count)[state] += 1
             self.tried.append({**self.described(rel, text, (start, end, new, label, line), page), "state": state})
-            if state == "survived":
+            if state == "survived" and not extra:
                 self.unnoticed.append(shown(self.tried[-1]))
         tried = count["caught"] + count["survived"]
         share = count["caught"] / tried if tried else None
         self.rows.append({"file": rel, "tried": tried, "caught": count["caught"], "stopped": count["stopped"], "strength": None if share is None else round(share, 4),
-                          "limit": page_strength.PAGE_LIMIT if page else MOST, "lines_not_run": lines, "page": page})
+                          "limit": page_strength.PAGE_LIMIT if page else MOST, "lines_not_run": lines, "page": page, "old": sum(was.values()) - was["unviable"]})
+        if self.rows[-1]["old"] > was["caught"]:
+            self.notes.append(f"{rel}: the browser tests noticed {was['caught']} of {self.rows[-1]['old']} small changes to what was there before the work started, so nothing here says that they check the rest")
         if share is not None and share < ENOUGH:
             self.failures.append(f"{rel}: the {'browser ' * page}tests noticed only {count['caught']} of {tried} small changes. At least {ENOUGH:.0%} is needed. "
                                  f"Add tests that check {'what the page shows' if page else 'the result'}")
@@ -932,7 +946,9 @@ class Strength:
             self.failures.append(f"{rel}: no change could be judged, because each one stopped the tests or did not compile")
         elif page and share is not None and count["caught"] < ENOUGH * (tried + count["stopped"]):
             self.unsure.append(f"{rel}: {count['stopped']} of {tried + count['stopped']} small changes to the page only stopped the browser tests, which shows nothing. "
-                               "Check with expect that a control is there before using it")
+                               "Check with expect that a control is there before using it, and that the page does not fail without it")
+        elif page and any(c["file"] == rel and c["page"] and c["state"] == "caught" and not c["change"].startswith(page_strength.SCRIPT) for c in self.tried):
+            self.page_measured.add(rel)
         return tried
 
     @staticmethod
@@ -965,12 +981,13 @@ class Strength:
 
     def measure_pages(self) -> None:
         """Change the pages of each requirement with "ui": true, and see whether its browser tests notice."""
-        found = {}
+        found, fresh = {}, {}
         for rel in (f for f in self.code if f.endswith((*PAGES, *MEASURED)) and any(f in r["files"] for r in self.pages)):
             text = (self.root / rel).read_text()
-            found[rel] = page_strength.changes(text, rel, page_strength.PAGE_LIMIT)
+            fresh[rel], old = page_strength.split(text, rel, page_strength.PAGE_LIMIT, self.before(rel))
+            found[rel] = fresh[rel] + old
             if found[rel]:
-                self.try_all(rel, text, found[rel], [], page=True)
+                self.try_all(rel, text, fresh[rel], [], page=True, old=old)
         for r in self.pages:
             mine = [f for f in r["files"] if f in found]
             if not any(found[f] for f in mine):
@@ -978,14 +995,21 @@ class Strength:
                 continue
             self.unsure += [f"{f} holds nothing on a page that can be changed, so nothing shows whether the browser tests check it"
                             for f in mine if f.endswith(PAGES) and not found[f]]
+            self.unsure += [f"{f} looks like it builds a page, and holds no whole tag that can be taken out, so nothing shows whether the browser tests check it. Write each tag in one string"
+                            for f in mine if f.endswith(MEASURED) and not found[f] and page_strength.builds((self.root / f).read_text(), f)]
             if r["id"] in self.page_caught:
                 continue
             if r["id"] in self.page_passed:
                 self.failures.append(f"{r['id']}: its browser tests still pass when the page is changed, so they do not show that it works. "
                                      f"Make a test that names {r['id']} check with expect what the page shows")
+            elif r["id"] in self.page_blank:
+                self.unsure.append(f"{r['id']}: its browser tests only noticed that a whole script was gone, which any test that loads the page can do. So nothing shows whether they would notice a smaller fault")
+            elif not any(fresh[f] for f in mine):
+                self.unsure.append(f"{r['id']}: its browser tests noticed no change to the page, and nothing on it is new since the work started. So nothing shows whether they would notice a broken page")
             else:
                 self.failures.append(f"{r['id']}: no expect in a test that names it failed when the page was changed. The tests only stopped, which shows nothing. "
                                      f"Make a test that names {r['id']} check with expect what the page shows, before it clicks")
+        self.unsure += [why for files, why in self.resting if not set(files) <= self.page_measured]
 
     def empty_functions(self, r: dict, files: list[str], functions: dict, tried: bool) -> None:
         """No small change made a test of this requirement fail. Code that only builds text has none to try, so take out whole functions."""
@@ -1005,7 +1029,7 @@ class Strength:
         elif some or tried:
             self.failures.append(f"{r['id']}: its tests still pass when the code is changed, so they do not show that it works. Make a test that names {r['id']} check the result")
         else:
-            self.unsure.append(f"{r['id']}: its files hold no function to change, so nothing shows how strong its tests are")
+            self.resting.append((files, f"{r['id']}: its files hold no function to change, so nothing shows how strong its tests are"))
 
 
 def shown(change: dict) -> dict:
@@ -1022,7 +1046,7 @@ def compare(root: pathlib.Path, name: str, lock: dict, power: Strength) -> tuple
         who = lean.locked_on(old)
         why = f'A person must read the reason they changed: "{_line(lock["locks"][len(old["locks"])].get("reason"))}"' if len(old["locks"]) < len(lock["locks"]) else "A person must compare them"
         try:
-            tests = lean.OldTests(lean.read(root, commit, old["files"]), lock["files"], name, lambda check, limit, prepare: run_check(check, root, limit, prepare), power.timeout)
+            tests = lean.OldTests(lean.read(root, commit, old["files"]), lock["files"], name, lambda check, limit, prepare, each=0: run_check(check, root, limit, prepare, each), power.timeout)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             unsure.append(f"{who} could not be compared with today's: {exc}. {why}")
             continue
@@ -1043,7 +1067,7 @@ def compare(root: pathlib.Path, name: str, lock: dict, power: Strength) -> tuple
         left = [c for c in left if c not in found]       # named once is enough
     if pick:
         notes += [f"{s['file']}: at most {s['limit']} small changes{' to the page' * s['page']} were tried, so a catch that was lost elsewhere in it when the tests changed would not show"
-                  for s in power.rows if s["tried"] + s["stopped"] >= s["limit"]]
+                  for s in power.rows if s["tried"] + s["stopped"] + s["old"] >= s["limit"]]
     return [shown(c) for c in gone], bad, unsure, notes
 
 

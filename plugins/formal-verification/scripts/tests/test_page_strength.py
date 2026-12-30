@@ -39,9 +39,10 @@ class ChangesTests(unittest.TestCase):
         self.assertEqual(self.after(text, "take out required"), [])
 
     def test_takes_out_other_attributes(self):
-        text = '<input required aria-label="Your > name" type="text"><p HIDDEN>x</p>'
+        text = '<input required aria-label="Your > name" aria-live="polite" type="text"><p HIDDEN>x</p>'
         self.assertEqual(self.after(text, "take out required"), [text.replace(" required", "")])
         self.assertEqual(self.after(text, "take out aria-label"), [text.replace(' aria-label="Your > name"', "")])
+        self.assertEqual(self.labels(text), ["take out aria-label", "take out hidden", "take out input", "take out required"])
         self.assertEqual(self.after(text, "take out hidden"), [text.replace(" HIDDEN", "")])
 
     def test_empties_text_with_an_id(self):
@@ -70,6 +71,40 @@ class ChangesTests(unittest.TestCase):
     def test_escaped_quotes(self):
         text = 'PAGE = "<button aria-label=\\"Book a seat\\" id=\\"b\\">Go</button>"\n'
         self.assertEqual(self.after(text, "take out aria-label", "app.py"), [text.replace(' aria-label=\\"Book a seat\\"', "")])
+
+    def test_a_placeholder_stays_and_prints_nothing(self):
+        text = 'PAGE = "<button aria-label=\'%(a)s\'>%5.2f %*d 9%%</button>"\n'
+        self.assertEqual(self.after(text, "take out button", "app.py"), ['PAGE = "%(a).0s%.0s%.0s%.0s"\n'])
+        self.assertEqual(self.after(text, "take out aria-label", "app.py"), ['PAGE = "<button%(a).0s>%5.2f %*d 9%%</button>"\n'])
+        self.assertEqual("a%.0s%.0sb" % (5, None), "ab")
+        self.assertEqual(self.after(text, "take out button", "app.ts"), ['PAGE = ""\n'])
+
+    def test_an_inline_script_is_changed_like_a_script_file(self):
+        code = "\nfunction free(n) {\n  return n > 3;\n}\na.innerHTML = '<button>Go</button>';\na.addEventListener('click', free);\n"
+        for rel, text in (("a.html", f"<p>\n</p><script type='module'>{code}</script>"), ("app.py", f'page = """<script>{code}</script>"""\n')):
+            at = text.index(code)
+            want = [(a + at, b + at, new, said) for a, b, new, said, _ in page_strength.changes(code, "a.js", 99)]
+            self.assertEqual([c[:4] for c in page_strength.changes(text, rel, 99) if c[3] != "take out script"], want)
+        self.assertEqual(self.labels('<script type="application/json">{"a": "<button>x</button>"}</script>'), ["take out script"])
+
+    def test_a_number_that_names_a_value_is_left_alone(self):
+        text = 'PAGE = "<script>function f() {{ return {0} > 1; }}</script>".format(3)\n'
+        self.assertNotIn("{1}", "".join(self.after(text, "", "app.py")))
+        self.assertTrue(self.after(text, "", "app.py"))
+
+    def test_code_that_builds_a_page(self):
+        for rel, text, want in (("a.py", "x = f'<{name}>'\n", True), ("a.py", "x = '<' + name + '>'\n", True), ("a.py", "x = '</p>'\n", True), ("a.ts", "document.createElement('p');\n", True), ("a.ts", "a.innerHTML = b;\n", True),
+                                ("a.py", '"""<p>"""\n# <p>\nx = "text/html" if a < b else "a < b"\n', False), ("a.ts", "const a: Map<string, b> = c('text/html');\n", False)):
+            with self.subTest(text):
+                self.assertEqual(page_strength.builds(text, rel), want)
+
+    def test_new_lines_come_first(self):
+        old = "<button>x</button>\n" * 20
+        new, rest = page_strength.split(old[:19 * 5] + "<button>new</button>\n" + old[19 * 5:], "a.html", 12, old)
+        self.assertEqual([c[4] for c in new], [6])
+        self.assertEqual(len(rest), 11)
+        self.assertEqual([len(x) for x in page_strength.split(old, "a.html", 12, None)], [12, 0])
+        self.assertEqual([len(x) for x in page_strength.split(old, "a.html", 12, old)], [0, 12])
 
     def test_finds_html_in_nested_templates(self):
         text = "// <button>\nconst list = (xs: string[]) => `<ul>${xs.map((x) => `<li><button>${x}</button></li>`).join('')}</ul>`;\nconst n: Map<string, number> = m;\n"

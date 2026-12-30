@@ -174,6 +174,14 @@ class RelockTests(test_verify.Case):
         self.verdict("NOT VERIFIED", "today's do not", "empty the text of p, line 3: A1 is free")
         self.assertEqual([x["line"] for x in self.result["lost"]], [3])
 
+    def test_a_server_error_is_no_catch_of_the_old_tests_either(self):
+        code = "def page(seats=3):\n    html = f'<p id=\"state\">{seats - 1} free</p><button>Book</button>'\n    return html[:html.index('Book')] + html[html.index('Book'):]\n"
+        seen = "  expect(await page.content()).toContain('>2 free<');\n"
+        test_verify.PageTests.python_page(self, seen + "  expect(await page.content()).toContain('Book');\n", code)
+        self.again((self.root / "tests/e2e/page.spec.ts").read_text().replace("toContain('Book')", "toContain('free')"), rel="tests/e2e/page.spec.ts")
+        self.verdict("PARTLY VERIFIED")
+        self.assertEqual(self.result["lost"], [])
+
     def test_old_tests_that_only_stop_are_not_certain(self):
         self.page({"@R3 shows A1": "  await page.click('#book');\n" + SEES.splitlines(True)[0]})
         self.again((self.root / "tests/e2e/page.spec.ts").read_text().replace("  await page.click('#book');\n", ""), rel="tests/e2e/page.spec.ts")

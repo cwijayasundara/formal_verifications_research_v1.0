@@ -1,12 +1,13 @@
 """Small changes to a web page, to see whether the browser tests would notice a broken one.
 
-A change takes out a control, an attribute that switches one off or describes it, the text of an element with an id or
-a role, a script, or an event listener. Pages are found in .html files and in the strings of Python, TypeScript and
-JavaScript. HTML that is put together from pieces is only seen where one string holds a whole tag. verify.py tries
-each change on a copy and runs the browser tests. Standard library only.
+A change takes out a control, an attribute that switches one off or names it, the text of an element with an id or a
+role, a script, or an event listener, or alters a number or comparison in a script. Pages are found in .html files and in
+the strings of Python, TypeScript and JavaScript. HTML that is put together from pieces is only seen where one string
+holds a whole tag. verify.py tries each change on a copy and runs the browser tests. Standard library only.
 """
 from __future__ import annotations
 
+import difflib
 import io
 import re
 import tokenize
@@ -16,13 +17,19 @@ import prove
 import test_gap
 
 PAGE_LIMIT = 12                                      # the most changes tried in one page file
+WAIT = 10.0                                          # seconds a browser test gets on top of its usual time; an expect waits 5
+SCRIPT = "take out script"                           # any test that loads a page can notice this one
 CONTROLS = {"button", "input", "select", "textarea", "form", "a"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 NO_TEXT = {"script", "style", "template", "head", "title"}                # what they hold is not text on the page
-SWITCH = re.compile(r"disabled|required|hidden|aria-[\w-]+", re.I)
+SWITCH = re.compile(r"disabled|required|hidden|aria-(?:label|disabled)", re.I)
 # One attribute, or a value the code puts there: {'disabled' if taken else ''}. A quote may be escaped.
 ATTRIBUTE = re.compile(r"""\s*\$?\{(?P<code>[^{}]*)\}|[\s/]+(?P<name>[^\s=>/"'{}]+)(?:\s*=\s*(?:\\?"[^"]*"|\\?'[^']*'|[^\s>]+))?""")
-IN_CODE = re.compile(r"""["'`]\s*(disabled|required|hidden|aria-[\w-]+)\b""", re.I)
+IN_CODE = re.compile(r"""["'`]\s*(disabled|required|hidden|aria-(?:label|disabled))\b""", re.I)
+# What "..." % values fills in. "%.0s" takes a value and prints nothing; a * takes one more.
+PLACEHOLDER = re.compile(r"%(\([^()]*\))?[-#0 +]*(\*|\d+)?(?:\.(\*|\d+))?[hlL]?[diouxXeEfFgGcrsa]")
+BUILDS = re.compile(r"""<[/!]?(?:[A-Za-z{%$]|["'`])""")                   # part of a tag in a string
+DOM = re.compile(r"\bcreateElement\s*\(|\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b")
 LISTENER = re.compile(r"(?<![\w$])addEventListener\s*\(")
 Change = tuple[int, int, str, str, int]
 
@@ -32,7 +39,7 @@ class _Page(HTMLParser):
 
     def __init__(self, text: str):
         super().__init__()
-        self.text, self.found, self.open = text, [], []
+        self.text, self.found, self.open, self.runs = text, [], [], True
         self.lines = [0, *(m.end() for m in re.finditer("\n", text))]
         self.feed(text)
         self.close()
@@ -45,7 +52,7 @@ class _Page(HTMLParser):
 
     def take_out(self, tag: str, start: int, end: int) -> None:
         if tag in CONTROLS or tag == "script":
-            self.found.append((start, end, "", f"take out {tag}"))
+            self.found.append((start, end, "", SCRIPT if tag == "script" else f"take out {tag}"))
 
     def handle_starttag(self, tag, attrs):
         raw, start = self.get_starttag_text(), self.at()
@@ -55,6 +62,8 @@ class _Page(HTMLParser):
             name = inside[1] if inside else m["name"] or ""
             if SWITCH.fullmatch(name):
                 self.found.append((start + m.start(), start + m.end(), "", f"take out {name.lower()}"))
+        if tag == "script":                          # not one that only holds data
+            self.runs = bool(re.search(r"^$|module|javascript", dict(attrs).get("type") or ""))
         named = any(k in ("id", "role") for k, _ in attrs) and tag not in NO_TEXT
         if named or tag in CONTROLS or tag == "script":
             for outer in self.open:
@@ -80,11 +89,8 @@ class _Page(HTMLParser):
         self.take_out(tag, start, end)
         if named and not full and self.text[inner:close].strip():
             self.found.append((inner, close, "", f"empty the text of {tag}"))
-
-    def handle_data(self, data):
-        if self.open and self.open[-1][0] == "script" and data.strip():
-            start = self.at()
-            self.found += [(start + a, start + b, new, said) for a, b, new, said in _listeners(data)]
+        if tag == "script" and self.runs:
+            self.found += [(inner + a, inner + b, new, said) for a, b, new, said in _script(self.text[inner:close])]
 
 
 def _template_end(text: str, i: int) -> int:
@@ -144,6 +150,14 @@ def _python_strings(text: str) -> list[tuple[int, int]]:
     return out
 
 
+def _mask(code: str) -> str:
+    """The code, as long as it was, without what its strings and comments say."""
+    mask = list(code)
+    for a, b in _literals(code):
+        mask[a:b] = [c if c == "\n" else " " for c in mask[a:b]]
+    return "".join(mask)
+
+
 def _receiver(mask: str, i: int) -> int:
     """Where the expression before .addEventListener starts, such as document.querySelector(...)."""
     while i:
@@ -166,10 +180,7 @@ def _receiver(mask: str, i: int) -> int:
 
 def _listeners(code: str) -> list[tuple[int, int, str, str]]:
     """Each addEventListener call. "void 0" does nothing and fits wherever a call does, as after if (...)."""
-    mask = list(code)
-    for a, b in _literals(code):
-        mask[a:b] = [c if c == "\n" else " " for c in mask[a:b]]
-    mask, out = "".join(mask), []
+    mask, out = _mask(code), []
     for m in LISTENER.finditer(mask):
         depth, end = 1, m.end()
         while end < len(mask) and depth:
@@ -180,19 +191,71 @@ def _listeners(code: str) -> list[tuple[int, int, str, str]]:
     return out
 
 
+def _strings(text: str, rel: str) -> list[tuple[int, int]]:
+    return _python_strings(text) if rel.endswith(".py") else [(a, b) for a, b in _literals(text) if text[a] in "\"'`"]
+
+
+def _html(text: str, pieces: list[tuple[int, int]]) -> list[tuple[int, int, str, str]]:
+    return [(a + start, a + end, new, said) for a, b in pieces if "<" in text[a:b] for start, end, new, said in _Page(text[a:b]).found]
+
+
+def _script(code: str, numbers: bool = True) -> list[tuple[int, int, str, str]]:
+    """The changes in a script: its HTML, its listeners, and its numbers and comparisons."""
+    out = _html(code, _strings(code, ".js")) + _listeners(code)
+    return out + [c[:4] for c in test_gap.changes(code, ".js", set(range(1, code.count("\n") + 2)), len(code))] if numbers else out
+
+
+def _filled(text: str, change: tuple[int, int, str, str]) -> tuple[int, int, str, str] | None:
+    """The change for a Python string that values may be filled into. Without its placeholders the page would only stop with an error."""
+    start, end, new, said = change
+    if not said and ("%" in text[start:end] + new or text[start - 1] == "{" and text[end:end + 1] in ("}", ":", "!", ".", "[")):
+        return None                                  # %% in a script, or the number in {0}
+    kept = "".join("%.0s" * ((m[2] == "*") + (m[3] == "*")) + f"%{m[1] or ''}.0s" for m in PLACEHOLDER.finditer(text, start, end))
+    return start, end, new + kept, said
+
+
+def _all(text: str, rel: str) -> list[Change]:
+    if rel.endswith(".html"):
+        found = _html(text, [(0, len(text))])
+    elif rel.endswith(".py"):
+        found = [c for change in _html(text, _strings(text, rel)) for c in [_filled(text, change)] if c]
+    else:
+        found = _script(text, numbers=rel.endswith(".js"))                # for .ts, the check on the code tries the numbers
+    return sorted((*c, text.count("\n", 0, c[0]) + 1) for c in set(found))
+
+
+def _spread(found: list[Change], limit: int) -> list[Change]:
+    return found if len(found) <= limit else [found[i * len(found) // limit] for i in range(limit)]
+
+
 def changes(text: str, rel: str, limit: int) -> list[Change]:
     """Changes to the page in a file, spread over it: (start, end, new text, label, line), like test_gap.changes."""
-    if rel.endswith(".html"):
-        pieces = [(0, len(text))]
-    elif rel.endswith(".py"):
-        pieces = _python_strings(text)
-    else:
-        pieces = [(a, b) for a, b in _literals(text) if text[a] in "\"'`"]
-    found = {(a + start, a + end, new, said) for a, b in pieces if "<" in text[a:b] for start, end, new, said in _Page(text[a:b]).found}
-    if rel.endswith((".js", ".ts")):
-        found |= set(_listeners(text))
-    out = [(*c, text.count("\n", 0, c[0]) + 1) for c in found]
-    if rel.endswith(".js"):                          # for .ts, the check on the code tries these
-        out += test_gap.changes(text, rel, set(range(1, text.count("\n") + 2)), len(text))
-    out.sort()
-    return out if len(out) <= limit else [out[i * len(out) // limit] for i in range(limit)]
+    return _spread(_all(text, rel), limit)
+
+
+def split(text: str, rel: str, limit: int, before: str | None) -> tuple[list[Change], list[Change]]:
+    """(changes on lines that are new since before, changes on lines that were there), at most limit together, new lines first."""
+    if before is None:
+        return changes(text, rel, limit), []
+    blocks = difflib.SequenceMatcher(None, before.split("\n"), text.split("\n"), autojunk=False).get_opcodes()
+    fresh = {n + 1 for kind, _, _, a, b in blocks if kind != "equal" for n in range(a, b)}
+    new, old = [], []
+    for c in _all(text, rel):
+        (new if fresh & set(range(c[4], text.count("\n", 0, c[1]) + 2)) else old).append(c)
+    new = _spread(new, limit)
+    return new, _spread(old, limit - len(new)) if len(new) < limit else []
+
+
+def builds(text: str, rel: str) -> bool:
+    """Whether Python or TypeScript code looks like it builds a page: a string holds part of a tag, or it makes elements."""
+    return any(BUILDS.search(text[a:b]) for a, b in _strings(text, rel)) or rel.endswith(".ts") and bool(DOM.search(_mask(text)))
+
+
+def times(seconds: float, tests: int) -> tuple[float, float]:
+    """(the limit for a run of browser tests on a changed page, the limit for each test), from how long a run took before.
+
+    A click on a control that is gone waits until its test runs out of time. Each test must get that far, so that one of
+    them does not hide what the next would notice.
+    """
+    each = WAIT + 3 * seconds
+    return 10 + 5 * seconds + each * tests, each
