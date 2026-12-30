@@ -1247,7 +1247,7 @@ def _main() -> int:
         import plan_inputs
         shaped = not plan_shape.problems(data)
         print(json.dumps({"ok": not findings, "findings": findings, "warnings": plan_inputs.warnings(data) if shaped else [],
-                          "state": effective_state(data) if shaped else "draft"}, indent=2))
+                          "state": effective_state(data) if shaped else "draft", "plan_sha256": plan_hash(data) if shaped else None}, indent=2))
         return 0 if not findings else 1
 
     if args.command == "boundaries":

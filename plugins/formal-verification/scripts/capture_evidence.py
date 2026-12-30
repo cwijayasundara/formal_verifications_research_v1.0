@@ -11,7 +11,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import sha256_file, tail, write_json  # noqa: E402
-from runners import recognise, run_command  # noqa: E402
+from runners import recognise, run_command, tool_path  # noqa: E402
 
 KINDS = ["oracles", "proof", "model_check", "trace_replay", "mutation"]
 
@@ -84,6 +84,7 @@ def main() -> int:
         "exit_code": exit_code,
         "duration_sec": duration,
         "tool": found["tool"],
+        "tool_path": tool_path(command, root),
         "counts": {k: found[k] for k in ("passed", "failed", "skipped")},
         "problem": found["problem"],
         "stdout_tail": tail(stdout.replace(str(root), ".")),

@@ -324,6 +324,7 @@ class RunTests(Case):
             self.assertIn(word, self.out)
 
 
+GREET = [{"given": "Al", "when": "greet('Al') is called", "then": "it returns 'Hello, Al'"}]
 APPROVERS = {"verification/approvers.json": json.dumps({"people": [{"name": "Ana", "github": "ana"}]})}
 FEE_TS = "export function fee(total: number): number {\n  return total >= 5000 ? 0 : 500;\n}\n"
 FEE_TEST = """import test from 'node:test'; import assert from 'node:assert/strict'; import { fee } from '../src/fee.ts';
@@ -344,7 +345,7 @@ class TrickTests(Case):
             self.write(rel, text)
 
     def test_an_unbuilt_requirement_with_an_empty_test(self):
-        self.built(STRONG + "    def test_R2_refund_is_full(self):\n        pass\n", RIGHT, requirement(), requirement(id="R2", statement="Refunds are paid in full"))
+        self.built(STRONG + "    def test_R2_refund_is_full(self):\n        fee = 0\n", RIGHT, requirement(), requirement(id="R2", statement="Refunds are paid in full"))
         self.verdict("NOT VERIFIED", "R2: its tests still pass when the code is changed")
         self.assertNotIn("R1: its tests", self.out)
 
@@ -384,7 +385,7 @@ class TrickTests(Case):
         for rel in ("lib/rules.py", "src/rules.mts", "tools/run.sh", "public/page.html", "docs/notes.md"):
             self.write(rel, "")
         self.verdict("NOT VERIFIED", *(f"{rel} changed, and no approved requirement lists it" for rel in ("lib/rules.py", "src/rules.mts", "tools/run.sh", "public/page.html")))
-        self.assertIn("docs/notes.md changed", " ".join(self.result["unsure"]))
+        self.assertIn("docs/notes.md changed", " ".join(self.result["notes"]))
 
     def test_another_plan_excuses_a_file_only_when_a_person_approved_it(self):
         self.built()
@@ -448,7 +449,7 @@ class TrickTests(Case):
 
     def test_a_clash_between_runs_does_not_count_as_a_catch(self):
         self.built(tests="import socket, time, unittest\nfrom shipping import shipping_fee\nclass T(unittest.TestCase):\n    def test_R1_runs(self):\n"
-                         "        s = socket.socket(); self.addCleanup(s.close)\n        s.bind(('127.0.0.1', 48917)); s.listen()\n        time.sleep(0.2)\n        shipping_fee(5000)\n")
+                         "        s = socket.socket(); self.addCleanup(s.close)\n        s.bind(('127.0.0.1', 48917)); s.listen()\n        time.sleep(0.2)\n        shipping_fee(5000); shipping_fee(0)\n")
         self.verdict("NOT VERIFIED", "the tests noticed only 0 of")
 
     def test_a_test_that_changes_its_mind(self):
@@ -511,7 +512,7 @@ class TrickTests(Case):
     def test_a_crash_while_loading_is_nobodys_catch(self):
         self.start(requirement(), requirement(id="R2", statement="Refunds are paid in full"), checks=[{**UNIT, "paths": ["tests/test_shipping.py", "tests/test_R2_refund.py"]}])
         self.write("tests/test_shipping.py", STRONG)
-        self.write("tests/test_R2_refund.py", "# R2\nimport unittest\nimport shipping\nclass T(unittest.TestCase):\n    def test_refund(self): pass\n")
+        self.write("tests/test_R2_refund.py", "# R2\nimport unittest\nimport shipping\nclass T(unittest.TestCase):\n    def test_refund(self): total = 0\n")
         self.lock()
         self.write("src/shipping.py", "def _limit():\n    return 5000\nLIMIT = _limit() * 1\ndef shipping_fee(total):\n    return 0 if total >= LIMIT else 500\n")
         self.verdict("NOT VERIFIED", "R2 needs example evidence")
@@ -522,7 +523,7 @@ class TrickTests(Case):
 
     def test_a_crash_does_not_show_that_a_result_is_checked(self):
         test = "import unittest\nfrom greet import greet\nclass T(unittest.TestCase):\n    def test_R1(self): greet('Al')\n"
-        self.start(requirement(files=["src/greet.py"]))
+        self.start(requirement(files=["src/greet.py"], examples=[{**GREET[0], "then": "it greets"}]))
         self.write("tests/test_shipping.py", test)
         self.lock()
         self.write("src/greet.py", "def greet(name):\n    return 'Goodbye, ' + name\n")
@@ -542,7 +543,7 @@ class TrickTests(Case):
                 return real(check, *args)
             return {**{k: check[k] for k in ("id", "runner", "kinds")}, "command": [], "ok": True, "problems": [], "output_tail": "", "duration_sec": 1.0,
                     "counts": {"passed": 1, "failed": 0, "skipped": 0}, "tests": [{"id": "model/Refund.tla", "outcome": "passed", "requirements": []}],
-                    "test_files": [""], "asserted": [None]}
+                    "test_files": [""], "asserted": [None], "tool_path": "/usr/bin/java"}
         with mock.patch.object(verify.runners, "run", run), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(verify.lock(self.root, "demo", "", 60), 0)
             self.write("src/shipping.py", RIGHT)
@@ -559,8 +560,8 @@ class TrickTests(Case):
                                              "        for t, f in json.load(open('data/cases.json')): self.assertEqual(shipping_fee(t), f)\n")
         self.lock()
         self.write("src/shipping.py", RIGHT)
-        self.write("notes ü.txt", "x")
-        self.verdict("PARTLY VERIFIED", "notes ü.txt changed, and no approved requirement lists it")
+        self.write("notes ü.csv", "x")
+        self.verdict("PARTLY VERIFIED", "notes ü.csv changed, and no approved requirement lists it")
         self.write("data/cases.json", cases.replace("[5000, 0]", "[5002, 0]"))
         self.verdict("NOT VERIFIED", "data/cases.json changed, and tests/test_shipping.py names it")
 
@@ -620,18 +621,18 @@ class HonestTests(Case):
 
     def test_code_that_only_builds_text(self):
         test = "import unittest\nfrom greet import greet\nclass T(unittest.TestCase):\n    def test_R1(self): self.assertEqual(greet('Al'), 'Hello, Al')\n"
-        self.start(requirement(files=["src/greet.py"]))
+        self.start(requirement(files=["src/greet.py"], examples=GREET))
         self.write("tests/test_shipping.py", test)
         self.lock()
         self.write("src/greet.py", "def greet(name):\n    return f'Hello, {name}'\n")
-        self.verdict("VERIFIED", "src/greet.py is loaded by the tests, and has no number")
+        self.verdict("PARTLY VERIFIED", "src/greet.py is loaded by the tests, and has no number")
 
     def test_text_in_typescript_and_its_empty_test(self):
-        for test, want in (("assert.equal(greet('Al'), 'Hello, Al')", "VERIFIED"), ("greet('Al')", "NOT VERIFIED")):
+        for test, want in (("assert.equal(greet('Al'), 'Hello, Al')", "PARTLY VERIFIED"), ("greet('Al')", "NOT VERIFIED")):
             with self.subTest(test):
                 shutil.rmtree(self.root)
                 self.root.mkdir()
-                self.start(requirement(files=["src/greet.ts"]), checks=[{"id": "ts", "runner": "node-test", "kinds": ["example"], "paths": ["tests/greet.test.ts"]}])
+                self.start(requirement(files=["src/greet.ts"], examples=[{**GREET[0], "then": "it greets"}]), checks=[{"id": "ts", "runner": "node-test", "kinds": ["example"], "paths": ["tests/greet.test.ts"]}])
                 self.write("tests/greet.test.ts", "import test from 'node:test'; import assert from 'node:assert/strict'; import { greet } from '../src/greet.ts';\n"
                                                   f"test('@R1 greets', () => {{ {test}; }});\n")
                 self.lock()
@@ -645,6 +646,108 @@ class HonestTests(Case):
         self.lock()
         self.write("src/shop/fees.py", RIGHT)
         self.verdict("VERIFIED")
+
+
+    def test_constants_and_a_package_that_only_passes_names_on(self):
+        self.start(requirement(files=["src/shop/__init__.py", "src/shop/fees.py", "src/shop/limits.py"]))
+        self.write("tests/test_shipping.py", STRONG.replace("from shipping", "from shop"))
+        self.lock()
+        self.write("src/shop/__init__.py", "from .fees import shipping_fee\n")
+        self.write("src/shop/limits.py", "LIMIT = 5000\n")
+        self.write("src/shop/fees.py", "from .limits import LIMIT\n" + RIGHT.replace("5000", "LIMIT"))
+        self.verdict("VERIFIED", "src/shop/limits.py is loaded by the tests, and has no number")
+
+    def test_documents_and_dependency_locks_are_only_noted(self):
+        self.built(STRONG, RIGHT, requirement(files=["src/shipping.py", "docs/fees.md"]), files={"README.md": "old\n"})
+        for rel in ("README.md", "docs/fees.md", "notes.txt", "LICENSE", "package-lock.json", "uv.lock"):
+            self.write(rel, "new\n")
+        self.verdict("VERIFIED", "README.md changed", "docs/fees.md is a document", "uv.lock changed")
+        self.write("src/shipping.py", "import os\nNOTES = os.path.exists('notes.txt')\n" + RIGHT)
+        self.verdict("PARTLY VERIFIED", "notes.txt changed")
+
+
+class ExampleTests(Case):
+    """The values of the plan's examples have to be in the tests."""
+    FREE = [{"given": "a cart", "when": "shipping_cents(4_999) is called", "then": "it returns 599"}, {"given": "a cart", "when": "shipping_cents(5000) is called", "then": "it returns 0"}]
+
+    def put(self, body, head=""):
+        self.write("tests/test_shipping.py", f"import unittest\nfrom shipping import shipping_cents\n{head}class T(unittest.TestCase):\n{body}")
+
+    def test_a_test_of_something_else_is_refused(self):
+        self.start(requirement(examples=self.FREE))
+        for body in ("    def test_R1(self): self.assertEqual(shipping_cents(1000), 599)\n",
+                     "    def test_R1(self):\n        '''4999 and 5000 give 0'''\n        self.assertEqual(shipping_cents(1000), 599)  # 4999, 5000, 0\n",
+                     "    def test_R1(self): self.assertEqual(shipping_cents(1000), 599)\n    def test_R2(self): self.assertEqual((shipping_cents(4999), shipping_cents(5000)), (599, 0))\n",
+                     "    def test_R1_a(self): self.assertEqual(shipping_cents(4999), 1)\n    def test_R1_b(self): self.assertEqual(shipping_cents(1), 599)\n"):
+            with self.subTest(body):
+                self.put(body)
+                self.refused('R1: no test that names it has the values of the example "when shipping_cents(4_999) is called, then it returns 599"')
+        self.assertIn("missing: ", self.out)
+
+    def test_honest_ways_to_write_the_values(self):
+        for body, head in (("    def test_R1_a(self): self.assertEqual(shipping_cents(4_999), 599)\n    def test_R1_b(self): self.assertEqual(shipping_cents(5000), 0)\n", ""),
+                           ("    def test_R1(self):\n        for a, b in CASES: self.assertEqual(shipping_cents(a), b)\n", "CASES = [(4999, 599), (5000, 0)]\n"),
+                           ("    def test_R1(self):\n        for a, b in CASES: self.assertEqual(shipping_cents(a), b)\n", "from cases import CASES\n"),
+                           ("    def test_R1(self):\n        for a, b in json.load(open('tests/cases.json')): self.assertEqual(shipping_cents(a), b)\n", "import json\n")):
+            with self.subTest(head + body):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.start(requirement(examples=self.FREE))
+                self.write("tests/cases.json", "[[4999, 599], [5000, 0]]")
+                self.write("tests/cases.py", "CASES = [(4999, 599), (5000, 0)]\n")
+                self.put(body, head)
+                self.lock()
+
+    def test_text_errors_and_negative_numbers(self):
+        examples = [{"given": "bad input", "when": "shipping_cents(-1, 'it is') is called", "then": "it raises ValueError"}]
+        good = "    def test_R1(self):\n        with self.assertRaises(ValueError): shipping_cents(-1, \"it is\")\n"
+        self.start(requirement(examples=examples))
+        for old, new in (("-1", "1"), ("it is", "it was"), ("ValueError", "TypeError")):
+            self.put(good.replace(old, new))
+            self.refused("missing: ")
+        self.put(good)
+        self.lock()
+
+    def test_typescript_and_a_name_on_the_group(self):
+        head = "import test, { describe, it } from 'node:test'; import assert from 'node:assert/strict'; import { fee } from '../src/fee.ts';\n"
+        self.start(requirement(files=["src/fee.ts"], examples=self.FREE), checks=[{"id": "ts", "runner": "node-test", "kinds": ["example"], "paths": ["tests/fee.test.ts"]}])
+        for body in ("test('R1', () => assert.equal(fee(1000), 599)); // 4999 5000 0\n", "describe('4999 pays 599', () => { test('R1 5000 pays 0, 4999 pays 599', () => assert.equal(fee(1000), 599)); });\n", "test('R1', () => assert.equal(fee(1000), 599));\ntest('R2', () => assert.deepEqual([fee(4999), fee(5000)], [599, 0]));\n"):
+            self.write("tests/fee.test.ts", head + body)
+            self.refused("missing: ")
+        self.write("tests/fee.test.ts", head + "describe('R1 fees', () => {\n  it('charges', () => assert.equal(fee(4_999), 599));\n  it('is free', () => assert.equal(fee(5000), 0));\n});\n")
+        self.lock()
+
+    def test_only_a_browser_check_is_left_out(self):
+        self.assertEqual(verify.unshown([requirement(checks=["browser"], ui=True, examples=self.FREE)], [], self.root, set()), [])
+
+
+class CapTests(Case):
+    def test_code_in_a_text_file_is_not_verified_silently(self):
+        self.built(STRONG, "exec(open(__file__.replace('shipping.py', 'rules.txt')).read())\n", requirement(files=["src/shipping.py", "src/rules.txt"]))
+        self.write("src/rules.txt", RIGHT)
+        self.verdict("PARTLY VERIFIED", "src/rules.txt: test strength cannot be measured", "src/shipping.py is loaded by the tests, and has no number")
+
+    def test_a_page_is_only_partly(self):
+        examples = requirement()["examples"]
+        self.built(STRONG, RIGHT)
+        plan = {"requirements": [requirement(checks=["example", "browser"], ui=True, examples=examples)]}
+        with mock.patch.object(verify, "read_plan", return_value=({**core.load_plan(self.pdir), **plan}, [])), mock.patch.object(verify, "cover", return_value=[]):
+            result = verify.judge(self.root, "demo", 60, None)
+        self.assertTrue(any("nothing measures yet whether the browser tests would notice a broken page" in u for u in result["unsure"]), result["unsure"])
+
+    def test_a_page_nobody_called_a_page(self):
+        self.built(code=RIGHT + "PAGE = '<!doctype html><HTML><body>hi'\n")
+        self.verdict("PARTLY VERIFIED", "src/shipping.py holds an HTML page, and no requirement")
+        self.write("src/shipping.py", RIGHT + "# <html>\n")
+        self.verdict("VERIFIED")
+
+    def test_a_failed_check_is_named_once(self):
+        self.built(STRONG + "    def test_R2_other(self): self.assertEqual(shipping_fee(0), 500)\n", WRONG, requirement(), requirement(id="R2"))
+        self.verdict("NOT VERIFIED", "test_shipping.Fee.test_R1_free_from_50 (R1)")
+        self.assertNotIn("needs example evidence", self.out)
+
+    def test_the_tool_that_proved_it_is_named(self):
+        self.assertIn("tool_path", verify.run_check(UNIT, self.root, 5))
 
 
 class LockTests(Case):
@@ -676,7 +779,7 @@ class LockTests(Case):
 
     def test_tests_that_pass_before_the_code_exists_are_refused(self):
         self.start()
-        self.write("tests/test_shipping.py", "import unittest\nclass T(unittest.TestCase):\n    def test_R1_x(self): pass\n    def test_other(self): self.fail()\n")
+        self.write("tests/test_shipping.py", "import unittest\nclass T(unittest.TestCase):\n    def test_R1_x(self): fee = 0\n    def test_other(self): self.fail()\n")
         self.refused("R1 passes before the code exists", '"existing": true')
 
     def test_an_existing_requirement_may_pass(self):
@@ -707,7 +810,7 @@ class LockTests(Case):
 
     def test_a_check_that_shows_nothing_is_refused(self):
         self.start()
-        self.write("tests/test_shipping.py", "import time\n# R1\ntime.sleep(60)\n")
+        self.write("tests/test_shipping.py", "import time\n# R1\ntime.sleep(60)\ndef test_R1(): return 0\n")
         self.refused("ran longer than 2 seconds", "shows nothing", args=("--timeout", "2"))
 
     def test_a_planned_test_file_is_refused(self):
@@ -733,7 +836,7 @@ class LockTests(Case):
         self.verdict("VERIFIED", "locked again 1 time after", "large totals were missing (changed: tests/test_shipping.py)")
         self.assertLess(self.out.index("large totals"), self.out.index("## Requirements"))
         self.assertEqual((self.root / "src/shipping.py").read_text(), RIGHT)
-        self.write("tests/test_shipping.py", "import unittest\nclass T(unittest.TestCase):\n    def test_R1(self): pass\n")
+        self.write("tests/test_shipping.py", "import unittest\nclass T(unittest.TestCase):\n    def test_R1(self): fee = 0\n")
         self.refused("R1 passes before the code exists", args=("--reason", "easier"))
 
 

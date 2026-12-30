@@ -27,6 +27,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from decimal import Decimal
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import approve  # noqa: E402
@@ -42,13 +43,9 @@ ENOUGH = 0.8
 MOST = 40                                            # changes tried in one file
 HEAVY = {"browser", "model", "proof"}                # what --quick leaves out
 GENERATED = {"property", "stateful"}                 # kinds that need made-up inputs
-MEASURED = (".py", ".ts")
-SPECS = (".tla", ".cfg")
-PLAIN = (".md", ".txt", ".rst", ".json", ".yaml", ".yml", ".toml", ".ini", ".csv", ".svg", *SPECS)   # no code to change in these
+MEASURED, SPECS, CONFIG, DOCUMENT = plan_build.MEASURED, plan_build.SPECS, plan_build.CONFIG, plan_build.DOCUMENT
+DATA = (".json", ".csv", ".txt", ".yaml", ".yml")
 CODE = core.CODE_SUFFIXES | {".sh", ".html", ".css", ".vue", ".svelte"}
-# These can change which tests run, or what they load.
-CONFIG = re.compile(r"(?:.*/)?(?:conftest\.py|\.?pytest\.(?:ini|toml)|pyproject\.toml|setup\.cfg|tox\.ini|package\.json|tsconfig[^/]*\.json"
-                    r"|playwright\.config\.\w+|Cargo\.toml|\.cargo/config(?:\.toml)?|(?:site|user)customize\.py)")
 INSTALLED = ("node_modules", ".venv", "venv", ".tools", ".git", "site-packages")
 BUILT = {"__pycache__", "target", "dist", "build", "out", "coverage", "htmlcov", "playwright-report", "test-results", "blob-report", ".next", ".tox", ".nox",
          ".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis", ".claude"}
@@ -257,8 +254,18 @@ def fork(root: pathlib.Path, pr: dict) -> str:
     return core._git(root, "merge-base", pr["base"], "HEAD")[1].strip()
 
 
-def unplanned(root: pathlib.Path, name: str, plan: dict, tests: set[str], pr: dict | None) -> tuple[list[str], list[str]]:
-    """Files that changed anywhere in the project and that no plan a person approved lists: (what is wrong, what is not certain).
+def reads(text: str, f: str) -> bool:
+    """Whether a file's text has the name of another file in it."""
+    return bool(re.search(rf"(?<![\w.-]){re.escape(pathlib.PurePosixPath(f).name)}(?![\w-])", text))
+
+
+def coded(root: pathlib.Path, plan: dict) -> str:
+    """The text of the planned code."""
+    return "\n".join((root / f).read_text(errors="replace") for f in sorted(core._listed(plan)) if pathlib.PurePosixPath(f).suffix in CODE and (root / f).is_file())
+
+
+def unplanned(root: pathlib.Path, name: str, plan: dict, tests: set[str], pr: dict | None) -> tuple[list[str], list[str], list[str]]:
+    """Files that changed anywhere in the project and that no plan a person approved lists: (what is wrong, what is not certain, what is only noted).
 
     In CI only the pull request's own changes count, not work that was merged from the branch it goes into.
     """
@@ -271,20 +278,22 @@ def unplanned(root: pathlib.Path, name: str, plan: dict, tests: set[str], pr: di
                     planned |= core._listed(other)
             except (core.PlanError, AttributeError, KeyError, TypeError, ValueError):
                 continue                             # a plan nobody can read excuses nothing
-    bad, unsure = [], []
+    bad, unsure, notes, code = [], [], [], coded(root, plan)
     said = {f: (root / f).read_text(errors="replace") for f in sorted(tests) if not f.startswith("verification/") and (root / f).is_file()}
     for f in sorted(changed_since(root, [fork(root, pr) if pr else plan["source_commit"]]) - planned):
-        inside, base = f.startswith("verification/"), pathlib.PurePosixPath(f).name
+        inside = f.startswith("verification/")
         if pathlib.PurePosixPath(f).suffix in CODE:
             if not (inside and f.endswith(".html")):     # those are the plan's own pages
                 bad.append(f"{f} changed, and no approved requirement lists it. Undo the change, or ask for a new plan")
         elif not inside:
-            user = next((t for t, text in said.items() if re.search(rf"(?<![\w.-]){re.escape(base)}(?![\w-])", text)), None)
+            user = next((t for t, text in said.items() if reads(text, f)), None)
             if user:
                 bad.append(f"{f} changed, and {user} names it. Put test data in the folder of the tests, so it is locked with them, or undo the change")
+            elif DOCUMENT.fullmatch(f) and not reads(code, f):
+                notes.append(f"{f} changed, and no approved requirement lists it. It is a document or a list of dependencies, so nothing here checked it")
             else:
                 unsure.append(f"{f} changed, and no approved requirement lists it. It is not code, so nothing here checked it. Read the change, or list the file in the plan")
-    return bad, unsure
+    return bad, unsure, notes
 
 
 def hidden(root: pathlib.Path) -> list[str]:
@@ -355,7 +364,7 @@ def run_check(check: dict, root: pathlib.Path, timeout: float, prepare=None) -> 
             result["not_loaded"] = not_loaded(check, result, copy)
             result["lost"] = sorted(i for f in result["not_loaded"] for i in load_ids(f, copy))
     except (CopyError, OSError) as exc:
-        result, why = {"id": check["id"], "runner": check["runner"], "kinds": check["kinds"], "command": [], "problems": [], "tests": [], "test_files": [], "asserted": [], "lost": [],
+        result, why = {"id": check["id"], "runner": check["runner"], "kinds": check["kinds"], "command": [], "problems": [], "tests": [], "test_files": [], "asserted": [], "lost": [], "tool_path": "",
                        "counts": {"passed": 0, "failed": 0, "skipped": 0}, "duration_sec": 0.0, "output_tail": "", "not_loaded": []}, str(exc)
     if why:
         result["problems"].append(why)
@@ -470,12 +479,107 @@ def run_twice(check: dict, root: pathlib.Path, timeout: float) -> dict:
 
 
 def why_failed(result: dict) -> str:
-    failed = [t["id"] for t in result["tests"] if t["outcome"] != "passed"]
+    failed = [t["id"] + (f" ({', '.join(t['requirements'])})" if t["requirements"] else "") for t in result["tests"] if t["outcome"] != "passed"]
     out = f"check {result['id']}: {'; '.join(result['problems']) or 'it did not pass'}"
     if failed:
         out += f". Tests: {', '.join(failed[:5])}" + (f" and {len(failed) - 5} more" if len(failed) > 5 else "")
     elif result["output_tail"].strip():
         out += ". Last output: " + " / ".join(result["output_tail"].strip().splitlines()[-3:])
+    return out
+
+
+# --- the values of the plan's examples --------------------------------------
+
+NUMBER = re.compile(r"(?<![\w.])-?\d+(?:_\d+)*(?:,\d{3})*(?:\.\d+)?(?:[eE][-+]?\d+)?(?=n?(?!\w))")
+QUOTED = re.compile(r"(?<!\w)([\"'])((?:(?!\1)[^\n])+)\1(?!\w)|“([^”]+)”|‘([^’]+)’")
+ERROR = re.compile(r"\b[A-Z]\w*(?:Error|Exception)\b")
+
+
+def numbers(text: str) -> set[Decimal]:
+    return {Decimal(n.replace("_", "").replace(",", "")) for part in (text, text.replace(",", ", ")) for n in NUMBER.findall(part)}
+
+
+def missing_values(said: str, code: str) -> list[str]:
+    """The numbers, quoted words and names of errors in a sentence of the plan that this code does not have."""
+    out, have = [], numbers(code)
+    for m in QUOTED.finditer(said):
+        text = m[2] or m[3] or m[4]
+        if re.search(r"[\"']", text):                 # such as JSON: look for the values in it
+            out += missing_values(text, code)
+        elif not re.search(rf"(?<!\w){re.escape(text)}(?!\w)" if text[0].isalnum() and text[-1].isalnum() else re.escape(text), code):
+            out.append(m[0])
+    rest = QUOTED.sub(" ", said)
+    out += [n for n in NUMBER.findall(rest) if not numbers(n) & have or "," in n and Decimal(n.replace("_", "").replace(",", "")) not in have and not numbers(n.replace(",", ", ")) <= have]
+    return list(dict.fromkeys(out + [e for e in ERROR.findall(rest) if not re.search(rf"\b{e}\b", code)]))
+
+
+def python_code(node: ast.AST) -> str:
+    """Code without comments, and each text in it once more as it reads without escapes."""
+    return "\n".join([ast.unparse(node), *(n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str))])
+
+
+def code_parts(rel: str, text: str) -> tuple[list[tuple[list[str], str]], str]:
+    """([(requirement ids, code) for each test], the code around the tests), without comments."""
+    if rel.endswith(".py"):
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError):
+            return [], ""
+        for node in ast.walk(tree):                  # a docstring is not code
+            for part in ("body", "orelse", "finalbody"):
+                if isinstance(getattr(node, part, None), list):
+                    kept = [s for s in getattr(node, part) if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))]
+                    setattr(node, part, kept or [ast.Pass()] * (part == "body"))
+        tests = []
+        for holder in [n for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef))]:
+            mine = [n for n in holder.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")]
+            tests += [(runners.requirement_ids(f"{getattr(holder, 'name', '')} {n.name}"), python_code(n)) for n in mine]
+            holder.body = [n for n in holder.body if n not in mine] or [ast.Pass()]
+        return tests, python_code(tree)
+    mask, found, end = prove.code_mask(text), [], 0
+    named = prove.LITERALS.sub(lambda m: re.sub(r"[^\n]", " ", m[0]) if m[0].startswith(("//", "/*")) else m[0], text)
+    shared = bare = re.sub(r"(?<![\w.])((?:test|it|describe|suite)[\w.]*\s*\(\s*)([\"'`])((?:(?!\2)[^\\]|\\.)*)\2", lambda m: m[1] + " " * (len(m[0]) - len(m[1])), named, flags=re.S)        # a title checks nothing
+    if rel.endswith(".rs"):
+        return [(runners.requirement_ids(text), bare)], ""
+    for m in re.finditer(r"(?<![\w.])(?:test|it)(?:\.(?:only|skip|each|fail|fixme|concurrent))*\s*\(", mask):
+        if m.start() < end:
+            continue
+        depth, end = 1, m.end()
+        while depth and end < len(mask):
+            depth += (mask[end] in "([{") - (mask[end] in ")]}")
+            end += 1
+        title = re.match(r"\s*([\"'`])(.*?)\1", named[m.end():], re.S)
+        found.append((runners.requirement_ids(title[2]) if title else [], bare[m.start():end]))
+        shared = shared[:m.start()] + " " * (end - m.start()) + shared[end:]
+    around = re.findall(r"(?<![\w.])(?:describe|suite|test\.describe)[\w.]*\s*\(\s*([\"'`])(.*?)\1", named, re.S)
+    return [(ids or runners.requirement_ids(" ".join(title for _, title in around)), code) for ids, code in found], shared        # the group around a test may have the id
+
+
+def unshown(reqs: list[dict], checks: list[dict], root: pathlib.Path, locked: set[str]) -> list[str]:
+    """Examples in the plan whose values no test of the requirement has, so nothing shows that the tests check what was approved."""
+    out, parts = [], {}
+    for f in (f for c in checks if c["runner"] in runners.TEST_RUNNERS for f in files_of(c, root)):
+        tests, shared = code_parts(f, (root / f).read_text(errors="replace"))
+        whole, near = "\n".join([shared, *(code for _, code in tests)]), imported(root, f)
+        for g in listed(root):                       # values may stand in a helper or a data file of the tests
+            if g in locked and g != f and not g.endswith(DATA) and os.path.splitext(g)[0] in near:
+                inner, around = code_parts(g, (root / g).read_text(errors="replace"))
+                shared += "\n".join(["", around, *(code for _, code in inner)])
+            elif g.endswith(DATA) and not g.startswith("verification/") and reads(whole, g):
+                shared += "\n" + (root / g).read_text(errors="replace")
+        parts[f] = (tests, shared)
+    for r in (r for r in reqs if set(r["checks"]) & set(runners.TESTS)):
+        mine = []
+        for f, (tests, shared) in parts.items():
+            own = [code for ids, code in tests if r["id"] in ids]
+            if not own and r["id"] in text_ids(root, [f]):
+                own = ["\n".join(code for _, code in tests)]
+            mine += [f"{code}\n{shared}" for code in own]
+        for e in r["examples"]:
+            said = f"when {e['when']}, then {e['then']}"
+            lost = min((missing_values(said, code) for code in mine or [""]), key=len)
+            if lost:
+                out.append(f'{r["id"]}: no test that names it has the values of the example "{said}"; missing: {", ".join(lost)}. Write one test with exactly these values, and with {r["id"]} in its name')
     return out
 
 
@@ -577,6 +681,7 @@ def lock(root: pathlib.Path, name: str, reason: str, timeout: float) -> int:
             raise Stop(*early)
         missing = [f"{r['id']} needs {kind} evidence, and no {kind} check has a file that names {r['id']}{" and makes up its own inputs" if kind in GENERATED else ''}. Write one and list it in checks.json"
                    for r in plan["requirements"] for kind in r["checks"] if not any(kind in c["kinds"] and names(r, c, root, kind) for c in checks)]
+        missing = missing or unshown(plan["requirements"], checks, root, files)
         if missing:
             raise Stop(*missing)
         hashes = {f: sha256_file(root / f) for f in sorted(files)}
@@ -682,7 +787,7 @@ class Strength:
                        if set(c["kinds"]) & set(runners.TESTS) and c["runner"] != "cargo-test"]           # cargo runs no Python or TypeScript
         self.caught = {r["id"]: 0 for r in self.reqs}                  # by a failed check of a result
         self.crashed = dict(self.caught)                               # by a test that only stopped with an error
-        self.rows, self.unnoticed, self.failures, self.unsure, self.notes = [], [], [], [], []
+        self.rows, self.unnoticed, self.failures, self.unsure, self.notes, self.idle = [], [], [], [], [], []
 
     def files_of(self, r: dict) -> list[str]:
         return [f for f in dict.fromkeys(r["files"]) if f in self.files]
@@ -720,9 +825,10 @@ class Strength:
 
     def measure(self) -> None:
         bare = {f for f in self.code if f.endswith(MEASURED) and empty(self.root / f)}
-        self.notes += [f"{f} holds only types, so there is nothing in it to test" for f in sorted(bare) if f.endswith(".ts") and (self.root / f).read_text().strip()]
+        idle = {f: f"{f} holds only types, so there is nothing in it to test" for f in sorted(bare) if f.endswith(".ts") and (self.root / f).read_text().strip()}
         files = self.files = sorted(f for f in self.code if f.endswith(MEASURED) and f not in bare)
         if not files:
+            self.unsure += idle.values()
             return
         if not self.checks:
             self.failures += [f"{f}: no check of kind {', '.join(runners.TESTS)} can show whether tests notice a change in it. Add one" for f in files]
@@ -742,6 +848,15 @@ class Strength:
             mine = [f for f in self.files_of(r) if hits[f] is not None]
             if not self.caught[r["id"]] and mine:
                 self.empty_functions(r, mine, functions, any(tried[f] for f in mine))
+        idle |= {f: f"{f} is loaded by the tests, and has no number, comparison or calculation to change, so test strength says nothing about it" for f in self.idle}
+        for f, why in idle.items():                  # names and values that measured code uses are tested there; anything else was not measured at all
+            near = any(self.linked(f, g) or self.linked(g, f) for g in tried if tried[g])
+            (self.notes if near and not any(d["name"] for d in functions.get(f, [])) else self.unsure).append(why)
+
+    def linked(self, a: str, b: str) -> bool:
+        """Whether b imports a."""
+        path = pathlib.PurePosixPath(a)
+        return bool({path.with_suffix("").as_posix(), *([path.parent.as_posix()] if path.stem in ("__init__", "index") else [])} & imported(self.root, b))
 
     def one_file(self, rel: str, ran: set[int], functions: list[dict]) -> int:
         """Returns how many changes showed something."""
@@ -772,7 +887,7 @@ class Strength:
         elif share is None and test_gap.changes(text, rel, set(range(1, text.count("\n") + 2)) - skip, MOST):
             self.failures.append(f"{rel}: no change could be tried, because no test runs a line with something to change. Add a test that runs it")
         elif share is None:
-            self.notes.append(f"{rel} is loaded by the tests, and has no number, comparison or calculation to change, so test strength says nothing about it")
+            self.idle.append(rel)
         return tried
 
     def empty_functions(self, r: dict, files: list[str], functions: dict, tried: bool) -> None:
@@ -793,7 +908,7 @@ class Strength:
         elif some or tried:
             self.failures.append(f"{r['id']}: its tests still pass when the code is changed, so they do not show that it works. Make a test that names {r['id']} check the result")
         else:
-            self.notes.append(f"{r['id']}: its files hold no function to change, so nothing shows how strong its tests are")
+            self.unsure.append(f"{r['id']}: its files hold no function to change, so nothing shows how strong its tests are")
 
 
 def approval(plan: dict, root: pathlib.Path, name: str, pr: dict | None) -> str:
@@ -862,7 +977,7 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
         failures += [f"{f} is in the plan and does not exist. Write it, or ask for a new plan" for f in planned if not (root / f).is_file()]
         failures += hidden(root)
         if plan.get("source_commit"):
-            found, unsure = unplanned(root, name, plan, tests | (locked_files(root, name, checks) if checks else set()), pr)
+            found, unsure, out["notes"] = unplanned(root, name, plan, tests | (locked_files(root, name, checks) if checks else set()), pr)
             failures += found
             out["unsure"] += unsure
         found, unsure = ignored(root, code)
@@ -877,28 +992,31 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
                 red_run(plan, checks, root, timeout, without_code(root, plan["source_commit"], tests, pr))
             except Stop as exc:
                 failures += [f"without the new code: {x}" for x in exc.args]
-        out["checks"] = [{k: r[k] for k in ("id", "runner", "kinds", "ok", "problems", "counts", "duration_sec", "tests", "output_tail")} for r in results]
+        out["checks"] = [{k: r[k] for k in ("id", "runner", "kinds", "ok", "problems", "counts", "duration_sec", "tool_path", "tests", "output_tail")} for r in results]
         failures += [why_failed(r) for r in results if not r["ok"]]
         out["requirements"] = cover(plan, checks, results, root)
-        failures += [f"{r['id']} needs {kind} evidence, and no passing {kind} test names it" for r in out["requirements"] for kind, n in r["kinds"].items() if not n]
+        failures += [f"{r['id']} needs {kind} evidence, and no passing {kind} test names it" for r, row in zip(plan["requirements"], out["requirements"]) for kind, n in row["kinds"].items()
+                     if not n and all(res["ok"] for c, res in zip(checks, results) if kind in c["kinds"] and names(r, c, root))]       # a failed check was named above
         if failures:
             out["strength_skipped"] = "Test strength was not measured, because something above failed first."
         else:
             power = Strength(root, plan, code, checks, results, timeout)
             power.measure()
-            out["strength"], out["unnoticed"], out["notes"] = power.rows, power.unnoticed, power.notes
+            out["strength"], out["unnoticed"] = power.rows, power.unnoticed
+            out["notes"] += power.notes
             failures += power.failures
             out["unsure"] += power.unsure
-        out["unsure"] += [f"{f}: test strength cannot be measured for this kind of file, only for Python and TypeScript" for f in code if not f.endswith((*PLAIN, *MEASURED))]
-        for r in plan["requirements"]:
-            if set(r["checks"]) & set(runners.TESTS):
-                continue
-            if "browser" in r["checks"]:
-                out["unsure"].append(f"{r['id']}: strength not measured, because only a browser check covers it")
-            elif "proof" not in r["checks"]:
-                out["unsure"].append(f"{r['id']}: the model checks the design, not this code. Add a test that names {r['id']}")
-            else:
-                out["notes"].append(f"{r['id']} is left to the {' and '.join(r['checks'])} check, so test strength says nothing about it")
+        out["unsure"] += plan_build.capped(plan)
+        for f in (f for f in code if DOCUMENT.fullmatch(f) and not f.endswith(".txt")):
+            out["unsure" if reads(coded(root, plan), f) else "notes"].append(f"{f} is a document or a list of dependencies, so nothing here checked it")
+        paged = {f for r in plan["requirements"] if r.get("ui") is True for f in r["files"]}
+        for f in (f for f in code if f.endswith(MEASURED) and f not in paged and (root / f).is_file()):
+            inner, around = code_parts(f, (root / f).read_text(errors="replace"))
+            if re.search(r"<(?:html|body|button)\b", "\n".join([around, *(c for _, c in inner)]), re.I):
+                out["unsure"].append(f'{f} holds an HTML page, and no requirement with "ui": true covers it, so nothing checked what a person sees')
+        out["notes"] += [f"{r['id']} is left to the {' and '.join(r['checks'])} check, so test strength says nothing about it" for r in plan["requirements"]
+                         if "proof" in r["checks"] and not set(r["checks"]) & set(runners.TESTS)]
+        out["notes"] += [f"check {r['id']}: {r['runner']} ran from {r['tool_path']}" for r in results if r["runner"] in ("verus", "tlc", "prove", "cargo-test")]
         why = approval(plan, root, name, pr)
         out["unsure"] += [why] if why else []
         if fingerprint(root, out["files"])[0] != out["files_sha256"]:

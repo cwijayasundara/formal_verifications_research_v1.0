@@ -98,15 +98,17 @@ This example still has an open decision, so its brief says "Not ready".
 }
 ```
 
-- **The examples are the contract.** The test writer sees no code, so `when` must give the exact call, address or click, and `then` the exact result.
+- **The examples are the contract.** The test writer sees no code, so `when` must give the exact call, address or click, and `then` the exact result. The lock looks for the numbers, quoted words and error names of both in the tests of that requirement, so write only values a test can hold.
 - `disposition` is `prove` when `checks` has `proof`, otherwise `test`. A `proof` also needs `entrypoint`.
 - `inputs` lists the limits of whole-number inputs and the values where behaviour changes. The person sees them on the brief.
 - `stateful` with only one actor needs `single_actor_reason`.
 - `existing`: set it to `true` only when the behaviour works before the build, so its tests may pass early.
-- **`files`** is on the brief as "May change". List every file the build changes, also a README or a lock file such as `package-lock.json`: a changed file that no requirement lists is an error when it is code, and otherwise makes the result `PARTLY VERIFIED`.
+- **`files`** is on the brief as "May change". List every file the build changes. A changed file that no requirement lists is an error when it is code, and otherwise makes the result `PARTLY VERIFIED`. Documents (`.md`, `.txt`, a license) and dependency locks such as `package-lock.json` are only noted.
 - Give code files no test-like name or folder, such as `test_mode.py` or `spec/`: the guard takes those for tests, so `plan-coder` could not write them.
 - The brief does not show `entrypoint`. Put everything the person must agree to in the statement, the examples, the decisions or `out_of_scope`.
-- **What can be `VERIFIED`:** the check on test strength works for Python and TypeScript (`.py` and `.ts`). With another kind of code in the plan, such as `.html`, `.js` or `.rs`, the best result is `PARTLY VERIFIED`. Tell the person before they approve. A file with only types needs no test. A file with only constants needs a test that loads it.
+- **What can be `VERIFIED`:** the check on test strength works for Python and TypeScript (`.py` and `.ts`). With another kind of code in the plan, such as `.html`, `.js` or `.rs`, the best result is `PARTLY VERIFIED`. The same goes for a requirement with `"ui": true`, because nothing measures yet whether the browser tests would notice a broken page, and for a file in which the check finds nothing to change. The brief says which result is the best possible, and why. A file with only types needs no test. A file with only constants needs a test that loads it.
+- **TypeScript** runs directly in Node: put `"type": "module"` in `package.json` and write the ending in every import, such as `./pricing.ts`.
+- **Time:** the check runs the tests again for each small change, at most 40 a file. Count on about (changes + 3) x the time of the test suite for each file, so keep the tests fast.
 
 ## The checks
 

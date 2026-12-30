@@ -17,7 +17,7 @@ If the plan leaves a result open or contradicts itself, stop and report the ques
 ## 2. Write the tests
 
 - **Name the requirement in every test:** `test_R1_free_from_50` in Python, `"@R1 free from 50"` in JavaScript, and `R1` in a comment of a model file. A test without an id counts for nothing.
-- **Start with the plan's examples,** with their exact values. Then add both sides of every limit, wrong input, and empty input.
+- **Start with the plan's examples,** with their exact values. The lock refuses an example whose numbers, quoted words and error names are not all in the code of one test that names the requirement, or in the data that test uses. Then add both sides of every limit, wrong input, and empty input.
 - **Test what a caller or a person can see:** results, responses, stored data, what the page shows. Leave internals alone, so the code can be written in any way that works.
 - **Work out expected values by hand.** Never calculate them with the code under test.
 - **Use the real parts of this project,** such as its real database file and real server. Replace only what the project does not control, and say in a comment what the replacement leaves out.

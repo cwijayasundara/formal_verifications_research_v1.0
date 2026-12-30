@@ -730,6 +730,15 @@ def run_command(command: list[str], root: pathlib.Path, timeout: float = 300, en
     return code, out, err, found
 
 
+def tool_path(command: list[str], root: pathlib.Path, env: dict | None = None) -> str:
+    """Where the programs of a command were found, so a person can see whether they are the real ones."""
+    path, first = (os.environ if env is None else env).get("PATH"), next((w for w in command if w != "env" and "=" not in w), "")
+    names = [first, *(["cargo-verus"] if pathlib.PurePath(first).name == "cargo" and "verus" in command else []), *(str((root / w).resolve()) for w in command if w.endswith("tla2tools.jar")),
+             *(str((t / "polyglot").resolve()) for t in _tool_places(root)[:1] if any(pathlib.PurePath(w).name == "prove.py" for w in command))]
+    text = ", ".join(shutil.which(n, path=path) or n for n in names if n)
+    return text.replace(str(root), ".").replace(str(pathlib.Path.home()), "~")       # evidence is often published
+
+
 # --- running ----------------------------------------------------------------
 
 def _pytest_report(report: pathlib.Path) -> list[str]:
@@ -750,7 +759,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     root = pathlib.Path(root).resolve()
     given = check if isinstance(check, dict) else {}
     result = {"id": given.get("id"), "runner": given.get("runner"), "kinds": given.get("kinds"), "command": [], "ok": False,
-              "problems": problems(check, root), "tests": [], "test_files": [], "asserted": [], "counts": {"passed": 0, "failed": 0, "skipped": 0},
+              "problems": problems(check, root), "tests": [], "test_files": [], "asserted": [], "tool_path": "", "counts": {"passed": 0, "failed": 0, "skipped": 0},
               "duration_sec": 0.0, "output_tail": ""}
     if result["problems"]:
         return result
@@ -763,6 +772,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     if runner == "verus":
         env["PATH"] = os.pathsep.join([*(str(p) for t in _tool_places(root) for p in sorted(t.glob("verus-*"))), env.get("PATH", "")])
+    result["tool_path"] = tool_path(cmd, root, env)
     swapped = _swapped([cmd[0], *(["cargo-verus"] if cmd[:2] == ["cargo", "verus"] else [])], root, env,
                        runner in ("pytest", "unittest"), cmd[1] if cmd[0] == "cargo" else "", runner in ("pytest", "unittest"))
     if swapped:

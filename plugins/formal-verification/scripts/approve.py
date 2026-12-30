@@ -76,7 +76,8 @@ def find_root(cwd: pathlib.Path, name: str) -> pathlib.Path:
                 if found:
                     return found[0]
                 break
-    raise Refused(f"There is no plan named '{name}' here. Check the name, or write the plan with /formal-verification:formalize-intent.")
+    raise Refused(f"There is no plan named '{name}' here. Check the name, or write the plan: /formal-verification:formalize-build for something new, "
+                  "/formal-verification:formalize-intent for code that exists.")
 
 
 def record(event: dict) -> str:

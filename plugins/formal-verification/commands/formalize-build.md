@@ -20,7 +20,7 @@ Take the first row that fits and continue at its step. Tell the person in one li
 | `PLAN.json` without `"profile": "build"` | stop: this name belongs to a verification. Ask for another name |
 | `plan.py validate` shows findings, or a decision is `open` or `reopened` | step 2 |
 | the state is not `approved` | step 3 |
-| no `checks.json` or no `LOCK.json`, or `plan_sha256` in the lock is not the hash of this plan | step 4 |
+| no `checks.json` or no `LOCK.json`, or `plan_sha256` in the lock differs from the one `plan.py validate` prints | step 4 |
 | a file that the plan lists does not exist | step 5 |
 | no `RESULT.json`, or its verdict is `NOT VERIFIED` | step 6 |
 | no `app-test/REPORT.md` | step 7 |
@@ -30,7 +30,7 @@ Take the first row that fits and continue at its step. Tell the person in one li
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" validate
 ```
 
-The approval code on the brief is the first 8 characters of the plan's hash. A new request for a plan that is already built is a change to the plan: go to step 2.
+It prints the plan's `plan_sha256`; the approval code on the brief is its first 8 characters. A new request for a plan that is already built is a change to the plan: go to step 2.
 
 ## 2. Write the plan
 
@@ -45,7 +45,7 @@ The approval code on the brief is the first 8 characters of the plan's hash. A n
 
 1. `request`: the person's words, unchanged. `source_commit`: the current commit, from `git rev-parse HEAD`.
 2. `requirements`: `R1`, `R2` and so on, each one behaviour a person could check. Give each a risk, its kinds of checks and examples with exact values.
-3. `files`: every code file the build will create or change, with each `__init__.py`. Only these files may change, so also list a README or a lock file such as `package-lock.json` if the build changes it. Leave tests and settings out, and give no code file a test-like name or folder.
+3. `files`: every code file the build will create or change, with each `__init__.py`. Only these files may change. Documents and dependency locks such as `package-lock.json` need no entry. Leave tests and settings out, and give no code file a test-like name or folder.
 4. `stateful`: for anything with several users or with time, who acts, what they can do, what must always hold and how far the checks go.
 5. `decisions`: one for every question whose answer changes the behaviour. Give each option a worked example with the same input, so the difference shows. Look for limits (is exactly 50 included?), rounding, empty and wrong input, two people at once, retries, and what happens on failure.
 

@@ -301,7 +301,9 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
 
     order = {"NOT PROVEN": 0, "PARTLY PROVEN": 1, "PROVEN": 2}
     overall = min((v["verdict"] for v in verdicts), key=lambda x: order[x])
-    return {"overall": overall, "verdicts": verdicts}
+    tools = [f"{kind}: {data['tool']} ran from {data.get('tool_path') or 'an unrecorded place'}"
+             for kind, data in {**formal_files, "oracles": oracles}.items() if isinstance(data, dict) and data.get("tool")]
+    return {"overall": overall, "verdicts": verdicts, "tools": tools}
 
 
 def render_html(name: str, result: dict) -> str:
@@ -313,6 +315,7 @@ def render_html(name: str, result: dict) -> str:
         color = {"PROVEN": "#15803d", "PARTLY PROVEN": "#b45309", "NOT PROVEN": "#b91c1c"}[v["verdict"]]
         bg = {"PROVEN": "#dcfce7", "PARTLY PROVEN": "#fef3c7", "NOT PROVEN": "#fee2e2"}[v["verdict"]]
         reasons = "".join(f"<li>{esc(r)}</li>" for r in v["reasons"]) or "<li>All gates clean.</li>"
+        reasons += "".join(f"<li>{esc(t)}</li>" for t in result.get("tools") or [])
         req_rows = "".join(
             "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
                 esc(r.get("id", "")),
@@ -410,6 +413,7 @@ def render_markdown(name: str, result: dict) -> str:
             "### Reasons",
             "",
             *( [f"- {r}" for r in v["reasons"]] or ["- All gates clean."] ),
+            *(f"- {t}" for t in result.get("tools") or []),
             "",
             "### Requirements",
             "",

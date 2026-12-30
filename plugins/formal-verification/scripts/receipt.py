@@ -118,6 +118,7 @@ def main() -> int:
             f"({summary.get('survived', 0)} survived, {summary.get('unviable', 0)} unviable)",
             f"- **Proof Escapes (`assume`/`admit`/`sorry`):** `{len(escapes)}`",
             f"- **New `// TRUSTED:` Assumptions:** `{len(boundaries)}`",
+            f"- **Tools, to check that they are the real ones:** `{'; '.join(verdict.get('tools') or []) or 'none recorded'}`",
             "## Plan",
             "",
             f"- **Plan state:** `{plan.get('state') or 'missing'}`"

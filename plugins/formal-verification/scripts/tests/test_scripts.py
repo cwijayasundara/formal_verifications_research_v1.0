@@ -302,6 +302,39 @@ class ScriptTests(unittest.TestCase):
         run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "PARTLY PROVEN")
 
+    def test_the_program_that_ran_is_recorded_and_shown(self):
+        folder = self.root / "fake"
+        folder.mkdir()
+        for name in ("cargo", "cargo-verus"):
+            (folder / name).write_text("#!/bin/sh\necho 'verification results:: 3 verified, 0 errors'\n")
+            (folder / name).chmod(0o755)
+        project = self.root / "p"
+        project.mkdir()
+        out = project / "proof.json"
+        res = subprocess.run([sys.executable, str(SCRIPTS / "capture_evidence.py"), "--root", str(project), "--kind", "proof", "--out", str(out), "--", "cargo", "verus", "verify"],
+                             capture_output=True, text=True, env={**os.environ, "PATH": f"{folder}:{os.environ['PATH']}"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("fake/cargo-verus", json.loads(out.read_text())["tool_path"])
+        ev = self._write_proof_fixture()
+        proof = json.loads((ev / "proof.json").read_text())
+        (ev / "proof.json").write_text(json.dumps({**proof, "tool_path": "/tmp/fake/cargo-verus"}))
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
+        run("receipt.py", "--root", str(self.root), "--name", "demo", check=True)
+        for name in ("VERIFICATION.md", "REPORT.html", "RECEIPT.md"):
+            text = (self.root / "verification/demo" / name).read_text()
+            self.assertIn("proof: verus ran from /tmp/fake/cargo-verus", text, name)
+            self.assertIn("oracles: cargo-test ran from an unrecorded place", text, name)
+
+    def test_where_a_model_checker_and_a_prover_were_found(self):
+        import runners
+        (self.root / ".tools/polyglot").mkdir(parents=True)
+        (self.root / ".tools/tla2tools.jar").write_text("x")
+        project = self.root / "p"
+        project.mkdir()
+        top = str(self.root.resolve())
+        self.assertIn(f"{top}/.tools/tla2tools.jar", runners.tool_path(["java", "-cp", "../.tools/tla2tools.jar", "tlc2.TLC"], project))
+        self.assertIn(f"{top}/.tools/polyglot", runners.tool_path([sys.executable, "/x/prove.py", "--name", "demo"], project))
+
     def test_receipt_generation_and_validation(self):
         self._write_proof_fixture()
         run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
@@ -586,6 +619,7 @@ class PlanValidateTests(unittest.TestCase):
         ok = run("plan.py", "--dir", str(plan_dir), "validate")
         self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
         self.assertTrue(json.loads(ok.stdout)["ok"])
+        self.assertEqual(json.loads(ok.stdout)["plan_sha256"], plan.plan_hash(plan.load_plan(plan_dir)))
         p = json.loads((plan_dir / "PLAN.json").read_text())
         p["decisions"][0]["settled"]["role"] = "agent"
         (plan_dir / "PLAN.json").write_text(json.dumps(p))

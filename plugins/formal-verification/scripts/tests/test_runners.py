@@ -457,7 +457,7 @@ class RunnerCase(unittest.TestCase):
 
     def go(self, runner, *paths, timeout=60, **kw):
         res = runners.run(self.check(runner, *paths, **kw), self.root, timeout)
-        self.assertEqual(set(res), {"id", "runner", "kinds", "command", "ok", "problems", "tests", "test_files", "asserted", "counts", "duration_sec", "output_tail"})
+        self.assertEqual(set(res), {"id", "runner", "kinds", "command", "ok", "problems", "tests", "test_files", "asserted", "tool_path", "counts", "duration_sec", "output_tail"})
         self.assertEqual(res["ok"], not res["problems"])
         return res
 

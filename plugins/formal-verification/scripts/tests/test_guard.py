@@ -276,6 +276,12 @@ class LockTests(GuardCase):
                 self.assertTrue(self.write("verification/demo/LOCK.json", role), (made, role))
             self.lock()
 
+    def test_nobody_writes_a_result(self):
+        for name in ("RESULT.json", "RESULT.md"):
+            for role in (None, "plan-coder", "plan-test-writer", "app-tester", "spec-reviewer"):
+                self.assertTrue(self.write(f"verification/demo/{name}", role), (name, role))
+            self.assertIn("verify.py", self.write(f"verification/demo/{name}", tool="Edit"))
+
     def test_another_spelling_of_a_locked_file(self):
         self.lock()
         if not (self.root / "TESTS/TEST_PRICING.PY").exists():

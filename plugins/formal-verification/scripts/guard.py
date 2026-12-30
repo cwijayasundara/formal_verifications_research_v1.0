@@ -104,6 +104,8 @@ def refuse_file(given: str, role: str, cwd: pathlib.Path) -> str:
     shown = path.relative_to(root).as_posix() if root else str(path)
     # A plan may itself be called "tests", so only what is below verification/<name>/ is judged there.
     test = is_test(area[1:] or area or (path.relative_to(root).parts if root else path.parts))
+    if len(area) == 2 and area[1].casefold() in ("result.json", "result.md"):
+        return f"{shown} is the result of the check, and only verify.py writes it. Run verify.py run to make a new one."
     if role == TESTER and not (test or len(area) == 2 and area[1] == "checks.json"):
         return f"{shown} is not a test. {TESTER} writes only test files and verification/<name>/checks.json. Leave the code to plan-coder, and report what it must do."
     if role == "plan-coder" and area:

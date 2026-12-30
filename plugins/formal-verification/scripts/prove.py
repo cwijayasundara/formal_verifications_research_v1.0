@@ -196,10 +196,14 @@ def prove_python(tools: Tools, root: pathlib.Path, rel: str, timeout: float) -> 
 
 # --- TypeScript -------------------------------------------------------------
 
+# A slash starts a regular expression only after a sign that cannot end a value; elsewhere it divides.
+LITERALS = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`"
+                      r"|(?:(?<=[(,=:\[!&|?{;+>])|(?<=\breturn))\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*", re.S)
+
+
 def code_mask(text: str) -> str:
-    """Same length as text, with comments, strings, templates and regex-free literals blanked."""
-    pattern = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`", re.S)
-    return pattern.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    """Same length as text, with comments, strings, templates and regular expressions blanked."""
+    return LITERALS.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
 
 
 def ts_body(text: str, name: str) -> tuple[int, int] | None:

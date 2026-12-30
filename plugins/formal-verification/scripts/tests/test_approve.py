@@ -143,7 +143,7 @@ class HookTests(ApproveCase):
 
     def test_no_such_plan_and_no_way_out_of_the_folder(self):
         self.write()
-        self.assertBlocked("other 00000000", "no plan named", "formalize-intent")
+        self.assertBlocked("other 00000000", "no plan named", "formalize-intent", "formalize-build")
         self.assertBlocked("../verification/demo 00000000", "no plan named")
 
     def test_findings_open_decisions_and_a_broken_plan(self):

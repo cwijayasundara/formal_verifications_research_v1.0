@@ -479,6 +479,16 @@ class BriefTests(test_approve.ApproveCase):
         self.assertIn("- May change: src/a.py, src/b \\[x].py", first)
         self.assertIn("- May change: src/c.py", second)
 
+    def test_the_brief_says_which_result_is_the_best_possible(self):
+        self.assertIn("Best possible result: VERIFIED", plan_build.brief(build()))
+        for r, why in ((requirement(checks=["example", "browser"], ui=True), "browser tests would notice a broken page"), (requirement(files=["src/a.py", "src/a.js"]), "src/a.js"),
+                       (requirement(checks=["model"]), "checks the design, not this code")):
+            text = plan_build.brief(build(r))
+            self.assertIn("Best possible result: PARTLY VERIFIED", text)
+            self.assertIn(why, text)
+            self.assertLess(text.index("Best possible"), text.index("formalize-approve"))
+        self.assertIn("Best possible result: VERIFIED", plan_build.brief(build(requirement(files=["src/a.py", "README.md"]))))
+
     def test_the_command_on_the_brief_approves_the_plan(self):
         self.write(profile="build", request="Coupons", requirements=[requirement()], decisions=[])
         out = test_scripts.run("plan.py", "--dir", str(self.pdir), "brief")

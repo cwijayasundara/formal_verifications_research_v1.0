@@ -17,6 +17,15 @@ KINDS = ("example", "property", "stateful", "integration", "browser", "model", "
 STRONG = ("property", "stateful", "model", "proof")
 STATEFUL_LISTS = ("actors", "actions", "invariants")
 EXAMPLE = ("given", "when", "then")
+TESTS = ("example", "property", "stateful", "integration")
+MEASURED = (".py", ".ts")
+SPECS = (".tla", ".cfg")
+# These can change which tests run, or what they load.
+CONFIG = re.compile(r"(?:.*/)?(?:conftest\.py|\.?pytest\.(?:ini|toml)|pyproject\.toml|setup\.cfg|tox\.ini|package\.json|tsconfig[^/]*\.json"
+                    r"|playwright\.config\.\w+|Cargo\.toml|\.cargo/config(?:\.toml)?|(?:site|user)customize\.py)")
+# Documents and lists of dependencies, which hold no code of the project.
+DOCUMENT = re.compile(r"(?:.*/)?(?:[^/]+\.(?:md|txt)|README(?:\.rst)?|LICEN[CS]E|(?:package-lock|npm-shrinkwrap)\.json|pnpm-lock\.yaml|bun\.lockb?"
+                      r"|(?:yarn|uv|poetry|Pipfile|Cargo)\.lock)", re.I)
 STATE_KEYS = (*STATEFUL_LISTS, "bounds", "single_actor_reason")
 
 
@@ -89,6 +98,20 @@ def blocking(plan: dict) -> list[str]:
     """Every open or reopened decision, cited by a requirement or not."""
     return [f"{d.get('id')} is still {d.get('status')}: {d.get('question')}" for d in _decisions(plan)
             if d.get("status") in ("open", "reopened")]
+
+
+def capped(plan: dict) -> list[str]:
+    """Why the best possible result of this plan is PARTLY VERIFIED. Empty when it can be VERIFIED."""
+    out = []
+    for r in plan["requirements"]:
+        if r.get("ui") is True:
+            out.append(f"{r['id']}: nothing measures yet whether the browser tests would notice a broken page")
+        elif not set(r["checks"]) & {*TESTS, "proof"}:
+            out.append(f"{r['id']}: strength not measured, because only a browser check covers it" if "browser" in r["checks"] else
+                       f"{r['id']}: the model checks the design, not this code. Add a test that names {r['id']}")
+    files = dict.fromkeys(f for r in plan["requirements"] for f in r.get("files") or [])
+    return out + [f"{f}: test strength cannot be measured for this kind of file, only for Python and TypeScript" for f in files
+                  if not f.endswith((*MEASURED, *SPECS)) and not CONFIG.fullmatch(f) and (f.endswith(".txt") or not DOCUMENT.fullmatch(f))]
 
 
 # --- brief ------------------------------------------------------------------
@@ -184,6 +207,8 @@ def brief(plan: dict, name: str | None = None) -> str:
     if why:
         out += ["Not ready. Fix these, then read the brief again:", ""] + [f"- {_line(w)}" for w in why]
     else:
+        best = capped(plan)
+        out += [f"Best possible result: {'PARTLY VERIFIED, because:' if best else 'VERIFIED, when every check passes.'}", "", *(f"- {_line(b)}" for b in best), *([""] if best else [])]
         out += ["If this is what you want, type:", "",
                 f"    /formal-verification:formalize-approve {name} {core.plan_hash(plan)[:8]}"]
     return "\n".join(out) + "\n"
