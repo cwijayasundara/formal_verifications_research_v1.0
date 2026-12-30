@@ -12,6 +12,7 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import sys
 import tempfile
 import time
@@ -32,7 +33,8 @@ GENERATED = re.compile(r"""^\s*(?:import\b[^;'"]*|[^/\n]*\b(?:require|import)\(\
 SOURCES = (".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".rs")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # Settings that make a trusted name start another program, or load other code into it.
-SETTINGS = re.compile(r"PATH|PYTHON(?:PATH|HOME)|PYTEST_PLUGINS|NODE_(?:OPTIONS|PATH)|CARGO_(?:HOME|ALIAS_\w+)|RUSTC(?:_\w+)?|JAVA_TOOL_OPTIONS")
+SETTINGS = re.compile(r"PATH|PYTHON(?:PATH|HOME)|PYTEST_PLUGINS|NODE_(?:OPTIONS|PATH)|CARGO_(?:HOME|ALIAS_\w+)|RUSTC(?:_\w+)?|JAVA_TOOL_OPTIONS|CLASSPATH")
+TLC_VALUES = {f"-{w}" for w in "aril checkpoint config coverage depth dfid dump dumpTrace fp fpbits fpmem inv invlevel lncheck loadTrace maxSetSize metadir postCondition recover seed teSpecOutDir userFile workers".split()}
 SHADOWS = (sys.stdlib_module_names - {"test"}) | {"pytest", "_pytest", "pluggy", "iniconfig", "packaging", "sitecustomize", "usercustomize"}
 VERUS_FILTERS = re.compile(r"--(?:verify-(?:root|module|only-module|function)|no-verify|no-lifetime|no-trait-conflicts|no-erasure-check|exclude)\b")
 NOT_LOADED = re.compile(r"collection failure|(?:ModuleNotFoundError|ImportError|SyntaxError|IndentationError)\b")
@@ -40,14 +42,23 @@ NOT_LOADED = re.compile(r"collection failure|(?:ModuleNotFoundError|ImportError|
 # Writes one outcome per test, with the file it came from and whether it failed only because code could not be loaded.
 UNITTEST_REPORT = '''
 import importlib, json, os, pathlib, sys, unittest
-report, found, origin, rank = os.environ.pop("FV_REPORT"), {}, {}, ["passed", "skipped", "failed"]
+report, found, rank = os.environ.pop("FV_REPORT"), {}, ["passed", "skipped", "failed"]
+def each(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite): yield from each(test)
+        else: yield test
+def tag(suite, file):                                # an inherited test belongs to the file that collected it
+    for test in each(suite): test._fv_file = str(file)
+    return suite
+def save():
+    pathlib.Path(report).write_text(json.dumps([[name, outcome, file, lost] for (name, file), (outcome, lost) in found.items()]))
 def note(test, outcome, err=None):
     test = getattr(test, "test_case", test)
     name, module = test.id(), type(test).__module__
-    file = origin.get(name) or getattr(sys.modules.get(module), "__file__", None) or ""
+    file = getattr(test, "_fv_file", None) or getattr(sys.modules.get(module), "__file__", None) or ""
     lost = module == "unittest.loader" or bool(err) and issubclass(err[0], (ImportError, SyntaxError))
-    old = found.get(name, ["passed", "", False])
-    found[name] = [max(old[0], outcome, key=rank.index), str(file), old[2] or lost]
+    old = found.get((name, file), ["passed", False])
+    found[name, file] = [max(old[0], outcome, key=rank.index), old[1] or lost]
 class Result(unittest.TextTestResult):
     def addSuccess(self, test): super().addSuccess(test); note(test, "passed")
     def addFailure(self, test, err): super().addFailure(test, err); note(test, "failed", err)
@@ -62,23 +73,23 @@ class Runner(unittest.TextTestRunner):
     resultclass = Result
     def run(self, test):
         result = super().run(test)
-        pathlib.Path(report).write_text(json.dumps(found))
+        save()
         return result
 '''
 # Does what python -m unittest does, and writes the report.
 UNITTEST_MAIN = UNITTEST_REPORT + '''
+class Loader(unittest.TestLoader):
+    def loadTestsFromModule(self, module, **kw):
+        return tag(super().loadTestsFromModule(module, **kw), getattr(module, "__file__", None) or "")
 try:
-    unittest.main(module=None, argv=["python -m unittest", *sys.argv[1:]], testRunner=Runner)
+    unittest.main(module=None, argv=["python -m unittest", *sys.argv[1:]], testRunner=Runner, testLoader=Loader())
 except Exception:                                    # a test file with a syntax error ends unittest before any test
-    pathlib.Path(report).write_text(json.dumps({"loading the tests": ["failed", "", True]}))
+    found["loading the tests", ""] = ["failed", True]
+    save()
     raise
 '''
 # Loads each file by path and puts its folder on sys.path, as pytest does.
 UNITTEST_DRIVER = UNITTEST_REPORT + '''
-def each(suite):
-    for test in suite:
-        if isinstance(test, unittest.TestSuite): yield from each(test)
-        else: yield test
 suite, broken = unittest.TestSuite(), []
 for given in map(pathlib.Path, sys.argv[1:]):
     for path in sorted(given.rglob("test*.py")) if given.is_dir() else [given]:
@@ -90,13 +101,11 @@ for given in map(pathlib.Path, sys.argv[1:]):
             module = importlib.import_module(".".join(parts))
             if pathlib.Path(module.__file__ or "").resolve() != path.resolve():
                 raise ImportError("another module has the same name: " + str(module.__file__))
-            loaded = unittest.defaultTestLoader.loadTestsFromModule(module)
-            origin.update((test.id(), path) for test in each(loaded))
-            suite.addTests(loaded)
+            suite.addTests(tag(unittest.defaultTestLoader.loadTestsFromModule(module), path))
         except unittest.SkipTest:
-            found[str(path)] = ["skipped", str(path), False]
+            found[str(path), str(path)] = ["skipped", False]
         except BaseException as exc:
-            found[str(path)] = ["failed", str(path), True]; broken.append(f"cannot load {path}: {type(exc).__name__}: {exc}")
+            found[str(path), str(path)] = ["failed", True]; broken.append(f"cannot load {path}: {type(exc).__name__}: {exc}")
 ok = Runner().run(suite).wasSuccessful() and not broken
 print("\\n".join(broken), file=sys.stderr)
 sys.exit(0 if ok else 1)
@@ -316,12 +325,21 @@ def _test(name: str, outcome: str, extra: str = "", file: str = "", lost: bool =
     return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name} {extra}"), "file": file, "lost": lost}
 
 
-def _pytest_tests(xml: str) -> list[dict]:
+def _pytest_file(name: str, root: pathlib.Path, paths: list[str]) -> str:
+    """The file that collected a test: the report calls tests/test_a.py::TestK "tests.test_a.TestK", even when TestK inherits the test."""
+    parts = name.split(".")
+    found = next((f for n in range(len(parts), 0, -1) for f in ["/".join(parts[:n]) + ".py"] if (root / f).is_file()), None)
+    dotted = {p: pathlib.PurePosixPath(p).as_posix().removesuffix(".py").replace("/", ".") for p in paths}
+    return found or next((p for p in sorted(paths, key=len, reverse=True) if f"{name}.".startswith(f"{dotted[p]}.")), "")
+
+
+def _pytest_tests(xml: str, root: pathlib.Path, paths: list[str]) -> list[dict]:
     out = []
     for case in ET.fromstring(xml).iter("testcase"):
         bad = [e for tag in ("failure", "error") for e in case.findall(tag)]
         outcome = "failed" if bad else "skipped" if case.find("skipped") is not None else "passed"
-        out.append(_test("::".join(filter(None, (case.get("classname"), case.get("name")))), outcome, file=case.get("file") or "",
+        out.append(_test("::".join(filter(None, (case.get("classname"), case.get("name")))), outcome,
+                         file=_pytest_file(case.get("classname") or case.get("name") or "", root, paths),
                          lost=any(NOT_LOADED.match(e.get("message") or "") for e in bad)))
     return out
 
@@ -501,15 +519,16 @@ def _own(path: pathlib.Path, root: pathlib.Path) -> bool:
     return False
 
 
-def _swapped(programs: list[str], root: pathlib.Path, path: str, python_module: bool = False, cargo: str = "") -> str:
+def _swapped(programs: list[str], root: pathlib.Path, env: dict, python_module: bool = False, cargo: str = "") -> str:
     """Why these names would not start the installed tools. Empty when they would."""
+    path = env.get("PATH", "")
     for name in programs:
         places = [root / name] if "/" in name else [root / (folder or ".") / name for folder in path.split(os.pathsep)]
         place = places[0] if "/" in name else next((p for p in places if p.is_file() and os.access(p, os.X_OK)), None)
         if place is not None and _own(place, root):
             return f"{name} is a program inside the project, which can print any result; use the installed tool, or one in .venv, node_modules/.bin or .tools"
     if python_module:
-        for folder in {root, *(root / p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p)}:
+        for folder in {root, *(root / p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p)}:
             for p in sorted(folder.iterdir()) if folder.is_dir() and _own(folder / "x", root) else []:
                 if p.name.split(".")[0] in SHADOWS and (p.suffix in (".py", ".pyc", ".so") or (p / "__init__.py").is_file()):
                     return f"{p.relative_to(root)} hides the module with the same name that the test runner needs; rename it"
@@ -523,12 +542,12 @@ def _swapped(programs: list[str], root: pathlib.Path, path: str, python_module: 
     return ""
 
 
-def _tool(words: list[str], root: pathlib.Path) -> tuple[str | None, str]:
+def _tool(words: list[str], root: pathlib.Path, env: dict | None = None) -> tuple[str | None, str]:
     """The runner a command starts, or None, and why its result would not count.
 
     Only the program itself counts, never what a shell might start.
     """
-    command, words, programs = words, list(words), []
+    command, words, programs, env = words, list(words), [], os.environ if env is None else env
     refuse = lambda why: (None, f"`{_shown(command)}` proves nothing: {why}")  # noqa: E731
     if words and pathlib.PurePath(words[0]).name == "env":
         programs.append(words.pop(0))
@@ -570,15 +589,22 @@ def _tool(words: list[str], root: pathlib.Path) -> tuple[str | None, str]:
         tool = {"test": "cargo-test", "t": "cargo-test", "verus": "verus"}.get(cargo)
         programs += ["cargo-verus"] * (cargo == "verus")
     elif name == "java":
+        classes = env.get("CLASSPATH") or "."
         while args and args[0].startswith("-") and args[0] != "-jar":
             if args[0] in ("-cp", "-classpath", "--class-path"):
-                programs += [p if "/" in p else f"./{p}" for p in "".join(args[1:2]).split(os.pathsep)]
-                args = args[1:]
+                classes, args = "".join(args[1:2]), args[1:]
+            elif args[0].startswith("--class-path="):
+                classes = args[0].split("=", 1)[1]
             args = args[1:]
         if args[:1] == ["-jar"] and args[1:] and pathlib.PurePath(args[1]).name.startswith("tla2tools"):
             tool, args = "tlc", args[1:]
             programs.append(args[0] if "/" in args[0] else f"./{args[0]}")
         elif args[:1] == ["tlc2.TLC"]:
+            for place in classes.split(os.pathsep):  # java takes the first TLC it finds, so what follows the real one is harmless
+                if _own(root / place, root):
+                    return refuse(f"java looks for TLC in {place or '.'} first, which is inside the project; put .tools/tla2tools.jar first in -cp")
+                if pathlib.PurePath(place).name.startswith("tla2tools"):
+                    break
             tool = "tlc"
     elif name == "playwright":
         tool = "playwright" if args[:1] == ["test"] else None
@@ -586,7 +612,7 @@ def _tool(words: list[str], root: pathlib.Path) -> tuple[str | None, str]:
         tool, args = name, ["", *args]
     if tool is None:
         return None, ""
-    swapped = _swapped(programs, root, os.environ.get("PATH", ""), module, cargo)
+    swapped = _swapped(programs, root, env, module, cargo)
     if swapped:
         return refuse(swapped)
     if tool == "verus":
@@ -594,19 +620,21 @@ def _tool(words: list[str], root: pathlib.Path) -> tuple[str | None, str]:
         wrong = flag and f"{flag} leaves code unchecked; run verus without it"
     elif tool == "tlc":
         given = args[args.index("-config") + 1:][:1] if "-config" in args else []
-        spec = next((a for a in args[1:] if a.endswith(".tla")), args[-1] if len(args) > 1 else "")
+        free = [a for before, a in zip(args, args[1:]) if not a.startswith("-") and before not in TLC_VALUES]
+        spec = next((a for a in args[1:] if a.endswith(".tla")), None) or \
+            next((a for a in args[1:] if not a.startswith("-") and (root / f"{a}.tla").is_file()), None) or (free[-1] if free else "MODEL")
         beside = pathlib.PurePath(spec).parent
         wrong = _tlc_config(root, [given[0], f"{given[0]}.cfg", str(beside / given[0])] if given else [spec.removesuffix(".tla") + ".cfg"])
     return tool, wrong
 
 
-def recognise(command: list[str], output: str, exit_code: int, root: pathlib.Path | str = ".") -> dict:
+def recognise(command: list[str], output: str, exit_code: int, root: pathlib.Path | str = ".", env: dict | None = None) -> dict:
     """What a command someone else built really ran in root. "problem" is empty only when the tool reported at least one passed or failed check.
 
     This reads printed text, which the code under test can imitate. run_command reads a report where the tool writes one.
     """
     listed = isinstance(command, list) and all(isinstance(w, str) for w in command)
-    tool, wrong = _tool(command, pathlib.Path(root).resolve()) if listed else (None, "")
+    tool, wrong = _tool(command, pathlib.Path(root).resolve(), env) if listed else (None, "")
     out = {"tool": tool, "passed": 0, "failed": 0, "skipped": 0, "problem": wrong}
     if tool is None:
         out["problem"] = wrong or f"`{_shown(command)}` is not a verifier or test runner this plugin can read, so it proves nothing; run the tool directly"
@@ -628,15 +656,16 @@ def _counted(out: dict, counts) -> dict:
     return out
 
 
-def run_command(command: list[str], root: pathlib.Path, timeout: float = 300) -> tuple[int, str, str, dict]:
+def run_command(command: list[str], root: pathlib.Path, timeout: float = 300, env: dict | None = None) -> tuple[int, str, str, dict]:
     """Run a command someone else built: (exit code, stdout, stderr, what recognise() says plus "lost").
 
     pytest, unittest, node and Playwright also write a report, and only that counts: a test can print a false total.
     "lost" is the number of failures where code could not be loaded, so nothing was checked.
+    For a copy of a project, env is common.copy_env(...).
     """
     root = pathlib.Path(root).resolve()
-    tool, wrong = _tool(command, root)
-    env = {k: v for k, v in os.environ.items() if k != "NODE_TEST_CONTEXT"}
+    env = {k: v for k, v in (os.environ if env is None else env).items() if k != "NODE_TEST_CONTEXT"}
+    tool, wrong = _tool(command, root, env)
     with tempfile.TemporaryDirectory(prefix="fv-run-") as tmp:
         report, actual = pathlib.Path(tmp) / "report", list(command)
         if wrong or tool not in ("pytest", "unittest", "node-test", "playwright"):
@@ -656,7 +685,14 @@ def run_command(command: list[str], root: pathlib.Path, timeout: float = 300) ->
             actual.append("--reporter=list,json")
             env["PLAYWRIGHT_JSON_OUTPUT_NAME"] = str(report)
         code, out, err = run_bounded(actual, root, env, timeout)
-        found = {**recognise(command, out + err, code, root), "lost": 0}
+        found = {**recognise(command, out + err, code, root, env), "lost": 0}
+        if tool == "pytest" and report and report.is_file():       # ours came last, so pytest did not write the one the command asks for
+            for w, after in zip(command, [*command[1:], ""]):
+                asked = re.fullmatch(r"--junit-?xml(?:=(.*))?", w)
+                if asked and (asked[1] or after):
+                    mine = root / pathlib.Path(asked[1] or after).expanduser()
+                    mine.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(report, mine)
         if report:
             paths = [p for before, w in zip(["", *command], command) for p in [w.split("::")[0]]
                      if p.endswith(SOURCES) and before not in ("--import", "-r", "--require", "--loader", "--experimental-loader") and (root / p).is_file()]
@@ -675,7 +711,7 @@ def run_command(command: list[str], root: pathlib.Path, timeout: float = 300) ->
 # --- running ----------------------------------------------------------------
 
 def _pytest_report(report: pathlib.Path) -> list[str]:
-    return ["-o", "junit_family=xunit1", "--rootdir=.", f"--junitxml={report}"]         # xunit1 names the file of each test
+    return ["--rootdir=.", f"--junitxml={report}"]   # test names then start at the project folder
 
 
 def _node_report(report: pathlib.Path) -> list[str]:
@@ -684,8 +720,11 @@ def _node_report(report: pathlib.Path) -> list[str]:
     return [f"--test-reporter={reporter}", f"--test-reporter-destination={report}"]
 
 
-def run(check: dict, root: pathlib.Path, timeout: float = 300) -> dict:
-    """Run one check in root and report what really happened. ok only when something passed and nothing else happened."""
+def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None = None) -> dict:
+    """Run one check in root and report what really happened. ok only when something passed and nothing else happened.
+
+    For a copy of a project, env is common.copy_env(...), and common.escaped(...) must be empty afterwards.
+    """
     root = pathlib.Path(root).resolve()
     given = check if isinstance(check, dict) else {}
     result = {"id": given.get("id"), "runner": given.get("runner"), "kinds": given.get("kinds"), "command": [], "ok": False,
@@ -698,12 +737,12 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300) -> dict:
     if runner == "tlc" and not (root / cmd[2]).is_file():
         found.append("tla2tools.jar was not found; ask a person to put it in .tools/")
         return result
-    env = {k: v for k, v in os.environ.items()       # settings from outside must not choose which tests run
+    env = {k: v for k, v in (os.environ if env is None else env).items()       # settings from outside must not choose which tests run
            if k not in ("PYTEST_ADDOPTS", "NODE_TEST_CONTEXT") and not k.startswith("PLAYWRIGHT_JSON_OUTPUT")}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     if runner == "verus":
         env["PATH"] = os.pathsep.join([*(str(p) for t in _tool_places(root) for p in sorted(t.glob("verus-*"))), env.get("PATH", "")])
-    swapped = _swapped([cmd[0], *(["cargo-verus"] if cmd[:2] == ["cargo", "verus"] else [])], root, env.get("PATH", ""),
+    swapped = _swapped([cmd[0], *(["cargo-verus"] if cmd[:2] == ["cargo", "verus"] else [])], root, env,
                        runner in ("pytest", "unittest"), cmd[1] if cmd[0] == "cargo" else "")
     if swapped:
         found.append(swapped)
@@ -760,9 +799,9 @@ def _read(runner, paths, root, code, out, err, report, evidence=None) -> tuple[l
     """The tests, the counts when they are not simply the number of tests, and any other problem."""
     other, files = [], None
     if runner == "pytest":
-        tests = _pytest_tests(report.read_text())
+        tests = _pytest_tests(report.read_text(), root, paths)
     elif runner == "unittest":
-        tests = [_test(name, outcome, file=file, lost=lost) for name, (outcome, file, lost) in json.loads(report.read_text()).items()]
+        tests = [_test(name, outcome, file=file, lost=lost) for name, outcome, file, lost in json.loads(report.read_text())]
     elif runner == "node-test":
         tests = _node_tests(report.read_text(), root)
     elif runner == "playwright":

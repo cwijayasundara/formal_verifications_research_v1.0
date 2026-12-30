@@ -185,6 +185,20 @@ class TrickTests(unittest.TestCase):
         (self.root / "a.test.mjs").write_text("import test from 'node:test';\nprocess.on('exit', () => console.log('forged'));\ntest('a', () => {});\n")
         self.assertEqual(self.capture("oracles", "node", "--test", "a.test.mjs")["counts"], {"passed": 1, "failed": 0, "skipped": 0})
 
+    def test_inherited_tests_belong_to_the_file_that_collected_them(self):
+        (self.root / "tests").mkdir()
+        for name, text in (("contract.py", "class Contract:\n    def test_R1(self): pass\n"),
+                           ("machine.py", "import unittest\nclass M:\n    class TestCase(unittest.TestCase):\n        def runTest(self): pass\n"),
+                           ("test_impl.py", "import unittest\nfrom contract import Contract\nclass TestImpl(Contract, unittest.TestCase): pass\n"),
+                           ("test_cart.py", "import machine\nTestCart = machine.M.TestCase\n"), ("test_again.py", "import machine\nTestCart = machine.M.TestCase\n")):
+            (self.root / "tests" / name).write_text(text)
+        files = [f"tests/test_{n}.py" for n in ("impl", "cart", "again")]
+        with mock.patch.dict(os.environ, {"PYTHONPATH": "tests"}):
+            data = self.capture("oracles", sys.executable, "-m", "unittest", *files)
+        self.assertEqual((data["problem"], data["counts"]["passed"]), ("", 3))
+        res = runners.run({"id": "u", "runner": "unittest", "kinds": ["example"], "paths": files}, self.root)
+        self.assertEqual((res["problems"], res["counts"]["passed"]), ([], 3))
+
     def test_a_named_file_without_tests_in_a_captured_run(self):
         self.write_tests("    def test_a(self): pass\n")
         (self.root / "tests/test_y.py").write_text("x = 1\n")
@@ -266,13 +280,13 @@ class TrickTests(unittest.TestCase):
 # --- recorded output of the real tools ---------------------------------------
 
 PYTEST_XML = """<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="1" skipped="2" tests="7">\
-<testcase file="test_a.py" classname="test_a" name="test_R1_ok" time="0.000" /><testcase file="test_a.py" classname="test_a" name="test_R2_bad" time="0.000">\
-<failure message="assert 1 == 2">&gt; def test_R2_bad(): assert 1==2</failure></testcase><testcase file="test_a.py" classname="test_a" name="test_R3" time="0.000">\
-<skipped type="pytest.skip" message="x">test_a.py:4: x</skipped></testcase><testcase file="test_a.py" classname="test_a" name="test_R4" time="0.000">\
-<skipped type="pytest.xfail" message="" /></testcase><testcase file="test_a.py" classname="test_a" name="test_R5[\\xe9 a\\nb]" time="0.000" />\
-<testcase file="test_a.py" classname="test_a" name="test_R6_teardown" time="0.000"><error message="failed on teardown">boom</error></testcase>\
-<testcase file="test_a.py" classname="test_a.TestK" name="test_in" time="0.000" /></testsuite></testsuites>"""
-PYTEST_OK = '<testsuites><testsuite name="pytest"><testcase file="test_a.py" classname="test_a" name="test_R1_ok" /></testsuite></testsuites>'
+<testcase classname="test_a" name="test_R1_ok" time="0.000" /><testcase classname="test_a" name="test_R2_bad" time="0.000">\
+<failure message="assert 1 == 2">&gt; def test_R2_bad(): assert 1==2</failure></testcase><testcase classname="test_a" name="test_R3" time="0.000">\
+<skipped type="pytest.skip" message="x">test_a.py:4: x</skipped></testcase><testcase classname="test_a" name="test_R4" time="0.000">\
+<skipped type="pytest.xfail" message="" /></testcase><testcase classname="test_a" name="test_R5[\\xe9 a\\nb]" time="0.000" />\
+<testcase classname="test_a" name="test_R6_teardown" time="0.000"><error message="failed on teardown">boom</error></testcase>\
+<testcase classname="test_a.TestK" name="test_in" time="0.000" /></testsuite></testsuites>"""
+PYTEST_OK = '<testsuites><testsuite name="pytest"><testcase classname="test_a" name="test_R1_ok" /></testsuite></testsuites>'
 PYTEST_NONE = '<testsuites><testsuite name="pytest" tests="0" /></testsuites>'
 PYTEST_OUT = "FAILED test_a.py::test_R2_bad - assert 1 == 2\n========== 1 failed, 4 passed, 1 skipped, 1 xfailed, 1 error in 0.02s ==========\n"
 
@@ -698,6 +712,29 @@ class RecordedRunnerTests(RunnerCase):
         self.fails(self.recorded("pytest", rel, self.put("test_b.py"), report=PYTEST_OK), "test_b.py holds no test")
         self.fails(self.recorded("pytest", rel, code=124, err="\nTIMEOUT after 60s"), "longer than 60 seconds")
 
+    def test_pytest_names_the_file_that_collected_an_inherited_test(self):
+        # recorded: the methods are defined in tests/contract.py and tests/m.py
+        report = ('<testsuites><testsuite name="pytest"><testcase classname="tests.test_impl.TestImpl" name="test_R1" file="tests/contract.py" />'
+                  '<testcase classname="tests.test_state.TestCart" name="runTest" file="tests/m.py" /></testsuite></testsuites>')
+        paths = [self.put(f"tests/{n}.py") for n in ("test_impl", "test_state")]
+        self.assertEqual(self.recorded("pytest", *paths, report=report)["problems"], [])
+        self.assertEqual(self.recorded("pytest", "tests", report=report)["problems"], [])
+        self.fails(self.recorded("pytest", *paths, self.put("tests/contract.py"), report=report), "tests/contract.py holds no test")
+        deeper = self.put("tests/test_impl/TestImpl.py")                # a folder with the same name as a file
+        self.fails(self.recorded("pytest", "tests/test_impl.py", deeper, report=report), "tests/test_impl.py holds no test")
+
+    def test_pytest_report_the_user_asked_for(self):
+        self.put("test_a.py")
+        for given in (["--junitxml=out/mine.xml"], ["--junit-xml", "out/mine.xml"]):
+            def fake(cmd, cwd, env, timeout):
+                pathlib.Path(cmd[-1].split("=", 1)[1]).write_text(PYTEST_OK)
+                return 0, "1 passed in 0.01s\n", ""
+            with mock.patch.object(runners, "run_bounded", fake):
+                found = runners.run_command(["pytest", *given, "test_a.py"], self.root)[3]
+            self.assertEqual((found["passed"], found["problem"]), (1, ""))
+            self.assertEqual((self.root / "out/mine.xml").read_text(), PYTEST_OK)
+            (self.root / "out/mine.xml").unlink()
+
     def test_cargo(self):
         self.put("Cargo.toml")
         rel = self.put("tests/pricing.rs")
@@ -804,6 +841,22 @@ class RecogniseTests(RunnerCase):
                                (["java", "-jar", "x/tla2tools.jar", "-config", "m/Good.cfg", "m/M.tla"], "inside the project")):
             self.assertIn(words, runners.recognise(command, TLC_OK, 0, self.root)["problem"] or "", command)
             self.assertEqual(runners.recognise(command, TLC_OK, 0, self.root)["passed"], 0 if words else 49, command)
+
+    def test_honest_model_check_commands(self):
+        self.put("M.tla"), self.put("M.cfg", "INVARIANT TypeOK\n"), self.put("Other.cfg", "INVARIANT TypeOK\n")
+        jar = ".tools/tla2tools.jar"
+        for command in (["java", "-cp", jar, "tlc2.TLC", "M", "-workers", "2"], ["java", "-cp", jar, "tlc2.TLC", "-workers", "2", "-deadlock", "M"],
+                        ["java", "-cp", f"{jar}:.", "tlc2.TLC", "M.tla"], ["java", "-cp", f"{jar}:lib/Community.jar", "tlc2.TLC", "M"],
+                        ["java", "-cp", jar, "tlc2.TLC", "-config", "Other.cfg", "-dump", "dot", "g.dot", "M", "-metadir", "states"]):
+            got = runners.recognise(command, TLC_OK, 0, self.root)
+            self.assertEqual((got["tool"], got["passed"], got["problem"]), ("tlc", 49, ""), command)
+        for command in (["java", "-cp", f".:{jar}", "tlc2.TLC", "M"], ["java", "-cp", "lib", "tlc2.TLC", "M"], ["java", "tlc2.TLC", "M"],
+                        ["java", f"--class-path=.:{jar}", "tlc2.TLC", "M"]):
+            got = runners.recognise(command, TLC_OK, 0, self.root)
+            self.assertEqual(got["tool"], None, command)
+            self.assertIn("inside the project", got["problem"])
+        (self.root / "M.cfg").write_text("SPECIFICATION Spec\n")
+        self.assertIn("M.cfg names no INVARIANT", runners.recognise(["java", "-cp", jar, "tlc2.TLC", "M", "-workers", "2"], TLC_OK, 0, self.root)["problem"])
 
     def test_installed_programs_count(self):
         for rel in (".venv/bin/pytest", "node_modules/.bin/pytest", ".tools/x/pytest"):

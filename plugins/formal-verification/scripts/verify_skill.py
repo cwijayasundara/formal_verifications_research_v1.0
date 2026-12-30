@@ -18,7 +18,7 @@ import sys
 import time
 
 import test_gap
-from common import run_bounded, sha256_file, tail, workspace_copy
+from common import CopyError, copy_env, escaped, run_bounded, sha256_file, tail, workspace_copy
 
 SECTIONS = ("Feature map", "Fast check", "Full checks", "When a check fails", "Flaky tests")
 
@@ -54,7 +54,7 @@ def trial(root: pathlib.Path, command: str, files: list[str], runs: int, limit: 
         before = {p: sha256_file(p) for p in work.rglob("*") if p.is_file() and not p.is_symlink()}
         for i in range(runs):
             started = time.monotonic()
-            code, out, err = run_bounded(["bash", "-c", command], cwd=work, timeout=limit)
+            code, out, err = run_bounded(["bash", "-c", command], cwd=work, env=copy_env(root, work), timeout=limit)
             took = round(time.monotonic() - started, 1)
             report["runs"].append({"exit_code": code, "seconds": took})
             if code != 0:
@@ -62,6 +62,8 @@ def trial(root: pathlib.Path, command: str, files: list[str], runs: int, limit: 
                 report["problems"].append(f"run {i + 1} {why}: {tail(out + err, 600)}")
                 break
         edited = sorted(p.relative_to(work).as_posix() for p, h in before.items() if not p.exists() or sha256_file(p) != h)
+        if escaped(work):
+            report["problems"].append(escaped(work))
         if edited:
             report["problems"].append("the check changes tracked files: " + ", ".join(edited[:5]))
     if report["problems"]:
@@ -97,7 +99,10 @@ def main() -> int:
     problems, command, files = inspect(root, path.read_text())
     report = {"skill": args.skill, "command": command, "runs": [], "changes": [], "not_stressed": [], "problems": problems}
     if not problems and not args.no_run:
-        report.update(trial(root, command, files, args.runs, args.max_seconds, args.changes))
+        try:
+            report.update(trial(root, command, files, args.runs, args.max_seconds, args.changes))
+        except CopyError as exc:
+            report["problems"].append(str(exc))
     report["ok"] = not report["problems"]
     if args.json:
         print(json.dumps(report, indent=2))

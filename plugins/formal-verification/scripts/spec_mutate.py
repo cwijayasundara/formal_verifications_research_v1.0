@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from common import link_dependencies, tail, write_json  # noqa: E402
+from common import CopyError, copy_env, escaped, link_dependencies, tail, write_json  # noqa: E402
 from runners import recognise, run_command  # noqa: E402
 
 IGNORE = {
@@ -37,13 +37,17 @@ def copy_workspace(src: pathlib.Path, dest: pathlib.Path) -> None:
     link_dependencies(src, dest)
 
 
-def check(command: list[str], root: pathlib.Path, timeout: float) -> tuple[int, str, dict]:
+def check(command: list[str], workspace: pathlib.Path, root: pathlib.Path, timeout: float) -> tuple[int, str, dict]:
+    """Run the command in root, a copy of the workspace."""
     try:
-        code, out, err, found = run_command(command, root, timeout)
+        code, out, err, found = run_command(command, root, timeout, copy_env(workspace, root))
     except OSError as exc:
         code, out, err, found = 127, "", str(exc), {**recognise(command, str(exc), 127, root), "lost": 0}
     if code == 124 and "TIMEOUT after" in err:
         found["problem"] = "timeout"
+    elif found["tool"]:
+        found["escaped"] = escaped(root, python=found["tool"] in ("pytest", "unittest") and code != 127)
+        found["problem"] = found["escaped"] or found["problem"]
     return code, out + err, found
 
 
@@ -53,8 +57,14 @@ def baseline(command: list[str], workspace: pathlib.Path, scratch: pathlib.Path,
     if first["tool"] is None:
         return None, first["problem"]
     if not scratch.exists():
-        copy_workspace(workspace, scratch)
-    code, _, found = check(command, scratch, timeout)
+        try:
+            copy_workspace(workspace, scratch)
+        except CopyError as exc:
+            shutil.rmtree(scratch, ignore_errors=True)
+            return first["tool"], str(exc)
+    code, _, found = check(command, workspace, scratch, timeout)
+    if found.get("escaped"):
+        return found["tool"], found["escaped"]
     if code == 0 and found["passed"] and not found["failed"] and not found["problem"]:
         return found["tool"], ""
     return found["tool"], f"the command does not pass on the unchanged code: {found['problem'] or str(found['failed']) + ' failed'}"
@@ -117,9 +127,9 @@ def main() -> int:
                 results.append(entry)
                 continue
             target.write_text(mutated)
-            code, output, found = check(command, scratch, args.timeout)
+            code, output, found = check(command, workspace, scratch, args.timeout)
             entry.update(tool=found["tool"], exit_code=code, output_tail=tail(output, 1200))
-            if found["tool"] is None or found["problem"] == "timeout":     # what it exits with says nothing about the contract
+            if found["tool"] is None or found["problem"] == "timeout" or found.get("escaped"):     # what it exits with says nothing about the contract
                 entry["reason"] = found["problem"]
             elif code == 0:
                 entry["status"] = "survived"

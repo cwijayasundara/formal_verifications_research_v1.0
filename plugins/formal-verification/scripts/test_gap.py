@@ -33,9 +33,9 @@ import sys
 import tempfile
 
 import prove
-from common import run_bounded, sha256_file, tail, workspace_copy, write_json
+from common import NEXT_START, CopyError, copy_env, escaped, run_bounded, sha256_file, tail, workspace_copy, write_json
 
-TRACER = '''
+TRACER = NEXT_START + '''
 import atexit, json, os, sys, threading
 _want, _hit = set(json.loads(os.environ["FV_GAP_FILES"])), {}
 def _line(frame, event, arg):
@@ -129,20 +129,23 @@ def v8_lines(text: str, functions: list[dict]) -> set[int]:
     return lines
 
 
-def coverage(work: pathlib.Path, files: list[str], commands: list[str], timeout: float) -> dict[str, set[int] | None]:
+def coverage(root: pathlib.Path, work: pathlib.Path, files: list[str], commands: list[str], timeout: float) -> dict[str, set[int] | None]:
     """The lines of each file that the tests ran; None when nothing loaded it."""
     real = {os.path.realpath(work / f): f for f in files}
     hits: dict[str, set[int] | None] = {f: None for f in files}
     with tempfile.TemporaryDirectory() as td:
         (pathlib.Path(td) / "site").mkdir()
         (pathlib.Path(td) / "site" / "sitecustomize.py").write_text(TRACER)
-        env = {**os.environ, "FV_GAP_FILES": json.dumps([p for p, f in real.items() if f.endswith(".py")]), "FV_GAP_OUT": td,
-               "PYTHONPATH": os.pathsep.join(filter(None, [td + "/site", os.environ.get("PYTHONPATH")])),
+        env = copy_env(root, work)
+        env = {**env, "FV_GAP_FILES": json.dumps([p for p, f in real.items() if f.endswith(".py")]), "FV_GAP_OUT": td,
+               "PYTHONPATH": os.pathsep.join([td + "/site", env["PYTHONPATH"]]),
                "NODE_V8_COVERAGE": td + "/v8", "PYTHONDONTWRITEBYTECODE": "1"}
         for command in commands:
             code, out, err = run_bounded(["bash", "-c", command], cwd=work, env=env, timeout=timeout)
             if code != 0:
                 raise SystemExit(f"the tests must pass before their gaps can be measured: {command} exited {code}\n{tail(out + err, 1500)}")
+        if escaped(work):
+            raise SystemExit(f"cannot measure the tests: {escaped(work)}")
         for path in pathlib.Path(td).glob("py-*.json"):
             for name, lines in json.loads(path.read_text()).items():
                 hits[real[name]] = (hits[real[name]] or set()) | set(lines)
@@ -214,7 +217,9 @@ def try_change(root: pathlib.Path, rel: str, change: tuple, commands: list[str],
         if not viable(work / rel):
             return {**entry, "status": "unviable"}
         for command in commands:
-            code, _, _ = run_bounded(["bash", "-c", command], cwd=work, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, timeout=timeout)
+            code, _, _ = run_bounded(["bash", "-c", command], cwd=work, env={**copy_env(root, work), "PYTHONDONTWRITEBYTECODE": "1"}, timeout=timeout)
+            if escaped(work):
+                raise SystemExit(f"cannot measure the tests: {escaped(work)}")
             if code != 0:
                 return {**entry, "status": "timeout" if code == 124 else "caught"}
     return {**entry, "status": "survived"}
@@ -222,8 +227,11 @@ def try_change(root: pathlib.Path, rel: str, change: tuple, commands: list[str],
 
 def measure(root: pathlib.Path, files: list[str], commands: list[str], limit: int = 40, jobs: int = 4, timeout: float = 300.0,
             min_coverage: float = 0.8) -> dict:
-    with workspace_copy(root) as work:
-        hits = coverage(work, files, commands, timeout)
+    try:
+        with workspace_copy(root) as work:
+            hits = coverage(root, work, files, commands, timeout)
+    except CopyError as exc:
+        raise SystemExit(f"cannot measure the tests: {exc}") from None
     rows, survivors = [], []
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         for rel in files:
