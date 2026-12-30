@@ -10,9 +10,11 @@ Inputs (defaults, all relative to reference/):
                                           the evaluator-agent reviews of the 12 defects and 2 clean modules,
                                           run after the rounding intent was corrected
 
-Layers: local (scenario local tests), property (the v1 durable empirical layer), formal (proof or
-model check), simulation (scenario simulation OR exhaustive), evaluator (the evaluator agent).
-None means that layer was not evaluated for that defect. A layer catches a defect only on its own
+Layers: local (scenario local tests), property (the v1 durable empirical layer), boundaries (the
+cases generated from the plan's input limits; not evaluated in results from before they existed),
+formal (proof or model check), simulation (scenario simulation OR exhaustive), evaluator (the evaluator agent).
+None means that layer was not evaluated for that defect. A defect that does not compile is left
+out. A layer catches a defect only on its own
 success criterion: scenario layer caught = a non-null violation string (an exit-0/failed run is
 not a catch); evaluator caught = every recorded review of that case has verdict request_changes
 with at least one important finding.
@@ -29,7 +31,7 @@ import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 REFERENCE = HERE.parent
-LAYERS = ("local", "property", "formal", "simulation", "evaluator")
+LAYERS = ("local", "property", "boundaries", "formal", "simulation", "evaluator")
 
 
 def _scenario_caught(value) -> bool:
@@ -55,10 +57,13 @@ def _evaluator_caught(case_id: str, reviews: list) -> bool | None:
 def coverage_matrix(results: dict) -> dict:
     rows = []
     for d in results.get("layers", {}).get("defects", []):
+        if not d.get("viable", True):
+            continue
         rows.append({
             "id": d["id"],
             "module": d.get("module", "module"),
             "layers": {"local": None, "property": bool(d.get("v1_detected")),
+                       "boundaries": d.get("boundaries_detected"),
                        "formal": bool(d.get("formal_detected")), "simulation": None,
                        "evaluator": _evaluator_caught(d["id"], results.get("reviewer", []))},
         })
@@ -68,7 +73,7 @@ def coverage_matrix(results: dict) -> dict:
             "id": did,
             "module": "scenario",
             "layers": {"local": _scenario_caught(entry.get("local")),
-                       "property": None, "formal": None,
+                       "property": None, "boundaries": None, "formal": None,
                        "simulation": _scenario_caught(entry.get("simulation")) or _scenario_caught(entry.get("exhaustive")),
                        "evaluator": None},
         })

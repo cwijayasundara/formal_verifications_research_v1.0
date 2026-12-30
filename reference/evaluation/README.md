@@ -10,6 +10,21 @@ This directory contains a **seeded** defect benchmark, not historical production
 
 Run: `python3 reference/scripts/eval-layers.py --stage all`
 
+### Options added on 2026-12-30
+
+- **`viable`:** each defect is built first (`cargo build`). One that does not compile is reported as unviable and left out of every count.
+- **`boundaries`:** `cargo test --test boundaries`, the cases generated from the plan's input limits. It is `false` for a crate without that test.
+- **`empirical`:** v1 or `boundaries`. **`v1` keeps its meaning,** so it can be compared with earlier runs.
+- **`--defects PATH`** scores another defect file. The work happens in a temporary directory outside the repository, which is removed afterwards.
+- **`--crate DIR`** scores another checkout's `reference` folder.
+- **`--counts-only`** prints counts and nothing about any single defect. A defect that cannot be applied is counted as an error.
+
+None of these three writes `layer-results.json`. With `--defects` or `--counts-only`, exit code 0 means the scoring finished without errors. It does not mean every defect was caught.
+
+The unchanged crate is now tested first. If one of its suites fails, the run stops, because a broken suite would seem to catch everything. A test run is stopped after 300 seconds and counts as failed, so a defect that causes an endless loop counts as caught.
+
+A held-out defect set lives outside this repository. Do not open it, and always use `--counts-only` with it. No score has been measured with these options yet (see `../RESULTS.md`).
+
 ## Evaluator-agent arm (not part of CI)
 
 `python3 reference/scripts/eval-reviewer.py` gives each defect, plus the two clean modules, to a fresh Claude reviewer with no tools. It sees the plain-language intent, the decision cards and the code, but not the tests, the Verus contracts or `REVIEW.md`. It calls a paid model and is not deterministic. Raw reviews are in `reviewer-raw.json`.
@@ -24,7 +39,7 @@ Limits: small modules, single-edit defects, explicit decision cards, doc comment
 
 ## Coverage matrix (2026-12-29)
 
-`python3 reference/scripts/coverage-matrix.py --md` merges `evaluation/layer-results.json`, `scenarios/order_payment/results.json` and `evaluation/reviewer-raw-corrected-intent.json` into one defect x layer table. `—` means that layer was not evaluated for that defect. Evaluator catches are graded at verdict level (every recorded review has `request_changes` with an important finding); the raw reviews do not say which seeded defect a finding describes, so no number beyond that is claimed. 3 tests: `python3 reference/scripts/coverage-matrix.test.py`.
+`python3 reference/scripts/coverage-matrix.py --md` merges `evaluation/layer-results.json`, `scenarios/order_payment/results.json` and `evaluation/reviewer-raw-corrected-intent.json` into one defect x layer table. `—` means that layer was not evaluated for that defect. Evaluator catches are graded at verdict level (every recorded review has `request_changes` with an important finding); the raw reviews do not say which seeded defect a finding describes, so no number beyond that is claimed. Tests: `python3 reference/scripts/coverage-matrix.test.py`. Since 2026-12-30 the script also prints a `boundaries` column, which stays `—` until the evaluation is run again; the table below is from 2026-12-29.
 
 | Defect | Module | local | property | formal | simulation | evaluator | Unique layer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -61,4 +76,4 @@ Command: `python3 reference/scripts/eval-reviewer.py --out reference/evaluation/
 
 ## Layer results
 
-Output is written to `layer-results.json`. The harness fails if the clean baseline fails or if any defect is missed by v2; expected-to-pass v1 detection is recorded, not hidden.
+Output is written to `layer-results.json`. Older files without `viable` and `boundaries_detected` can still be read. The harness fails if the clean baseline fails or if any defect is missed by v2; expected-to-pass v1 detection is recorded, not hidden.
