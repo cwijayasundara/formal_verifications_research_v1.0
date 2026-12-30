@@ -94,8 +94,8 @@ def blocking(plan: dict) -> list[str]:
 # --- brief ------------------------------------------------------------------
 
 # "\\" first: the others add it. "&" so no entity can stand for a hidden character, "<" and "[" so no comment,
-# tag or link can hide text, "`" and "~" so no code fence can swallow the words after it.
-ESCAPES = (("\\", "\\\\"), ("&", "&amp;"), ("<", "&lt;"), ("[", "\\["), ("`", "\\`"), ("~", "\\~"))
+# tag or link can hide text, "`" and "~" so no code fence can swallow the words after it, "|" so no table can rearrange them.
+ESCAPES = (("\\", "\\\\"), ("&", "&amp;"), ("<", "&lt;"), ("[", "\\["), ("`", "\\`"), ("~", "\\~"), ("|", "\\|"))
 
 
 def _shown(text: str) -> str:
@@ -118,7 +118,8 @@ def _items(value) -> list:
 def _requirement_lines(r: dict) -> list[str]:
     out = [f"### {_line(r.get('id'))}: {_line(r.get('statement'))}", "",
            f"- Risk: {_line(r.get('risk'))}",
-           f"- Checks: {', '.join(_line(c) for c in _items(r.get('checks')))}"]
+           f"- Checks: {', '.join(_line(c) for c in _items(r.get('checks')))}",
+           f"- May change: {', '.join(_line(f) for f in _items(r.get('files'))) or 'no file'}"]
     for e in _items(r.get("examples")):
         out.append("- Example: " + ("; ".join(f"{k} {_line(e.get(k))}" for k in EXAMPLE) if isinstance(e, dict) else _line(e)))
     state = r.get("stateful")

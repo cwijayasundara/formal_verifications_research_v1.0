@@ -11,11 +11,12 @@ How to write `PLAN.json` and `checks.json` for `/formal-verification:formalize-b
 | several users, or anything that changes over time | `stateful` | problems hide in the order of actions |
 | the same, at high risk and with a design that is hard to follow | `stateful` and `model` | the model tries every order within its bounds; the stateful test ties that to the code |
 | parts working together: server, database, files | `integration` | it uses the real parts |
-| a page | `browser` and `integration` | the browser check shows what a person sees; the integration test shows that tests notice changes in the server code |
-| a high-risk pure function, when a prover is installed | `proof` and `example` | it covers every input. Without a prover, use `property` |
+| a page | `browser` and `integration` | the browser check shows what a person sees; the integration test shows that tests notice changes in the server code. Without it, the server file counts as untested |
+| a high-risk pure function, when a prover is installed | `proof` and `example` | it covers every input. The example ties the proved file to a test, which it also needs. Without a prover, use `property` |
 
 - High risk needs at least one of `property`, `stateful`, `model` or `proof`.
-- A model alone cannot carry a requirement: it passes before the code exists and says nothing about the code. Give the requirement a test too.
+- A model alone cannot carry a requirement: it checks the design, not the code. Give the requirement a test too, or the best result is `PARTLY VERIFIED`.
+- Every Python and TypeScript file in the plan needs a test that runs it, whatever its checks are.
 - A prover is installed when `.tools/polyglot` exists in the project or above it. Proofs in this path cover Python and TypeScript functions. For Rust, build first and prove afterwards with `/formal-verification:formalize-spec`.
 
 ## The plan
@@ -102,8 +103,10 @@ This example still has an open decision, so its brief says "Not ready".
 - `inputs` lists the limits of whole-number inputs and the values where behaviour changes. The person sees them on the brief.
 - `stateful` with only one actor needs `single_actor_reason`.
 - `existing`: set it to `true` only when the behaviour works before the build, so its tests may pass early.
-- The brief does not show `files` or `entrypoint`. Put everything the person must agree to in the statement, the examples, the decisions or `out_of_scope`.
-- **What can be `VERIFIED`:** the check on test strength works for Python and TypeScript (`.py` and `.ts`). With another kind of code in the plan, such as `.html`, `.js` or `.rs`, the best result is `PARTLY VERIFIED`. Tell the person before they approve. A listed file with only constants or only types cannot pass that check, so put those beside the code that uses them.
+- **`files`** is on the brief as "May change". List every file the build changes, also a README or a lock file such as `package-lock.json`: a changed file that no requirement lists is an error when it is code, and otherwise makes the result `PARTLY VERIFIED`.
+- Give code files no test-like name or folder, such as `test_mode.py` or `spec/`: the guard takes those for tests, so `plan-coder` could not write them.
+- The brief does not show `entrypoint`. Put everything the person must agree to in the statement, the examples, the decisions or `out_of_scope`.
+- **What can be `VERIFIED`:** the check on test strength works for Python and TypeScript (`.py` and `.ts`). With another kind of code in the plan, such as `.html`, `.js` or `.rs`, the best result is `PARTLY VERIFIED`. Tell the person before they approve. A file with only types needs no test. A file with only constants needs a test that loads it.
 
 ## The checks
 
@@ -130,4 +133,38 @@ This example still has an open decision, so its brief says "Not ready".
 | `tlc` | `model` | one `.tla` file that names the requirement, and a `.cfg` with at least one `INVARIANT` or `PROPERTY` |
 | `prove` | `proof` | its only path is `verification/<name>/PLAN.json`; the coder writes the contract beside the function |
 
-A `property` or `stateful` check needs a file that uses Hypothesis, fast-check, proptest or a seeded `random.Random(7)`. Keep tests and models in a folder named `tests`.
+A `property` or `stateful` check needs a file that uses Hypothesis, fast-check, proptest or a seeded `random.Random(7)`. Keep tests, models and test data in a folder named `tests`.
+
+- **Put property and example tests in separate files.** A file counts as property evidence when it makes up inputs, so a plain example in the same file would count as one too.
+- **Every requirement needs a test that compares a result.** A test that only stops with an error when the code is wrong does not count.
+- **A lock covers the whole `tests` folder,** because a helper can change what a test means. When a second plan adds tests there, lock the first plan again with that as the reason.
+
+## The check in CI
+
+A local result can be changed by hand. This workflow runs the same check on a pull request and also needs a GitHub review by the person who approved the plan. `verification/approvers.json` on the branch the pull request goes into says which GitHub login belongs to which name.
+
+```yaml
+name: verify
+on: [pull_request, pull_request_review]
+permissions: {contents: read, pull-requests: read}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REVIEWS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews
+      BASE: origin/${{ github.event.pull_request.base.ref }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0}   # all history: the locks and the base branch are read from it
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      # install the project's own tools here, and put a copy of this plugin in $RUNNER_TEMP/plugin, outside the project
+      - run: gh api "$REVIEWS" --paginate > "$RUNNER_TEMP/reviews.json"
+      - run: python3 "$RUNNER_TEMP/plugin/scripts/verify.py" run --root . --name seats --ci --base "$BASE" --pr-reviews "$RUNNER_TEMP/reviews.json" --pr-head "$HEAD" --pr-author "$AUTHOR"
+```
+
+- `--base` is the branch the pull request goes into. Only what differs from it counts as changed, so work merged from it is not held against the pull request.
+- A branch can be rewritten, so git cannot show that the tests came first. The reviewer reads the tests, and also any change to this workflow.

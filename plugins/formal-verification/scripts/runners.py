@@ -54,24 +54,24 @@ def tag(suite, file):                                # an inherited test belongs
     for test in each(suite): test._fv_file = str(file)
     return suite
 def save():
-    pathlib.Path(report).write_text(json.dumps([[name, outcome, file, lost] for (name, file), (outcome, lost) in found.items()]))
-def note(test, outcome, err=None):
+    pathlib.Path(report).write_text(json.dumps([[name, outcome, file, lost, bool(more)] for (name, file), (outcome, lost, *more) in found.items()]))
+def note(test, outcome, err=None, asserted=False):
     test = getattr(test, "test_case", test)
     name, module = test.id(), type(test).__module__
     file = getattr(test, "_fv_file", None) or getattr(sys.modules.get(module), "__file__", None) or ""
     lost = module == "unittest.loader" or bool(err) and issubclass(err[0], (ImportError, SyntaxError))
     old = found.get((name, file), ["passed", False])
-    found[name, file] = [max(old[0], outcome, key=rank.index), old[1] or lost]
+    found[name, file] = [max(old[0], outcome, key=rank.index), old[1] or lost, *(old[2:] or [True] * asserted)]
 class Result(unittest.TextTestResult):
     def addSuccess(self, test): super().addSuccess(test); note(test, "passed")
-    def addFailure(self, test, err): super().addFailure(test, err); note(test, "failed", err)
+    def addFailure(self, test, err): super().addFailure(test, err); note(test, "failed", err, True)
     def addError(self, test, err): super().addError(test, err); note(test, "failed", err)
     def addSkip(self, test, reason): super().addSkip(test, reason); note(test, "skipped")
     def addExpectedFailure(self, test, err): super().addExpectedFailure(test, err); note(test, "skipped")
-    def addUnexpectedSuccess(self, test): super().addUnexpectedSuccess(test); note(test, "failed")
+    def addUnexpectedSuccess(self, test): super().addUnexpectedSuccess(test); note(test, "failed", None, True)
     def addSubTest(self, test, subtest, err):
         super().addSubTest(test, subtest, err)
-        if err is not None: note(test, "failed", err)
+        if err is not None: note(test, "failed", err, issubclass(err[0], test.failureException))
 class Runner(unittest.TextTestRunner):
     resultclass = Result
     def run(self, test):
@@ -114,12 +114,13 @@ print("\\n".join(broken), file=sys.stderr)
 sys.exit(0 if ok else 1)
 '''
 # One JSON line per test. Unlike the built-in reports it says what is a suite, so an empty suite is not a test.
-NODE_REPORTER = '''export default async function* (events) {
+NODE_REPORTER = '''const said = (e) => e && (e.code === 'ERR_ASSERTION' || /AssertionError/.test(`${e.name} ${e.message} ${e.stack}`) || said(e.cause));
+export default async function* (events) {
   const above = [];
   for await (const { type, data: d } of events) {
     if (type === 'test:start') { above.length = d.nesting; above.push(d.name); }
     else if (type === 'test:pass' || type === 'test:fail') yield JSON.stringify({ names: [...above.slice(0, d.nesting), d.name],
-      suite: d.details?.type === 'suite', failed: type === 'test:fail', file: d.entryFile ?? d.file ?? '',
+      suite: d.details?.type === 'suite', failed: type === 'test:fail', asserted: Boolean(said(d.details?.error)), file: d.entryFile ?? d.file ?? '',
       skipped: [d.skip, d.todo].some((x) => x === true || typeof x === 'string') }) + '\\n';
     else if (type === 'test:diagnostic' && !d.file && /^tests [0-9]+$/.test(d.message)) yield JSON.stringify({ total: +d.message.slice(6) }) + '\\n';
   }
@@ -323,9 +324,18 @@ def command(check: dict, root: pathlib.Path) -> list[str]:
 
 # --- reading reports --------------------------------------------------------
 
-def _test(name: str, outcome: str, extra: str = "", file: str = "", lost: bool = False) -> dict:
-    """One test. "file" is where it came from; "lost" means it failed only because code could not be loaded."""
-    return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name} {extra}"), "file": file, "lost": lost}
+def _test(name: str, outcome: str, extra: str = "", file: str = "", lost: bool = False, title: str | None = None, asserted: bool | None = None) -> dict:
+    """One test. "file" is where it came from; "lost" means it failed only because code could not be loaded.
+
+    title is the name without the file, because a file's name says nothing about a test. "asserted" tells a failed
+    check of a result from a crash; None when the tool does not say.
+    """
+    return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name if title is None else title} {extra}"), "file": file, "lost": lost, "asserted": asserted}
+
+
+def _title(name: str, module: str) -> str:
+    """A dotted test name without its file and the folders before it."""
+    return re.sub(rf"^(.*? \()?(?:\w+\.)*?{re.escape(module)}(?:\.|$)", lambda m: m[1] or "", name)
 
 
 def _pytest_file(name: str, root: pathlib.Path, paths: list[str]) -> str:
@@ -338,11 +348,15 @@ def _pytest_file(name: str, root: pathlib.Path, paths: list[str]) -> str:
 
 def _pytest_tests(xml: str, root: pathlib.Path, paths: list[str]) -> list[dict]:
     out = []
+    failed_check = re.compile(r"(?:failed on \w+ with \")?(?:AssertionError|assert |Failed: )")
     for case in ET.fromstring(xml).iter("testcase"):
         bad = [e for tag in ("failure", "error") for e in case.findall(tag)]
         outcome = "failed" if bad else "skipped" if case.find("skipped") is not None else "passed"
-        out.append(_test("::".join(filter(None, (case.get("classname"), case.get("name")))), outcome,
-                         file=_pytest_file(case.get("classname") or case.get("name") or "", root, paths),
+        where, name = case.get("classname") or "", case.get("name") or ""
+        file = _pytest_file(where or name, root, paths)
+        out.append(_test("::".join(filter(None, (where, name))), outcome, file=file,
+                         title=f"{_title(where, pathlib.PurePosixPath(file).stem) if file.endswith('.py') else where}::{name}" if where else "",
+                         asserted=any(failed_check.match(m) or "ExceptionGroup" in m and "AssertionError" in (e.text or "") for e in bad for m in [e.get("message") or ""]),
                          lost=any(NOT_LOADED.match(e.get("message") or "") for e in bad)))
     return out
 
@@ -360,7 +374,7 @@ def _node_tests(report: str, root: pathlib.Path) -> list[dict]:
         except (OSError, ValueError):
             whole_file = False
         if outcome != "passed" or not (e["suite"] or whole_file):
-            out.append(_test(" > ".join(e["names"]), outcome, file=e["file"], lost=whole_file))
+            out.append(_test(" > ".join(e["names"]), outcome, file=e["file"], lost=whole_file, title="" if whole_file else None, asserted=e["asserted"]))
     if ran != total:
         raise ValueError("the tests and the total disagree")
     return out
@@ -407,7 +421,9 @@ def _playwright_tests(report: dict) -> list[dict]:
                 outcome = "skipped" if status == "skipped" or (status == "expected" and t.get("expectedStatus") != "passed") else \
                     "passed" if status == "expected" else "failed"
                 name = " > ".join([*above, str(spec.get("title"))]) + (f" [{t['projectName']}]" if t.get("projectName") else "")
-                out.append(_test(name, outcome, " ".join(map(str, spec.get("tags") or [])), file))
+                said = [ANSI.sub("", str(e.get("message"))) for r in t.get("results") or [] for e in [*(r.get("errors") or []), r.get("error")] if e]
+                out.append(_test(name, outcome, " ".join(map(str, spec.get("tags") or [])), file, title=" > ".join([*above[1:], str(spec.get("title"))]),
+                                 asserted=any("expect(" in m or "AssertionError" in m for m in said) if said else None))
         for inner in suite.get("suites") or []:
             walk(inner, above, file)
     for suite in report["suites"]:
@@ -734,7 +750,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     root = pathlib.Path(root).resolve()
     given = check if isinstance(check, dict) else {}
     result = {"id": given.get("id"), "runner": given.get("runner"), "kinds": given.get("kinds"), "command": [], "ok": False,
-              "problems": problems(check, root), "tests": [], "test_files": [], "counts": {"passed": 0, "failed": 0, "skipped": 0},
+              "problems": problems(check, root), "tests": [], "test_files": [], "asserted": [], "counts": {"passed": 0, "failed": 0, "skipped": 0},
               "duration_sec": 0.0, "output_tail": ""}
     if result["problems"]:
         return result
@@ -786,6 +802,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
             return result
     result["tests"] = [{k: t[k] for k in ("id", "outcome", "requirements")} for t in tests]
     result["test_files"] = [os.path.relpath((root / t["file"]).resolve(), root) if t["file"] else "" for t in tests]       # one for each test; empty when the tool does not say
+    result["asserted"] = [t.get("asserted") for t in tests]       # whether a failed test failed on a check of a result; None when the tool does not say
     result["counts"] = counts or {o: sum(t["outcome"] == o for t in result["tests"]) for o in result["counts"]}
     passed, failed, skipped = (result["counts"][o] for o in ("passed", "failed", "skipped"))
     if failed:
@@ -807,7 +824,9 @@ def _read(runner, paths, root, code, out, err, report, evidence=None) -> tuple[l
     if runner == "pytest":
         tests = _pytest_tests(report.read_text(), root, paths)
     elif runner == "unittest":
-        tests = [_test(name, outcome, file=file, lost=lost) for name, outcome, file, lost in json.loads(report.read_text())]
+        tests = [_test(name, outcome, file=file, lost=lost, asserted=asserted,
+                       title="" if name.startswith("unittest.loader.") or "/" in name or (root / name).is_file() else _title(name, pathlib.PurePath(file).stem))
+                 for name, outcome, file, lost, asserted in json.loads(report.read_text())]
     elif runner == "node-test":
         tests = _node_tests(report.read_text(), root)
     elif runner == "playwright":

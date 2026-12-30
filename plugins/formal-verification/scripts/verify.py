@@ -52,9 +52,12 @@ CONFIG = re.compile(r"(?:.*/)?(?:conftest\.py|\.?pytest\.(?:ini|toml)|pyproject\
 INSTALLED = ("node_modules", ".venv", "venv", ".tools", ".git", "site-packages")
 BUILT = {"__pycache__", "target", "dist", "build", "out", "coverage", "htmlcov", "playwright-report", "test-results", "blob-report", ".next", ".tox", ".nox",
          ".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis", ".claude"}
+# Prints a TypeScript file without its types.
+BARE = "process.stdout.write(require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync(process.argv[1], 'utf8')))"
 QUICK_PASSED = 3                                     # not 0, which means VERIFIED
 PROOF_NOTE = '"Proof" covers only the requirements with a proof check. Everything else was tested, not proved.'
-CI_NOTE = "This result was made in CI, from the files that were pushed."
+CI_NOTE = "This result was made in CI, from the files that were pushed. A branch can be rewritten, so git cannot show that the tests came before the code, " \
+    "or that nobody changed them on the way. Whoever reviews the pull request must also read the tests."
 LIMIT_NOTE = "This result was made on one computer, where files can be changed by hand. The same command in CI, with a GitHub review, is the real gate."
 BLIND_NOTE = "Code that is written to fool the checks can still pass: it can notice that it is being checked, or list the answers to the examples. " \
     "Property tests make that much harder. A test that fails very rarely can also slip through."
@@ -133,8 +136,20 @@ def is_test(path: str) -> bool:
 
 
 def is_code(path: str) -> bool:
-    """Whether the plan's coder writes this file, and not the test writer."""
-    return not is_test(path) and not path.endswith(SPECS) and not CONFIG.fullmatch(path)
+    """Whether a file in the plan is code to check. Its name does not matter: code called test_mode.py is still code."""
+    return not path.endswith(SPECS) and not CONFIG.fullmatch(path)
+
+
+def test_folders(root: pathlib.Path, checks: list[dict]) -> set[str]:
+    """The folders the lock covers completely."""
+    out = set()
+    for check in checks:
+        for path in (pathlib.PurePath(os.path.normpath(p)).as_posix() for p in check["paths"] if check["runner"] != "prove"):
+            out |= {path} if (root / path).is_dir() else set()
+            parts = pathlib.PurePosixPath(path).parts
+            top = next((i for i, p in enumerate(parts) if p.casefold() in guard.TEST_FOLDERS and (root / pathlib.PurePath(*parts[:i + 1])).is_dir()), None)
+            out |= {"/".join(parts[:top + 1])} if top is not None else set()
+    return out
 
 
 def locked_files(root: pathlib.Path, name: str, checks: list[dict]) -> set[str]:
@@ -144,14 +159,10 @@ def locked_files(root: pathlib.Path, name: str, checks: list[dict]) -> set[str]:
     the lock names the plan by its hash, which stays the same when somebody only adds a comment.
     """
     files, out = listed(root), {f"verification/{name}/checks.json"}
-    out |= {f for f in files if CONFIG.fullmatch(f)}
+    out |= {f for f in files if CONFIG.fullmatch(f) or any(under(f, d) for d in test_folders(root, checks))}
     for check in checks:
         for path in (pathlib.PurePath(os.path.normpath(p)).as_posix() for p in check["paths"] if check["runner"] != "prove"):
-            out |= {f for f in files if under(f, path)} if (root / path).is_dir() else {path}
-            parts = pathlib.PurePosixPath(path).parts
-            top = next((i for i, p in enumerate(parts) if p.casefold() in guard.TEST_FOLDERS and (root / pathlib.PurePath(*parts[:i + 1])).is_dir()), None)
-            if top is not None:
-                out |= {f for f in files if under(f, "/".join(parts[:top + 1]))}
+            out |= set() if (root / path).is_dir() else {path}
             if check["runner"] == "tlc":             # the model may use its neighbours, and an unnamed .cfg
                 out |= {f for f in files if f.endswith(SPECS) and pathlib.PurePosixPath(f).parent == pathlib.PurePosixPath(path).parent}
     return out
@@ -241,11 +252,17 @@ def changed_since(root: pathlib.Path, commits: list[str]) -> set[str]:
     return out
 
 
-def unplanned(root: pathlib.Path, name: str, plan: dict, tests: set[str], pr: dict | None) -> list[str]:
-    """Code files that changed anywhere in the project and that no plan a person approved lists."""
-    commits, planned = [plan["source_commit"]], core._listed(plan) | tests
-    if pr:
-        commits.append(core._git(root, "merge-base", pr["base"], "HEAD")[1].strip())
+def fork(root: pathlib.Path, pr: dict) -> str:
+    """The commit where the pull request left the branch it goes into."""
+    return core._git(root, "merge-base", pr["base"], "HEAD")[1].strip()
+
+
+def unplanned(root: pathlib.Path, name: str, plan: dict, tests: set[str], pr: dict | None) -> tuple[list[str], list[str]]:
+    """Files that changed anywhere in the project and that no plan a person approved lists: (what is wrong, what is not certain).
+
+    In CI only the pull request's own changes count, not work that was merged from the branch it goes into.
+    """
+    planned = core._listed(plan) | tests
     for path in sorted((root / "verification").glob("*/PLAN.json")):
         if path.parent.name != name:
             try:
@@ -254,8 +271,20 @@ def unplanned(root: pathlib.Path, name: str, plan: dict, tests: set[str], pr: di
                     planned |= core._listed(other)
             except (core.PlanError, AttributeError, KeyError, TypeError, ValueError):
                 continue                             # a plan nobody can read excuses nothing
-    return [f"{f} changed, and no approved requirement lists it. Undo the change, or ask for a new plan" for f in sorted(changed_since(root, commits) - planned)
-            if pathlib.PurePosixPath(f).suffix in CODE and not (f.startswith("verification/") and f.endswith(".html"))]      # those are the plan's own pages
+    bad, unsure = [], []
+    said = {f: (root / f).read_text(errors="replace") for f in sorted(tests) if not f.startswith("verification/") and (root / f).is_file()}
+    for f in sorted(changed_since(root, [fork(root, pr) if pr else plan["source_commit"]]) - planned):
+        inside, base = f.startswith("verification/"), pathlib.PurePosixPath(f).name
+        if pathlib.PurePosixPath(f).suffix in CODE:
+            if not (inside and f.endswith(".html")):     # those are the plan's own pages
+                bad.append(f"{f} changed, and no approved requirement lists it. Undo the change, or ask for a new plan")
+        elif not inside:
+            user = next((t for t, text in said.items() if re.search(rf"(?<![\w.-]){re.escape(base)}(?![\w-])", text)), None)
+            if user:
+                bad.append(f"{f} changed, and {user} names it. Put test data in the folder of the tests, so it is locked with them, or undo the change")
+            else:
+                unsure.append(f"{f} changed, and no approved requirement lists it. It is not code, so nothing here checked it. Read the change, or list the file in the plan")
+    return bad, unsure
 
 
 def hidden(root: pathlib.Path) -> list[str]:
@@ -324,8 +353,9 @@ def run_check(check: dict, root: pathlib.Path, timeout: float, prepare=None) -> 
             result = runners.run(check, copy, timeout, copy_env(root, copy, env))
             why = escaped(copy, python=bool(result["duration_sec"]) and check["runner"] in ("pytest", "unittest"))
             result["not_loaded"] = not_loaded(check, result, copy)
+            result["lost"] = sorted(i for f in result["not_loaded"] for i in load_ids(f, copy))
     except (CopyError, OSError) as exc:
-        result, why = {"id": check["id"], "runner": check["runner"], "kinds": check["kinds"], "command": [], "problems": [], "tests": [], "test_files": [],
+        result, why = {"id": check["id"], "runner": check["runner"], "kinds": check["kinds"], "command": [], "problems": [], "tests": [], "test_files": [], "asserted": [], "lost": [],
                        "counts": {"passed": 0, "failed": 0, "skipped": 0}, "duration_sec": 0.0, "output_tail": "", "not_loaded": []}, str(exc)
     if why:
         result["problems"].append(why)
@@ -337,6 +367,11 @@ def files_of(check: dict, root: pathlib.Path) -> list[str]:
     return [p.relative_to(root).as_posix() for p in runners._files(root, check["paths"]) if p.suffix != ".cfg"]
 
 
+def load_ids(file: str, copy: pathlib.Path) -> set[str]:
+    """What the tools call a test file that could not be loaded."""
+    return {file, str(copy / file), file.rpartition(".")[0].replace("/", ".")}
+
+
 def not_loaded(check: dict, result: dict, copy: pathlib.Path) -> list[str]:
     """The test files that could not be loaded, such as those that import code nobody has written."""
     files = files_of(check, copy)
@@ -346,7 +381,7 @@ def not_loaded(check: dict, result: dict, copy: pathlib.Path) -> list[str]:
             or check["runner"] == "playwright" and nothing and len(result["problems"]) > 1
         return files if broken else []
     failed = {t["id"] for t in result["tests"] if t["outcome"] == "failed"}
-    return [f for f in files if failed & {f, str(copy / f), f.rpartition(".")[0].replace("/", ".")}]
+    return [f for f in files if failed & load_ids(f, copy)]
 
 
 def text_ids(root: pathlib.Path, files: list[str]) -> set[str]:
@@ -446,9 +481,12 @@ def why_failed(result: dict) -> str:
 
 # --- lock -------------------------------------------------------------------
 
-def without_code(root: pathlib.Path, commit: str, keep: set[str]):
+def without_code(root: pathlib.Path, commit: str, keep: set[str], pr: dict | None = None):
     """Put the copy back to where the work started, apart from the tests, since the code may exist by now."""
-    changed = sorted(f for f in changed_since(root, [commit]) - keep if not f.startswith("verification/"))
+    changed = changed_since(root, [commit]) - keep
+    if pr:                                           # what came from the other branch is not this work
+        changed &= changed_since(root, [fork(root, pr)])
+    changed = sorted(f for f in changed if not f.startswith("verification/"))
 
     def prepare(copy: pathlib.Path) -> None:
         for rel in changed:
@@ -527,7 +565,8 @@ def lock(root: pathlib.Path, name: str, reason: str, timeout: float) -> int:
             raise Stop("the tests are already locked. Say why they changed: --reason TEXT")
         checks = read_checks(root, name)
         files, planned = locked_files(root, name, checks), core._listed(plan)
-        code = [f for f in sorted(files & planned) if is_code(f)]
+        folders = test_folders(root, checks)
+        code = [f for f in sorted(planned) if is_code(f) and (f in files or any(under(f, d) for d in folders))]
         if code:
             raise Stop(*(f"{f} is code the plan asks for, so it cannot be locked with the tests. Keep tests and specs in their own files" for f in code))
         early = [f"{f} can change which tests run, so it is locked with them. Write it before you lock the tests" for f in sorted(planned)
@@ -565,39 +604,46 @@ def fingerprint(root: pathlib.Path, files) -> tuple[str, dict]:
 
 
 def empty(path: pathlib.Path) -> bool:
-    """A file with nothing in it that runs, such as most __init__.py files, so there is nothing to change."""
+    """A file with nothing in it that runs, such as most __init__.py files or a file of types, so there is nothing to change."""
     try:
         text = path.read_text()
-        return not (test_gap.py_statements(text) if path.suffix == ".py" else text.strip())
-    except (OSError, ValueError, SyntaxError):
+        if path.suffix == ".py":
+            return not test_gap.py_statements(text)
+        done = subprocess.run(["node", "--no-warnings", "-e", BARE, str(path)], capture_output=True, text=True, timeout=60)
+        return done.returncode == 0 and not prove.code_mask(done.stdout).strip()
+    except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
         return False
 
 
 def main_lines(text: str) -> set[int]:
-    """The lines of if __name__ == "__main__", which no test can run without starting the program."""
-    return {n for node in ast.parse(text).body if isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
-            and "__name__" in ast.unparse(node.test) and "__main__" in ast.unparse(node.test) for n in range(node.lineno, node.end_lineno + 1)}
+    """The lines that only run when the file is started as a program: the body of if __name__ == "__main__", not its else."""
+    return {n for node in ast.parse(text).body if isinstance(node, ast.If) and ast.unparse(node.test) in ("__name__ == '__main__'", "'__main__' == __name__")
+            for n in range(node.lineno, node.body[-1].end_lineno + 1)}
 
 
-def unrun(rel: str, text: str, ran: set[int], functions: list[dict]) -> tuple[list[str], list[int]]:
-    """(functions no test calls, other lines no test runs)"""
+def unrun(rel: str, text: str, ran: set[int], functions: list[dict], before: str) -> tuple[list[str], list[str], list[int]]:
+    """(functions no test calls, those that were already there before the work started, other lines no test runs)"""
     python = rel.endswith(".py")
     skip = main_lines(text) if python else set()
     if python:                                       # helpers that only contracts call exist for the proof
         for f in functions:
             skip |= set(range(f["line"], f["end"] + 1)) if f["name"] in test_gap.spec_only(text) else set()
-    lost, lines = [], []
+    lost, old, lines = [], [], []
     for f in functions:
         if not f["called"] and f["line"] not in skip:
             if f["name"]:
-                lost.append(f"{rel}:{f['line']}: no test calls {f['name']}. Add a test for it, or remove it")
+                whole = "\n".join(text.split("\n")[f["line"] - 1:f["end"]])
+                if f"\n{whole}\n" in f"\n{before}\n":
+                    old.append(f"{rel}:{f['line']}: no test calls {f['name']}. It did not change since the work started, so nothing here says that it works")
+                else:
+                    lost.append(f"{rel}:{f['line']}: no test calls {f['name']}. Add a test for it, or remove it")
                 skip |= set(range(f["line"], f["end"] + 1))
             else:
                 lines.append(f["line"])
     for part in test_gap.py_statements(text) if python else test_gap.ts_lines(text):
         if not ran & set(part) and part[0] not in skip:
             lines.append(part[0])
-    return lost, sorted(set(lines))
+    return lost, old, sorted(set(lines))
 
 
 def emptied(rel: str, text: str, f: dict) -> str | None:
@@ -629,16 +675,17 @@ def emptied(rel: str, text: str, f: dict) -> str | None:
 class Strength:
     """Small changes to the planned code, each tried on a copy, and which requirements' tests noticed."""
 
-    def __init__(self, root, plan, checks, results, timeout):
-        self.root, self.plan, self.timeout = root, plan, timeout
+    def __init__(self, root, plan, code, checks, results, timeout):
+        self.root, self.plan, self.code, self.timeout = root, plan, code, timeout
         self.reqs = [r for r in plan["requirements"] if set(r["checks"]) & set(runners.TESTS)]
         self.checks = [(c, min(timeout, 10 + 5 * r["duration_sec"])) for c, r in zip(checks, results)
                        if set(c["kinds"]) & set(runners.TESTS) and c["runner"] != "cargo-test"]           # cargo runs no Python or TypeScript
-        self.caught = {r["id"]: 0 for r in self.reqs}
+        self.caught = {r["id"]: 0 for r in self.reqs}                  # by a failed check of a result
+        self.crashed = dict(self.caught)                               # by a test that only stopped with an error
         self.rows, self.unnoticed, self.failures, self.unsure, self.notes = [], [], [], [], []
 
     def files_of(self, r: dict) -> list[str]:
-        return [f for f in dict.fromkeys(r["files"]) if f.endswith(MEASURED) and is_code(f) and not empty(self.root / f)]
+        return [f for f in dict.fromkeys(r["files"]) if f in self.files]
 
     def attempt(self, rel: str, text: str) -> str:
         """caught, survived, stopped (it shows nothing) or unviable. One at a time, so two runs never fight over a port or a file."""
@@ -650,10 +697,13 @@ class Strength:
         status = "survived"
         for check, limit in self.checks:
             result = run_check(check, self.root, limit, lambda copy: (copy / rel).write_text(text))
-            if any(t["outcome"] == "failed" for t in result["tests"]):
-                status = "caught"                    # only a test that ran and failed counts
+            failed = {t["id"]: a for t, a in zip(result["tests"], result["asserted"]) if t["outcome"] == "failed" and t["id"] not in result["lost"]}
+            if failed:
+                status = "caught"                    # only a test that ran and failed counts, not a file that did not load
                 for r in self.reqs:
-                    self.caught[r["id"]] += any(t["outcome"] == "failed" for t in tests_of(r, check, result, self.root))
+                    mine = [failed[t["id"]] for t in tests_of(r, check, result, self.root) if t["id"] in failed]
+                    self.caught[r["id"]] += any(a is not False for a in mine)       # None: the tool does not say
+                    self.crashed[r["id"]] += bool(mine)
                 if all(self.caught.values()):
                     break
             elif not result["ok"] and status == "survived":
@@ -669,7 +719,9 @@ class Strength:
             return test_gap.coverage(self.root, made, files, commands, self.timeout, functions), functions
 
     def measure(self) -> None:
-        files = sorted({f for r in self.reqs for f in self.files_of(r)})
+        bare = {f for f in self.code if f.endswith(MEASURED) and empty(self.root / f)}
+        self.notes += [f"{f} holds only types, so there is nothing in it to test" for f in sorted(bare) if f.endswith(".ts") and (self.root / f).read_text().strip()]
+        files = self.files = sorted(f for f in self.code if f.endswith(MEASURED) and f not in bare)
         if not files:
             return
         if not self.checks:
@@ -683,7 +735,7 @@ class Strength:
         tried = {}
         for rel in files:
             if hits[rel] is None:
-                self.failures.append(f"{rel}: no test loads this file. Add a test that uses it")
+                self.failures.append(f"{rel}: no test loads this file. Add a test that uses it. A browser check, a model or a proof does not count here")
                 continue
             tried[rel] = self.one_file(rel, hits[rel], functions[rel])
         for r in self.reqs:
@@ -694,8 +746,10 @@ class Strength:
     def one_file(self, rel: str, ran: set[int], functions: list[dict]) -> int:
         """Returns how many changes showed something."""
         text = (self.root / rel).read_text()
-        lost, lines = unrun(rel, text, ran, functions)
+        code, before = core._git(self.root, "show", f"{self.plan.get('source_commit')}:./{rel}")
+        lost, old, lines = unrun(rel, text, ran, functions, before if code == 0 else "")
         self.failures += lost
+        self.notes += old
         if lines:
             self.unsure.append(f"{rel}: no test runs line{'s' * (len(lines) > 1)} {', '.join(map(str, lines))}. Add a test, or remove {'them' if len(lines) > 1 else 'it'}")
         skip = main_lines(text) if rel.endswith(".py") else set()
@@ -734,7 +788,9 @@ class Strength:
                 self.attempt(rel, new)
                 if self.caught[r["id"]]:
                     return
-        if some or tried:
+        if self.crashed[r["id"]]:
+            self.failures.append(f"{r['id']}: no test that names it checks a result. They only stop with an error when the code is changed. Make one compare the result with what the plan says")
+        elif some or tried:
             self.failures.append(f"{r['id']}: its tests still pass when the code is changed, so they do not show that it works. Make a test that names {r['id']} check the result")
         else:
             self.notes.append(f"{r['id']}: its files hold no function to change, so nothing shows how strong its tests are")
@@ -801,12 +857,14 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
             failures += found
         tests = set(locked["files"]) if locked else set()
         planned = sorted(core._listed(plan))
-        code = [f for f in planned if is_code(f)]
+        code = [f for f in planned if is_code(f) and f not in tests]          # what the lock covers was checked above
         out["files_sha256"], out["files"] = fingerprint(root, tests | set(planned))
         failures += [f"{f} is in the plan and does not exist. Write it, or ask for a new plan" for f in planned if not (root / f).is_file()]
         failures += hidden(root)
         if plan.get("source_commit"):
-            failures += unplanned(root, name, plan, tests | (locked_files(root, name, checks) if checks else set()), pr)
+            found, unsure = unplanned(root, name, plan, tests | (locked_files(root, name, checks) if checks else set()), pr)
+            failures += found
+            out["unsure"] += unsure
         found, unsure = ignored(root, code)
         failures += found
         out["unsure"] += unsure
@@ -816,7 +874,7 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
             failures += [f"{t} was there when the tests were locked, and did not run and pass now" for t in gone]
         if pr is not None and locked and plan.get("source_commit"):
             try:
-                red_run(plan, checks, root, timeout, without_code(root, plan["source_commit"], tests))
+                red_run(plan, checks, root, timeout, without_code(root, plan["source_commit"], tests, pr))
             except Stop as exc:
                 failures += [f"without the new code: {x}" for x in exc.args]
         out["checks"] = [{k: r[k] for k in ("id", "runner", "kinds", "ok", "problems", "counts", "duration_sec", "tests", "output_tail")} for r in results]
@@ -826,17 +884,19 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
         if failures:
             out["strength_skipped"] = "Test strength was not measured, because something above failed first."
         else:
-            power = Strength(root, plan, checks, results, timeout)
+            power = Strength(root, plan, code, checks, results, timeout)
             power.measure()
             out["strength"], out["unnoticed"], out["notes"] = power.rows, power.unnoticed, power.notes
             failures += power.failures
             out["unsure"] += power.unsure
+        out["unsure"] += [f"{f}: test strength cannot be measured for this kind of file, only for Python and TypeScript" for f in code if not f.endswith((*PLAIN, *MEASURED))]
         for r in plan["requirements"]:
             if set(r["checks"]) & set(runners.TESTS):
-                out["unsure"] += [x for f in r["files"] if is_code(f) and not f.endswith((*PLAIN, *MEASURED)) for x in
-                                  [f"{f}: test strength cannot be measured for this kind of file, only for Python and TypeScript"] if x not in out["unsure"]]
-            elif "browser" in r["checks"]:
+                continue
+            if "browser" in r["checks"]:
                 out["unsure"].append(f"{r['id']}: strength not measured, because only a browser check covers it")
+            elif "proof" not in r["checks"]:
+                out["unsure"].append(f"{r['id']}: the model checks the design, not this code. Add a test that names {r['id']}")
             else:
                 out["notes"].append(f"{r['id']} is left to the {' and '.join(r['checks'])} check, so test strength says nothing about it")
         why = approval(plan, root, name, pr)
@@ -940,6 +1000,15 @@ def quick(root: pathlib.Path, name: str, timeout: float) -> int:
     return 1 if bad or not results else QUICK_PASSED
 
 
+def clean_env(root: pathlib.Path) -> None:
+    """Take out the settings that can change what the checks load, such as a PYTHONPATH that leads outside the project."""
+    for key in [k for k in os.environ if runners.DROPPED.fullmatch(k)]:
+        del os.environ[key]
+    paths = [p for p in os.environ.pop("PYTHONPATH", "").split(os.pathsep) if p and (root / p).resolve().is_relative_to(root)]
+    if paths:
+        os.environ["PYTHONPATH"] = os.pathsep.join(paths)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="do", required=True)
@@ -959,6 +1028,7 @@ def main() -> int:
         p.add_argument("--pr-author", help="login that opened the pull request")
     args = parser.parse_args()
     root = pathlib.Path(args.root).resolve()
+    clean_env(root)
     if args.do == "lock":
         return lock(root, args.name, args.reason, args.timeout)
     given = (args.base, args.pr_reviews, args.pr_head, args.pr_author)

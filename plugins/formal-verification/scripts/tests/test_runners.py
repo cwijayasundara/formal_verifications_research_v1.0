@@ -457,7 +457,7 @@ class RunnerCase(unittest.TestCase):
 
     def go(self, runner, *paths, timeout=60, **kw):
         res = runners.run(self.check(runner, *paths, **kw), self.root, timeout)
-        self.assertEqual(set(res), {"id", "runner", "kinds", "command", "ok", "problems", "tests", "test_files", "counts", "duration_sec", "output_tail"})
+        self.assertEqual(set(res), {"id", "runner", "kinds", "command", "ok", "problems", "tests", "test_files", "asserted", "counts", "duration_sec", "output_tail"})
         self.assertEqual(res["ok"], not res["problems"])
         return res
 
@@ -655,6 +655,16 @@ class UnittestRunnerTests(RunnerCase):
         self.assertEqual(sorted(r for t in res["tests"] for r in t["requirements"]), ["R1", "R2"])
 
 
+    def test_a_failed_check_is_told_from_a_crash_and_a_name_from_a_path(self):
+        rel = self.write_tests("    def test_R1_a(self): self.assertEqual(1, 2)\n    def test_R1_b(self): raise OSError\n    def test_R1_c(self):\n"
+                               "        with self.subTest(): self.fail()\n    def test_R1_d(self):\n        with self.subTest(): raise OSError\n", "tests/test_R7_x.py")
+        res = self.go("unittest", rel)
+        self.assertEqual({t["id"][-1]: a for t, a in zip(res["tests"], res["asserted"])}, {"a": True, "b": False, "c": True, "d": False})
+        self.assertEqual([t["requirements"] for t in res["tests"]], [["R1"]] * 4)
+        res = self.go("unittest", self.put("tests/test_R7_y.py", "import nowhere\n"))
+        self.assertEqual([t["requirements"] for t in res["tests"]], [[]])
+
+
 class NodeRunnerTests(RunnerCase):
     HEAD = "import test, { describe, it } from 'node:test';\nimport assert from 'node:assert';\n"
 
@@ -696,7 +706,29 @@ class NodeRunnerTests(RunnerCase):
         self.fails(self.go("node-test", self.write_tests("test('a', () => { while (true); });\n"), timeout=2), "longer than 2 seconds")
 
 
+    def test_a_failed_check_is_told_from_a_crash_and_a_name_from_a_path(self):
+        rel = self.write_tests("test('R1 a', () => assert.equal(1, 2));\ntest('R1 b', () => { null.x });\n", "R7.test.mjs")
+        res = self.go("node-test", rel)
+        self.assertEqual(res["asserted"], [True, False])
+        res = self.go("node-test", self.put("R7.test.mjs", "import './nowhere.mjs';\n"))
+        self.assertEqual([t["requirements"] for t in res["tests"]], [[]])
+
+
 class RecordedRunnerTests(RunnerCase):
+    def test_a_failed_check_is_told_from_a_crash_and_a_name_from_a_path(self):
+        row = '<testcase classname="tests.test_R7_a" name="%s"><%s message="%s">%s</%s></testcase>'
+        report = "<testsuites><testsuite>" + row % ("test_R1", "failure", "assert 1 == 2", "", "failure") + row % ("test_R1b", "failure", "AssertionError: 3 != 4", "", "failure") \
+            + row % ("test_R2", "failure", "OSError: gone", "x.py:3: OSError", "failure") + '<testcase classname="" name="tests.test_R7_a"><error message="collection failure">ImportError</error></testcase>' \
+            + "</testsuite></testsuites>"
+        res = self.recorded("pytest", self.put("tests/test_R7_a.py"), code=1, report=report)
+        self.assertEqual(res["asserted"], [True, True, False, False])
+        self.assertEqual([t["requirements"] for t in res["tests"]], [["R1"], [], ["R2"], []])
+        test = lambda title, text: {"title": title, "tests": [{"status": "unexpected", "expectedStatus": "passed", "results": [{"errors": [{"message": text}]}]}]}  # noqa: E731
+        rel = self.put("tests/R7.spec.js")
+        res = self.recorded("playwright", rel, code=1, kinds=("browser",), report=self.playwright(suites=[{"title": rel, "file": rel, "specs": [
+            test("R1", "Error: \x1b[2mexpect(\x1b[22mpage).toHaveTitle() failed"), test("R2", "TypeError: null")]}]))
+        self.assertEqual((res["asserted"], [t["requirements"] for t in res["tests"]]), ([True, False], [["R1"], ["R2"]]))
+
     def test_pytest(self):
         rel = self.put("test_a.py")
         with mock.patch.dict("os.environ", {"PYTEST_ADDOPTS": "-k nothing"}):

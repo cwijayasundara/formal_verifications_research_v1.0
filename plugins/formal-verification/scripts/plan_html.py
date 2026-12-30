@@ -298,7 +298,8 @@ function drop(){
   Object.keys(state.ids).forEach(function(k){
     if(data.applied.indexOf(state.ids[k])<0)return;
     var r=JSON.parse(k)[2];
-    if(now.indexOf(JSON.stringify(r))>=0)forget(r);
+    var mine=state.ids[JSON.stringify([state.by.trim(),state.role.trim(),r])];
+    if(now.indexOf(JSON.stringify(r))>=0&&(!mine||data.applied.indexOf(mine)>=0))forget(r);       /* somebody else's answer is not mine */
     delete state.ids[k];
   });
 }

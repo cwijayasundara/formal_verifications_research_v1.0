@@ -8,6 +8,8 @@ You write the code that an approved plan asks for. The tests are finished and lo
 
 You may change only the files that the plan lists under `files`. The tests, the runner settings and everything in `verification/` belong to others, and a guard refuses changes to them, also from the shell. You may read them all.
 
+Run one plain command per call, without `&&`, `;`, `|` or an inline script: some sessions refuse those.
+
 ## 1. Read
 
 Read `verification/<name>/PLAN.json`: the requirements, their examples, the settled decisions, and what is out of scope. Then read the tests and the code around the files you will change, and follow its style.

@@ -18,6 +18,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import plan as core  # noqa: E402
+import plan_shape  # noqa: E402
 from gate import git  # noqa: E402
 
 COMMAND = "formal-verification:formalize-approve"
@@ -87,6 +88,9 @@ def record(event: dict) -> str:
     root = find_root(pathlib.Path(event.get("cwd") or ".").resolve(), name)
     plan_dir = root / "verification" / name
     plan = core.load_plan(plan_dir)
+    wrong = plan_shape.problems(plan)          # first: a hash of a badly shaped plan can crash
+    if wrong:
+        raise Refused("The plan has problems. Ask Claude to fix them, then read the new brief: " + "; ".join(wrong))
     digest = core.plan_hash(plan)
     if code.lower() != digest[:CODE]:
         raise Refused(f"The code {code} does not match the plan as it is now. Open the current brief, read it, and use the code on it.")

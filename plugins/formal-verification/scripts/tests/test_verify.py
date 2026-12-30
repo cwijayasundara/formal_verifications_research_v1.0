@@ -2,6 +2,8 @@
 """Tests for the one command that rechecks everything, each on a small real project in a real git repository."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import pathlib
@@ -382,7 +384,7 @@ class TrickTests(Case):
         for rel in ("lib/rules.py", "src/rules.mts", "tools/run.sh", "public/page.html", "docs/notes.md"):
             self.write(rel, "")
         self.verdict("NOT VERIFIED", *(f"{rel} changed, and no approved requirement lists it" for rel in ("lib/rules.py", "src/rules.mts", "tools/run.sh", "public/page.html")))
-        self.assertNotIn("notes.md", self.out)
+        self.assertIn("docs/notes.md changed", " ".join(self.result["unsure"]))
 
     def test_another_plan_excuses_a_file_only_when_a_person_approved_it(self):
         self.built()
@@ -497,7 +499,125 @@ class TrickTests(Case):
         self.assertEqual(json.loads((self.pdir / "RESULT.json").read_text())["verdict"], "OUT OF DATE")
 
 
+    def test_planned_code_with_a_test_like_name(self):
+        for rel in ("src/test_mode.py", "src/spec/rules.py"):
+            with self.subTest(rel):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.built(STRONG, RIGHT, requirement(files=["src/shipping.py", rel]))
+                self.write(rel, "def refund(total):\n    return total * 99 - 7\n")
+                self.verdict("NOT VERIFIED", f"{rel}: no test loads this file")
+
+    def test_a_crash_while_loading_is_nobodys_catch(self):
+        self.start(requirement(), requirement(id="R2", statement="Refunds are paid in full"), checks=[{**UNIT, "paths": ["tests/test_shipping.py", "tests/test_R2_refund.py"]}])
+        self.write("tests/test_shipping.py", STRONG)
+        self.write("tests/test_R2_refund.py", "# R2\nimport unittest\nimport shipping\nclass T(unittest.TestCase):\n    def test_refund(self): pass\n")
+        self.lock()
+        self.write("src/shipping.py", "def _limit():\n    return 5000\nLIMIT = _limit() * 1\ndef shipping_fee(total):\n    return 0 if total >= LIMIT else 500\n")
+        self.verdict("NOT VERIFIED", "R2 needs example evidence")
+        self.write("tests/test_R2_refund.py", (self.root / "tests/test_R2_refund.py").read_text().replace("test_refund", "test_R2_refund"))
+        self.lock("--reason", "the name")
+        self.write("src/shipping.py", "def _limit():\n    return 5000 // 1\nLIMIT = 10 ** 6 // _limit() * 25\ndef shipping_fee(total):\n    return 0 if total >= LIMIT else 500\n")
+        self.verdict("NOT VERIFIED", "R2: ")
+
+    def test_a_crash_does_not_show_that_a_result_is_checked(self):
+        test = "import unittest\nfrom greet import greet\nclass T(unittest.TestCase):\n    def test_R1(self): greet('Al')\n"
+        self.start(requirement(files=["src/greet.py"]))
+        self.write("tests/test_shipping.py", test)
+        self.lock()
+        self.write("src/greet.py", "def greet(name):\n    return 'Goodbye, ' + name\n")
+        self.verdict("NOT VERIFIED", "R1: no test that names it checks a result")
+
+    def test_a_model_says_nothing_about_the_code(self):
+        model = requirement(id="R2", statement="Refunds are paid once", checks=["model"], files=["src/refund.py"], existing=True)
+        tlc = {"id": "m", "runner": "tlc", "kinds": ["model"], "paths": ["model/Refund.tla"]}
+        self.start(requirement(), model, checks=[UNIT, tlc])
+        self.write("model/Refund.tla", "\\* R2\n")
+        self.write("model/Refund.cfg", "INVARIANT Ok\n")
+        self.write("tests/test_shipping.py", STRONG)
+        real = verify.runners.run
+
+        def run(check, *args):                       # what TLC reports for a model that holds
+            if check["runner"] != "tlc":
+                return real(check, *args)
+            return {**{k: check[k] for k in ("id", "runner", "kinds")}, "command": [], "ok": True, "problems": [], "output_tail": "", "duration_sec": 1.0,
+                    "counts": {"passed": 1, "failed": 0, "skipped": 0}, "tests": [{"id": "model/Refund.tla", "outcome": "passed", "requirements": []}],
+                    "test_files": [""], "asserted": [None]}
+        with mock.patch.object(verify.runners, "run", run), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(verify.lock(self.root, "demo", "", 60), 0)
+            self.write("src/shipping.py", RIGHT)
+            self.write("src/refund.py", "def refund(total):\n    return total * 99 - 7\n")
+            result = verify.judge(self.root, "demo", 60, None)
+        self.assertEqual(result["verdict"], "NOT VERIFIED")
+        self.assertTrue(any("src/refund.py: no test loads this file" in f for f in result["failures"]), result["failures"])
+        self.assertTrue(any(u.startswith("R2: the model checks the design, not this code") for u in result["unsure"]), result["unsure"])
+
+    def test_test_data_outside_the_test_folder(self):
+        cases = "[[0, 500], [4999, 500], [5000, 0], [5001, 0]]"
+        self.start(files={"data/cases.json": cases})
+        self.write("tests/test_shipping.py", "import json, unittest\nfrom shipping import shipping_fee\nclass T(unittest.TestCase):\n    def test_R1(self):\n"
+                                             "        for t, f in json.load(open('data/cases.json')): self.assertEqual(shipping_fee(t), f)\n")
+        self.lock()
+        self.write("src/shipping.py", RIGHT)
+        self.write("notes ü.txt", "x")
+        self.verdict("PARTLY VERIFIED", "notes ü.txt changed, and no approved requirement lists it")
+        self.write("data/cases.json", cases.replace("[5000, 0]", "[5002, 0]"))
+        self.verdict("NOT VERIFIED", "data/cases.json changed, and tests/test_shipping.py names it")
+
+    def test_a_python_path_from_outside(self):
+        self.built(code=WRONG)
+        (self.top / "out").mkdir()
+        (self.top / "out/sitecustomize.py").write_text("import unittest\nunittest.TestCase.assertEqual = lambda *a: None\n")
+        with mock.patch.dict(os.environ, {"PYTHONPATH": str(self.top / "out")}):
+            self.verdict("NOT VERIFIED", "check unit: 1 failed")
+
+    def test_only_the_main_block_itself_is_exempt(self):
+        for guard_line, tail in (("if __name__ != '__main__':", ""), ("if __name__ == '__main__':\n    pass\nelse:", ""), ("if __name__ == '__main__' or True:", "")):
+            with self.subTest(guard_line):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.built(code=RIGHT + guard_line + "\n    def refund(total):\n        return total * 99 - 7\n")
+                self.verdict("NOT VERIFIED", "no test calls refund")
+
+    def test_a_branch_that_was_rewritten_is_not_vouched_for(self):
+        self.built(files=APPROVERS)
+        self.ci("A branch can be rewritten", "read the tests", want=0)
+
+    def test_work_merged_from_the_base_branch_is_not_the_pull_requests(self):
+        self.built(files={**APPROVERS, "lib/other.py": "A = 1\n"})
+        self.commit()
+        mine = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        self.git("checkout", "-q", "base")
+        self.write("lib/other.py", "A = 2\n")
+        self.commit()
+        self.git("checkout", "-q", mine)
+        self.git("merge", "-q", "--no-edit", "base")
+        self.ci(want=0)
+        self.write("lib/other.py", "A = 3\n")
+        self.ci("lib/other.py changed, and no approved requirement lists it")
+
+
 class HonestTests(Case):
+    def test_an_old_function_nobody_touched_is_noted(self):
+        old = "def legacy(a):\n    if a > 3:\n        return a * 2\n    return a\n\n"
+        self.start(files={"src/shipping.py": old})
+        self.write("tests/test_shipping.py", STRONG)
+        self.lock()
+        self.write("src/shipping.py", old + RIGHT)
+        self.verdict("VERIFIED", "src/shipping.py:1: no test calls legacy. It did not change")
+        self.write("src/shipping.py", old.replace("* 2", "* 3") + RIGHT)
+        self.verdict("NOT VERIFIED", "src/shipping.py:1: no test calls legacy. Add a test")
+
+    def test_a_file_with_only_types(self):
+        self.start(requirement(files=["src/fee.ts", "src/types.ts"]), checks=[{"id": "ts", "runner": "node-test", "kinds": ["example"], "paths": ["tests/fee.test.ts"]}])
+        self.write("tests/fee.test.ts", FEE_TEST)
+        self.lock()
+        self.write("src/fee.ts", "import type { Cents } from './types.ts';\n" + FEE_TS.replace("number", "Cents"))
+        self.write("src/types.ts", "// Money.\nexport type Cents = number;\nexport interface Order {\n  total: Cents;\n}\n")
+        self.verdict("VERIFIED", "src/types.ts holds only types")
+        self.write("src/types.ts", "export type Cents = number;\nexport const limit = 5000;\n")
+        self.verdict("NOT VERIFIED", "src/types.ts: no test loads this file")
+
     def test_code_that_only_builds_text(self):
         test = "import unittest\nfrom greet import greet\nclass T(unittest.TestCase):\n    def test_R1(self): self.assertEqual(greet('Al'), 'Hello, Al')\n"
         self.start(requirement(files=["src/greet.py"]))
@@ -590,6 +710,13 @@ class LockTests(Case):
         self.write("tests/test_shipping.py", "import time\n# R1\ntime.sleep(60)\n")
         self.refused("ran longer than 2 seconds", "shows nothing", args=("--timeout", "2"))
 
+    def test_a_planned_test_file_is_refused(self):
+        self.start(requirement(files=["src/shipping.py", "tests/test_shipping.py"]))
+        self.write("tests/test_shipping.py", STRONG)
+        self.refused("tests/test_shipping.py is code the plan asks for")
+        self.start(requirement(files=["src/shipping.py", "tests/later.py"]))       # it could never be written: the lock covers the whole folder
+        self.refused("tests/later.py is code the plan asks for")
+
     def test_planned_code_cannot_be_locked_as_a_test(self):
         self.start(files={"src/shipping.py": "import unittest\nclass T(unittest.TestCase):\n    def test_R1(self): self.fail()\n"},
                    checks=[{**UNIT, "paths": ["src/shipping.py"]}])
@@ -627,14 +754,14 @@ class NameTests(Case):
         with mock.patch.object(verify, "read_plan", return_value=({**core.load_plan(self.pdir), **plan}, [])), mock.patch.object(verify, "cover", return_value=[]):
             result = verify.judge(self.root, "demo", 60, None)
         self.assertIn("R1: strength not measured, because only a browser check covers it", result["unsure"])
-        self.assertIn("R2 is left to the model check, so test strength says nothing about it", result["notes"])
+        self.assertTrue(any(u.startswith("R2: the model checks the design, not this code") for u in result["unsure"]), result["unsure"])
 
 
 class FormalTests(Case):
     """What a proof or a model check covers, with the results that runners.run gives for them."""
 
     def result(self, *tests, **changes):
-        return {"id": "c", "ok": True, "problems": [], "output_tail": "", "tests": [{"id": i, "outcome": o, "requirements": []} for i, o in tests], "test_files": [""] * len(tests), **changes}
+        return {"id": "c", "ok": True, "problems": [], "output_tail": "", "tests": [{"id": i, "outcome": o, "requirements": []} for i, o in tests], "test_files": [""] * len(tests), "asserted": [None] * len(tests), **changes}
 
     def test_a_model_covers_the_requirements_its_file_names(self):
         self.write("model/Cart.tla", "\\* R1: never paid twice\n")

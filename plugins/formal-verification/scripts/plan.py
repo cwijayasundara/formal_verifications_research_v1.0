@@ -280,6 +280,13 @@ def _diagram_findings(plan: dict) -> list[str]:
     return out
 
 
+def _own(holder: dict, key: str, empty: type = list):
+    """The list or object under this key, made when it is missing or null."""
+    if holder.get(key) is None:
+        holder[key] = empty()
+    return holder[key]
+
+
 def anchors(plan: dict) -> set[str]:
     out = {"plan"}
     out |= {f"requirement:{r.get('id')}" for r in plan.get("requirements") or [] if isinstance(r, dict)}
@@ -654,7 +661,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
                  "on": args.get("on")}
         if extra:
             entry.update(extra)
-        target = d["history"] if d is not None else plan.setdefault("approval_history", [])
+        target = _own(plan, "approval_history") if d is None else _own(d, "history")
         target.append(entry)
 
     if event in ("settle", "reopen", "discard", "take"):
@@ -696,7 +703,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
             stance = str(args.get("stance") or "")
             if stance not in TAKES:
                 return [f"stance must be one of {', '.join(TAKES)}"]
-            d.setdefault("takes", []).append({"by": args["by"], "role": args.get("role"), "on": args.get("on"),
+            _own(d, "takes").append({"by": args["by"], "role": args.get("role"), "on": args.get("on"),
                                               "stance": stance, "note": str(args.get("note") or "")})
             history(d, {"stance": stance})
         refusals = _refusals(plan)
@@ -711,7 +718,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
             return ["comment text is required"]
         if anchor not in anchors(plan):
             return [f"comment anchor '{anchor}' does not exist in the plan"]
-        comments = plan.setdefault("comments", [])
+        comments = _own(plan, "comments")
         comments.append({"id": f"C{len(comments) + 1}", "anchor": anchor, "text": text, "by": args["by"],
                          "role": args.get("role"), "on": args.get("on"), "resolved": None})
         return []
@@ -732,7 +739,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
         note = str(args.get("note") or "").strip()
         if args["stance"] == "rejects" and not note:
             return [f"trusted input {item['id']}: say why you reject it"]
-        plan.setdefault("trust_signoffs", []).append(
+        _own(plan, "trust_signoffs").append(
             {"trust": item["id"], "text": item["text"], "stance": args["stance"], "note": note, "by": args["by"],
              "role": args.get("role"), "on": args.get("on")})
         return []
@@ -743,7 +750,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
             return [f"verdict must be one of {', '.join(REVIEW_VERDICTS)}"]
         if not str(args.get("reviewer") or "").strip() or not str(args.get("model_family") or "").strip():
             return ["reviewer and model_family are required"]
-        plan.setdefault("readiness", {}).setdefault("reviews", []).append(
+        _own(_own(plan, "readiness", dict), "reviews").append(
             {"reviewer": args["reviewer"], "model_family": args["model_family"], "verdict": verdict,
              "on": args.get("on"), "note": str(args.get("note") or ""), "plan_sha256": plan_hash(plan)})
         return []
@@ -752,7 +759,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
         refusals = _refusals(plan)
         if refusals:
             return refusals
-        plan.setdefault("approvals", []).append(
+        _own(plan, "approvals").append(
             {"event": "ready", "by": args["by"], "role": args.get("role"), "on": args.get("on"),
              "plan_sha256": plan_hash(plan)})
         return []
@@ -763,7 +770,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
             return refusals
         if effective_state(plan) != "ready":
             return [f"plan is {effective_state(plan)}; mark it ready before approving it"]
-        plan.setdefault("approvals", []).append(
+        _own(plan, "approvals").append(
             {"event": "approved", "by": args["by"], "role": args.get("role"), "on": args.get("on"),
              "plan_sha256": plan_hash(plan), "source_commit": plan.get("source_commit"),
              "snapshot": _diff_basis(plan)})
@@ -772,7 +779,7 @@ def apply_event(plan: dict, args: dict) -> list[str]:
     if event == "convert-to-draft":
         if effective_state(plan) != "approved":
             return [f"plan is {effective_state(plan)}; only an approved plan can be converted to draft"]
-        plan.setdefault("approvals", []).append(
+        _own(plan, "approvals").append(
             {"event": "draft", "by": args["by"], "role": args.get("role"), "on": args.get("on"),
              "plan_sha256": plan_hash(plan)})
         return []
@@ -821,7 +828,7 @@ def apply_responses(plan: dict, answers: dict, on: str) -> tuple[dict, list[str]
         if refused:
             return plan, [f"response {i} ({row['event']}): {r}" for r in refused]
         applied.add(rid)
-        draft.setdefault("applied_responses", []).append(rid)
+        _own(draft, "applied_responses").append(rid)
     return draft, []
 
 

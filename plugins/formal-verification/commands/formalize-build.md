@@ -8,7 +8,7 @@ Build what the person asked for, from an agreed plan to checked code. `$name` is
 
 You lead the work. You write the plan and the project setup; `plan-test-writer` writes the tests, `plan-coder` writes the code, and `app-tester` uses the result. Run each agent in the foreground and wait for it. If agents cannot be started here, say so and stop: one session that writes both the tests and the code cannot check itself.
 
-Run every command from the project folder. Read `${CLAUDE_PLUGIN_ROOT}/references/build.md` before you write a plan; it has a complete example and says which check fits which need.
+Run every command from the project folder. Run one plain command per call, without `&&`, `;`, `|` or an inline script: some sessions refuse those. Read `${CLAUDE_PLUGIN_ROOT}/references/build.md` before you write a plan; it has a complete example and says which check fits which need.
 
 ## 1. See where things stand
 
@@ -39,13 +39,13 @@ The approval code on the brief is the first 8 characters of the plan's hash. A n
 - No git repository, or no commits: tell the person you will run `git init` and make a first commit, then do it. Add a `.gitignore` for `.venv/`, `node_modules/` and `__pycache__/`.
 - Uncommitted changes to code: ask the person to commit or stash them first, because the build could not tell them from its own.
 - Missing test tools: say which tool, why, and the install command, and wait for a yes. Python's `unittest` and Node's `node --test` need no install.
-- Runner settings, such as `playwright.config.ts`: write and commit them now, in the project folder. They are locked with the tests.
+- Settings files that the tests need, such as `package.json`, `pyproject.toml`, `tsconfig.json` or `playwright.config.ts`: write and commit them yourself now, in the project folder. They are locked with the tests, and no agent below may write them.
 
 **Write `verification/$name/PLAN.json`** as in the example:
 
 1. `request`: the person's words, unchanged. `source_commit`: the current commit, from `git rev-parse HEAD`.
 2. `requirements`: `R1`, `R2` and so on, each one behaviour a person could check. Give each a risk, its kinds of checks and examples with exact values.
-3. `files`: every code file the build will create or change, with each `__init__.py`. Only these files may change. Leave tests and settings out.
+3. `files`: every code file the build will create or change, with each `__init__.py`. Only these files may change, so also list a README or a lock file such as `package-lock.json` if the build changes it. Leave tests and settings out, and give no code file a test-like name or folder.
 4. `stateful`: for anything with several users or with time, who acts, what they can do, what must always hold and how far the checks go.
 5. `decisions`: one for every question whose answer changes the behaviour. Give each option a worked example with the same input, so the difference shows. Look for limits (is exactly 50 included?), rounding, empty and wrong input, two people at once, retries, and what happens on failure.
 
@@ -93,7 +93,8 @@ This runs every check again in clean copies and prints one verdict:
 | The reason is about | Goes to |
 | --- | --- |
 | a failed check, a missing file, a file no requirement lists | `plan-coder` |
-| small changes the tests did not notice, or missing evidence of a kind | `plan-test-writer`: add tests |
+| small changes the tests did not notice, code no test runs, or missing evidence of a kind | `plan-test-writer`: add tests |
+| test data outside the folder of the tests | `plan-test-writer`: move it there |
 | a test that contradicts the plan | `plan-test-writer`, with the sentence of the plan it contradicts |
 | a changed or missing test | `plan-test-writer`: restore it from git |
 | the plan, its approval or `source_commit` | the person (step 3) |
@@ -118,4 +119,4 @@ If any file changed since the last full run, run step 6 again first. Then tell t
 - **What works:** one line for each requirement, with how it was checked.
 - **What was not checked:** the limits from the result, what is out of scope, and what `app-tester` could not try. Say "proved" only for a requirement with a proof check.
 - **Tests changed after the lock:** how often and why, if at all.
-- **Next:** how to start the app, and an offer to commit the code. A pull request with a person's GitHub review, checked in CI, is the real gate: local files can be changed by hand.
+- **Next:** how to start the app, and an offer to commit the code. A pull request with a person's GitHub review, checked in CI, is the real gate: local files can be changed by hand. `references/build.md` has a workflow for it.

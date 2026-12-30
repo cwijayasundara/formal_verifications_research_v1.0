@@ -385,6 +385,23 @@ process.stdout.write(JSON.stringify({first:press(),second:press(),store}));
 """
 
 
+class NullTests(unittest.TestCase):
+    def test_an_empty_list_may_be_null(self):
+        who = {"by": "Ana", "role": "author", "on": "2026-12-30"}
+        for key, event in (("comments", {"event": "comment", "anchor": "plan", "text": "Why?"}),
+                           ("readiness", {"event": "record-review", "reviewer": "r", "model_family": "m", "verdict": "approve"})):
+            with self.subTest(key):
+                data = build(**{key: None})
+                self.assertEqual(plan.apply_event(data, {**who, **event}), [])
+                self.assertTrue(data[key])
+        data = build(applied_responses=None, comments=None)
+        done, refused = plan.apply_responses(data, {"schema": "plan-responses/v1", "plan_sha256": plan.plan_hash(data), "by": "Ana", "role": "author",
+                                                    "responses": [{"id": "a", "event": "comment", "anchor": "plan", "text": "Why?"}]}, "2026-12-30")
+        self.assertEqual((refused, done["applied_responses"]), ([], ["a"]))
+        data = build(decisions=[{**decision(), "takes": None}])
+        self.assertEqual(plan.apply_event(data, {**who, "event": "take", "decision": "DC-1", "stance": "objects", "note": "n"}), [])
+
+
 class PageScriptTests(unittest.TestCase):
     """The page's own script, run in node with a stand-in page."""
 
@@ -405,8 +422,8 @@ class PageScriptTests(unittest.TestCase):
         done, refused = plan.apply_responses(data, one["first"], "2026-12-30")
         self.assertEqual(refused, [])
         self.assertEqual(self.open(done, one["store"])["first"]["responses"], [])
-        renamed = self.open(data, one["store"], by="Anna")["store"]
-        self.assertEqual(self.open(done, renamed)["first"]["responses"], [])
+        renamed = self.open(data, one["store"], by="Anna")      # she exported the same answer under a new name
+        self.assertEqual(self.open(done, renamed["store"])["first"]["responses"], renamed["first"]["responses"])
         again = self.open(done, self.open(done, one["store"])["store"], comment="Why?")
         self.assertNotEqual(again["first"]["responses"][0]["id"], one["first"]["responses"][0]["id"])
 
@@ -415,6 +432,10 @@ class PageScriptTests(unittest.TestCase):
         ana = self.open(data, by="Ana", comment="Why?")
         ben = self.open(data, ana["store"], by="Ben")
         self.assertNotEqual(ana["first"]["responses"][0]["id"], ben["first"]["responses"][0]["id"])
+        done, _ = plan.apply_responses(data, ana["first"], "2026-12-30")
+        self.assertEqual(self.open(done, ben["store"])["first"]["responses"], ben["first"]["responses"])       # Ben's is still waiting
+        done, _ = plan.apply_responses(done, {**ben["first"], "plan_sha256": plan.plan_hash(done)}, "2026-12-30")
+        self.assertEqual(self.open(done, ben["store"])["first"]["responses"], [])
 
     def test_what_the_old_page_saved_is_not_offered_again(self):
         data = build()
@@ -449,6 +470,15 @@ class BriefTests(test_approve.ApproveCase):
         self.assertNotIn("<!--", text)
         self.assertEqual(text.count("\n## Approve"), 1)
 
+    def test_a_bar_cannot_make_a_table(self):
+        self.assertNotRegex(plan_build.brief(build(request="a | b\n--|--\nc | d")), r"(?<!\\)\|")
+
+    def test_each_requirement_shows_the_files_it_may_change(self):
+        text = plan_build.brief(build(requirement(files=["src/a.py", "src/b [x].py"]), requirement(id="R2", files=["src/c.py"])))
+        first, second = text.split("### R2")
+        self.assertIn("- May change: src/a.py, src/b \\[x].py", first)
+        self.assertIn("- May change: src/c.py", second)
+
     def test_the_command_on_the_brief_approves_the_plan(self):
         self.write(profile="build", request="Coupons", requirements=[requirement()], decisions=[])
         out = test_scripts.run("plan.py", "--dir", str(self.pdir), "brief")
@@ -456,6 +486,10 @@ class BriefTests(test_approve.ApproveCase):
         command = re.search(r"/formal-verification:formalize-approve (\S+ [0-9a-f]{8})", out.stdout).group(1)
         self.assertIn("recorded", self.send(command)["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(plan.effective_state(self.load()), "approved")
+
+    def test_a_plan_with_the_wrong_shape_is_refused_in_plain_words(self):
+        self.write(profile="build", request="Coupons", requirements=3, decisions=[])
+        self.assertBlocked("demo 12345678", "requirements must be a list")
 
     def test_a_build_plan_with_findings_cannot_be_approved(self):
         self.write(profile="build", request="Coupons", requirements=[requirement(risk=None)], decisions=[])

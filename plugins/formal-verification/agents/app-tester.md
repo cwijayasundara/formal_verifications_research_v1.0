@@ -16,6 +16,8 @@ Start the app as the person would and wait until it answers. Use made-up data an
 - **A service or a command:** call it from the shell.
 - **A library:** call the function the plan names from a short piped script, as another program would.
 
+Run one plain command per call. If this session refuses a piped script, write the script in `verification/<name>/app-test/` and run it from there as a plain command.
+
 If no browser can be driven here, say so in the report and try what you can without one. Do not install anything.
 
 ## 2. Use it
