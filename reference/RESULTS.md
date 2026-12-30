@@ -303,6 +303,81 @@ Command: `bash reference/scripts/test-gap.sh` (about 20 s; writes `reference/eva
 - **A stricter second run:** the first run used every test in the suite for each TypeScript change. The second uses only the matching test file, so other tests cannot hide a gap.
 - **Limits:** line coverage only, no branch coverage. Changes are to comparisons, arithmetic, and/or, and whole numbers, on lines the tests run.
 
+## Stronger empirical tests (2026-12-30)
+
+The empirical tests changed. **Their new scores are not yet measured.** The figures above are from earlier runs and stay as they were.
+
+### What changed
+
+- **Boundary cases from the plan.** R1, R2 and R3 in the pricing plan declare the limits of their inputs. `plan.py boundaries` turns the limits into 58 cases, and Rust, Python and TypeScript test every one that their number types can hold. Rust skips 5 negative values.
+- **An independent legacy oracle.** The legacy pricing code used to call the code it was meant to check. It now has its own constants and arithmetic in all three languages.
+- **Better fuzz input.** The fuzzers only produced digits, `:` and `%`. They now also produce letters, whitespace and some non-ASCII text.
+- **New seeds each night.** Pull requests use fixed seeds. The nightly workflow uses new ones and prints the commands to replay them. That workflow has not run yet.
+- **Too-large subtotals are refused at the boundary,** as R4 in the plan says. This adds one trusted function in each language (`parse_subtotal_cents`).
+- **Test-quality rules.** The review checklist has a new item, `TEST-2`.
+
+### Two defects found and fixed
+
+Both were in `parse_u64`, the Python number parser. Rust was right in both cases.
+
+- It accepted a number followed by a newline.
+- It raised an exception on numbers of more than 4300 digits, instead of refusing them.
+
+### Not yet measured
+
+The author starts these runs. Before the first one: `git worktree add ../prooflab-before main`.
+
+```bash
+python3 reference/scripts/eval-layers.py --stage v1 --counts-only --defects ~/.prooflab/holdout-defects.json --crate ../prooflab-before/reference
+python3 reference/scripts/eval-layers.py --stage v1 --counts-only --defects ~/.prooflab/holdout-defects.json
+bash reference/scripts/test-gap.sh
+bash reference/scripts/ci-local.sh
+```
+
+| Measurement | Command | Result |
+| --- | --- | --- |
+| Held-out defects, before the changes | first | not yet measured |
+| Held-out defects, after the changes | second | not yet measured |
+| Coverage gap (both `boundary` files changed since the last run) | third | not yet measured |
+| The 12 known defects, run again | fourth | not yet measured |
+| Seconds per CI step | fourth | not yet measured |
+
+How to read them when they arrive:
+
+- **The known defects were used to design these changes.** A better score on them proves little. The held-out defects are the fair test: whoever changed the tests has not seen them.
+- **The held-out set is small.** A difference of one or two defects is weak evidence.
+- **The "before" run is not exactly repeatable.** Its Rust property tests use random seeds.
+
+### Counts that changed
+
+| Item | Earlier figure | 2026-12-30 | How we know |
+| --- | --- | --- | --- |
+| Rust tests | 32 | **40** | `verify.sh` |
+| Python tests | 26 | **37** | `verify-py.sh` |
+| TypeScript tests | 26 | **36** | counted in the test files; the full suite was not run |
+| Plugin script tests | 94 | **217** | `unittest discover` |
+| Plugin structure tests | 9 | **11** | `test_plugin.py` |
+| Checklist items | 12 | **13** | `checklist.json` |
+| Checklist engine tests | 4/4 | **6/6** | `diff-checklist.test.mjs` |
+| Items selected on the demo paths | 9 of 12 | **10 of 13** | the same paths, with `reference/` in front |
+| Trusted boundaries in Rust | 2 | **3** | `trust-gate.mjs`, 0 escapes |
+
+Trusted code, from `node reference/scripts/tcb-audit.mjs --check`:
+
+| Language | Trusted items | Trusted LoC | Source LoC | Ratio |
+| --- | --- | --- | --- | --- |
+| Rust | 3 | 41 | 782 | 0.05243 |
+| Python | 3 | 31 | 542 | 0.057196 |
+| TypeScript | 3 | 45 | 666 | 0.067568 |
+| **Total** | **9** | **117** | **1,990** | **0.058794** |
+
+Verus still reports 14 verified, 0 errors.
+
+### Open items for the author
+
+- **Approve the pricing plan again.** The input limits changed what the approval covers, so the plan is a draft. Until then `python3 reference/scripts/plan-pilot.test.py` fails on purpose. That also stops `ci-local.sh` and one CI job, so approve the plan before the fourth command.
+- **Sign off the new trusted function,** `parse_subtotal_cents`.
+
 ## Local CI aggregation
 
 Command: `bash reference/scripts/ci-local.sh`

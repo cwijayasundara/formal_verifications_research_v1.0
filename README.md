@@ -28,8 +28,9 @@ A research package, formal-verification white paper, runnable reference harness 
 - TLA+/TLC: **49 distinct states**, depth 9, 0 invariant violations; **95 traces / 332 steps / 0 divergences** replayed.
 - Spec-clause mutation: **9/9 killed**, 0 survived.
 - Code mutation (`cargo-mutants`): 19 tested, **18 caught**, 1 unviable, 0 missed (pricing 0 mutants due `verus!` macro blind spot, reported honestly).
-- Trust gate: 1 verified source, 2 trusted boundaries, 0 escapes; tests pruned 28 → 24 after proofs superseded examples.
-- Phase 3: Rust 32 tests; Python **26 tests** and TypeScript **26 tests** (Hypothesis/fast-check 800 generated cases/runs each; TLA+ trace replay 95 traces / 332 steps); DST seed 42/100 steps identical `trace_hash=e4c23079b3050775` / `final_digest=3972e90693deaa90` in Rust/Python/TS; 200-seed sweep 705 write failures, 2,510 reloads, 0 violations; boundary fuzz 0 failures (Rust 10k, Python/TS 2k iterations); TCB report 6 trusted items / 81 trusted LoC / 1,797 source LoC (ratio 0.045075). Honest scope: demo token service and parsers, no hosted 24/7 fuzzing, no in-place proof backend for Python/TS (`docs/phase3-rd-watchlist.md`).
+- Trust gate: 1 verified source, 2 trusted boundaries (**3** since 2026-12-30), 0 escapes; tests pruned 28 → 24 after proofs superseded examples.
+- Phase 3: Rust 32 tests; Python **26 tests** and TypeScript **26 tests** (Hypothesis/fast-check 800 generated cases/runs each; TLA+ trace replay 95 traces / 332 steps); DST seed 42/100 steps identical `trace_hash=e4c23079b3050775` / `final_digest=3972e90693deaa90` in Rust/Python/TS; 200-seed sweep 705 write failures, 2,510 reloads, 0 violations; boundary fuzz 0 failures (Rust 10k, Python/TS 2k iterations); TCB report 6 trusted items / 81 trusted LoC / 1,797 source LoC (ratio 0.045075). Honest scope: demo token service and parsers, no hosted 24/7 fuzzing, no in-place proofs for these Python/TS ports (`docs/phase3-rd-watchlist.md`).
+- Stronger empirical tests (2026-12-30): boundary cases come from the input limits in the pricing plan, and the legacy oracle no longer calls the code it checks. **The new detection scores are not yet measured.** Current counts: Rust **40** tests, Python **37**, TypeScript **36** (counted in the files); 13 checklist items; TCB report 9 trusted items / 117 trusted LoC / 1,990 source LoC (ratio 0.058794). Details: [`reference/RESULTS.md`](reference/RESULTS.md).
 - Polyglot contract prover (`prover/`): **96 tests**; Python and TypeScript pricing examples **3/3 proved** each with identical canonical IR parity; 3 seeded defects per language caught with counterexamples; cache and opaque/unfold behavior tested. Honest scope: pure Int/Bool subset, Z3 trusted oracle (no proof certificates), `prover/THREAT_MODEL.md` (`prover/RESULTS.md`).
 - Planning plane (`plugins/formal-verification/scripts/plan.py`, 2026-12-29): plan gate **13** fixture tests (9 **NOT PROVEN**, 2 **PARTLY PROVEN**, 1 **PROVEN**, 1 take-stability); refuted twin `apply_coupon(101, 10) == 91` rejected by Verus, **`refuted: 1/1`**; approved `pricing` and `auth` pilot plans validate (**3** tests); plugin scripts **94** tests and plugin structure **9** tests; `ci-local: ok`.
 - Maintainability sensors (`reference/scripts/sensors.py`, 2026-12-22): **8 tests**; size, complexity, layer and cycle limits pass on 23 Python and TypeScript files (0 findings, 0 exceptions); measured coverage gap: **0 of 144** small code changes go unnoticed in six Python and TypeScript files (12 before tests were added); cargo-mutants report reads actual outcomes (`tested=19 caught=18 missed=0 unviable=1`, `src/pricing.rs` 0 mutants). Honest scope: small files only, no LLM inferential review, no durable sensor history (`reference/RESULTS.md`).
@@ -50,6 +51,8 @@ See [`AUTHORS.md`](AUTHORS.md) for details.
 ## How to test
 
 Run everything from the repository root.
+
+> **Open item (2026-12-30):** the pricing plan waits for the author's approval. Until then `plan-pilot.test.py` fails on purpose, and `ci-local.sh` stops there.
 
 ### Prerequisites
 
@@ -93,18 +96,18 @@ Expected green markers:
 
 | Check | Expected |
 | --- | --- |
-| Local CI | exit 0 and final line `ci-local: ok`; full log in git-ignored `reference/RESULTS-ci.log` |
-| Rust harness | `verify.sh` passes (fmt, clippy `-D warnings`, **32 tests**) |
-| Polyglot harnesses | Python **26 tests**, TypeScript **26 tests**; cross-language DST parity |
+| Local CI | exit 0 and final line `ci-local: ok`, after a list of the seconds each step took; full log in git-ignored `reference/RESULTS-ci.log` |
+| Rust harness | `verify.sh` passes (fmt, clippy `-D warnings`, **40 tests**) |
+| Polyglot harnesses | Python **37 tests**, TypeScript **36 tests**; cross-language DST parity |
 | Contract prover | **96 tests**; clean/buggy example CLI checks pass |
 | Maintainability sensors | **8 tests**; clean baseline pass on 23 Python and TypeScript files (0 findings, 0 exceptions); measured coverage gap: **0 of 144** small code changes go unnoticed in six Python and TypeScript files (12 before tests were added); cargo-mutants report `19 tested / 18 caught / 0 missed / 1 unviable` |
-| Formal layer | Verus `verification results:: 14 verified, 0 errors` for `prooflab` (+`2408 verified, 0 errors` for `vstd`); TLC **49 distinct states**, depth **9**; trace replay **95 traces / 332 steps / 0 divergences**; spec mutation **9/9 killed**; seeded defects **8/12 → 12/12** (**9/12** with the pruned examples restored) |
-| Gates & hygiene | stamp gate **7/7**, receipt **4/4**, trust gate **6/6**, TCB audit **6/6**, diff checklist **4/4**; code mutation **18 caught / 1 unviable / 0 missed** |
+| Formal layer | Verus `verification results:: 14 verified, 0 errors` for `prooflab` (+`2408 verified, 0 errors` for `vstd`); TLC **49 distinct states**, depth **9**; trace replay **95 traces / 332 steps / 0 divergences**; spec mutation **9/9 killed**; seeded defects **8/12 → 12/12** (**9/12** with the pruned examples restored), measured before the tests changed on 2026-12-30 and not yet measured again |
+| Gates & hygiene | stamp gate **7/7**, receipt **4/4**, trust gate **6/6**, TCB audit **6/6**, diff checklist **6/6**; code mutation **18 caught / 1 unviable / 0 missed** |
 | DST & fuzzing | `trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90 (rust=python=ts)`; 200-seed sweep **705 write failures / 2,510 reloads / 0 violations**; boundary fuzz **0 failures** |
-| Plugin tests | `Ran 135 tests ... OK` (scripts) and `Ran 10 tests ... OK` (structure) |
+| Plugin tests | `Ran 217 tests ... OK` (scripts) and `Ran 11 tests ... OK` (structure) |
 | Docs & guide | `docs check: ok` (local links, anchors, HTML balance, inline JS) |
 
-`ci-local.sh` runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report, cross-service scenarios, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. It does **not** run the plugin tests (part B) or the docs checks (part C), so run those too for a full verification. A cold run can take several minutes because of Verus and `cargo-mutants`.
+`ci-local.sh` runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, plugin and plan tests, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report, cross-service scenarios, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. It stops at the first step that fails. It does **not** run the docs checks (part C), so run those too for a full verification. A cold run can take several minutes because of Verus and `cargo-mutants`.
 
 ### 2. Test the polyglot contract prover (`prover/`)
 
@@ -150,7 +153,7 @@ Exit codes: `0` all proved; `1` any counterexample/unknown/error/diagnostic; `2`
 ### 3. Test the reference harness (`reference/`) layer by layer
 
 ```bash
-# Phase 0/1: fmt, clippy -D warnings, all Rust tests (32 tests)
+# Phase 0/1: fmt, clippy -D warnings, all Rust tests (40 tests)
 bash reference/scripts/verify.sh
 
 # Maintainability sensors (size, complexity and layer limits, measured coverage gap, mutation report)
@@ -160,8 +163,8 @@ python3 reference/scripts/sensors.py gap --json
 python3 reference/scripts/sensors.py mutation-report
 
 # Phase 3 polyglot harnesses
-bash reference/scripts/verify-py.sh          # 26 Python tests + trace replay
-bash reference/scripts/verify-ts.sh          # tsc --noEmit + 26 TypeScript tests
+bash reference/scripts/verify-py.sh          # 37 Python tests + trace replay
+bash reference/scripts/verify-ts.sh          # tsc --noEmit + 36 TypeScript tests
 
 # Phase 3 DST / fuzzing / parity
 bash reference/scripts/dst-replay.sh --seed 42 --steps 100   # trace_hash=e4c23079b3050775 final_digest=3972e90693deaa90
@@ -171,8 +174,8 @@ bash reference/scripts/cross-language-dst.sh                  # rust=python=ts
 
 # TCB audit, trust gate, receipt
 node --test reference/scripts/tcb-audit.test.mjs              # 6/6 pass
-node reference/scripts/tcb-audit.mjs --check                  # items=6 trustedLoc=81 sourceLoc=1815
-node reference/scripts/trust-gate.mjs                         # 2 Rust trusted boundaries, 0 escapes
+node reference/scripts/tcb-audit.mjs --check                  # items=9 trustedLoc=117 sourceLoc=1990
+node reference/scripts/trust-gate.mjs                         # 3 Rust trusted boundaries, 0 escapes
 node reference/scripts/check-receipt.mjs reference/PR_RECEIPT.md  # receipt valid: 7 requirements
 
 # Formal layer
@@ -264,7 +267,7 @@ python3 plugins/formal-verification/tests/test_plugin.py
 claude plugin validate --strict --profile directory plugins/formal-verification
 ```
 
-Expected: `Ran 135 tests ... OK` and `Ran 10 tests ... OK`; validation succeeds if the Claude CLI is installed.
+Expected: `Ran 217 tests ... OK` and `Ran 11 tests ... OK`; validation succeeds if the Claude CLI is installed.
 
 ### 6. Troubleshooting
 

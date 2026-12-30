@@ -18,7 +18,10 @@ Statuses below reflect the sourced research already in this repo; they are not l
 | --- | --- | --- | --- | --- |
 | **Anthropic Rattle / AnTT** | Research preview of an agent-friendly proof assistant and verified toolchain (`docs/formal-verification-whitepaper.md` §4; the repo is described as unmaintained and unaudited). | If end-to-end verified toolchains mature, they could shrink the trusted compiler/runtime boundary; Rattle's threat-model rigor is already borrowed as a Phase 2 practice. | Maintained release; independent audit; a time-boxed pilot proving one Tier 2 module with no proof escapes and reproducible CI. | **Watch — do not deploy.** |
 | **Rust Foundation `verify-rust-std`** | Expanding formal coverage of Rust's standard library across Kani, Flux, ESBMC, KMIR, and VeriFast (`docs/implementation-plan.md` Phase 3). | Verified `std` reduces the trusted computing base beneath `cargo verus verify` harnesses. | Stable coverage of the `std` surface used by a pilot module; pinned toolchain CI integration. | **Watch.** |
-| **Lean 4 / Aeneas / LemmaScript** | Lean 4 ecosystem plus Rust-to-Lean (Aeneas) and TypeScript-to-Lean (LemmaScript, tech preview) translation tools (`docs/implementation-plan.md` Phase 2/3). | Broader production adoption would give TypeScript an in-place proof path and give Rust a second independent prover. | Stable release of the translation path; a pilot module verified end-to-end in CI; documented trusted boundary. | **Watch.** |
+| **Lean 4 / Aeneas / LemmaScript** | Lean 4 ecosystem plus Rust-to-Lean (Aeneas) and TypeScript-to-Lean (LemmaScript, tech preview) translation tools (`docs/implementation-plan.md` Phase 2/3). LemmaScript with Dafny is already used in the `reference/polyglot` pilot. | Lean would give TypeScript a second proof path and give Rust a second independent prover. | Stable release of the translation path; a pilot module verified end-to-end in CI; documented trusted boundary. | **Watch.** |
+| **Bend** | Not described in this repo. The 2026-12-30 design only says that we do not adopt it (`docs/superpowers/specs/2026-12-30-empirical-and-browser-evidence-design.md`, "Non-goals"). | It came up in the comparison behind that design. | Its stated maturity recorded here with a source; then the same bar as the tools above: a stable release and a pilot module checked in CI. | **Watch.** Maturity not recorded yet. |
+| **TLA-ts** | As for Bend. | As for Bend. | As for Bend. | **Watch.** Maturity not recorded yet. |
+| **Blood** | As for Bend. | As for Bend. | As for Bend. | **Watch.** Maturity not recorded yet. |
 
 ## Semiannual architecture note template
 
@@ -55,14 +58,14 @@ Derived from `docs/implementation-plan.md` and whitepaper §8, and backed by the
 | Property-based tests | `proptest` (`reference/tests/property.rs`) | Hypothesis (`reference/python/tests/test_pricing_properties.py`, derandomized, 200 examples) | fast-check (`reference/ts/test/pricing.property.test.ts`, seed 42, 200 runs) |
 | Differential vs legacy oracle | `reference/tests/differential.rs` | `reference/python/prooflab/pricing_legacy.py` + property test | `reference/ts/src/pricingLegacy.ts` + property test |
 | State-machine model checking | TLA+/TLC (`reference/verification/tla/`) | same model + `traces.json` replay (`reference/python/tests/test_trace_replay.py`) | same model + replay (`reference/ts/test/traceReplay.test.ts`) |
-| In-place formal proof | Verus (`reference/src/pricing.rs`) | none (no PDD backend; empirical + trusted boundary) | none (LemmaScript is a tech preview, not installed) |
+| In-place formal proof | Verus (`reference/src/pricing.rs`) | Nagini, for the cart pilot only (`reference/polyglot/`) | LemmaScript + Dafny, for the cart pilot only (`reference/polyglot/`) |
 | DST + seed replay | `reference/scripts/dst-replay.sh` | `python3 -m prooflab.dst_replay` | `node reference/ts/src/dstReplay.ts` |
 | Seeded boundary fuzzing | `reference/scripts/fuzz-boundary.sh` | `python3 -m prooflab.fuzz_boundary` | `node reference/ts/src/fuzzBoundary.ts` |
 | Trusted-boundary annotations + audit | `// TRUSTED:` in `src/boundary.rs` | `# TRUSTED:` in `prooflab/boundary.py` | `// TRUSTED:` in `src/boundary.ts` |
 | Cross-language parity | `bash reference/scripts/cross-language-dst.sh` verifies identical DST hashes across all three | | |
 | Maintainability sensors (demo) | Python lint/dependency rules only (`reference/scripts/sensors.py`) | | |
 
-Honest note: Python and TypeScript are verified empirically (properties, differential, fuzzing, TLA+ trace replay), not proved in-place. The pure pricing contract they mirror is proved in Rust/Verus. The maintainability-sensor demo is narrow: lint/dependency checks cover Python `prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity review or durable multi-run sensor history exists yet.
+Honest note (corrected 2026-12-30): the Python and TypeScript ports in `reference/python` and `reference/ts` are verified empirically (properties, differential, fuzzing, TLA+ trace replay), not proved in-place. The pure pricing contract they mirror is proved in Rust/Verus. In-place proofs for both languages do exist in the `reference/polyglot` cart pilot, whose verdict is PARTLY PROVEN. The maintainability-sensor demo is narrow: lint/dependency checks cover Python `prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity review or durable multi-run sensor history exists yet.
 
 ## Contract/VC prover prototype (2026-12-21)
 

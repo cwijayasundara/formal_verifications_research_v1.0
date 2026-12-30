@@ -2,6 +2,13 @@
 
 Each release gets a new number in `.claude-plugin/plugin.json`; Claude Code only offers an update when that number changes.
 
+## 1.7.0
+
+- **Input limits in the plan.** A requirement can declare `inputs`: the minimum, maximum and thresholds of each integer input. `plan.py boundaries` writes `boundaries.json` with every limit, every threshold and their neighbours, and marks the values that must be refused. Tests in every language can read it. `--check` fails when the file is missing or out of date. More than 1000 cases for one requirement is an error, never a silent sample. `validate` warns about a `prove` requirement without limits.
+- **Approvers see the limits.** `PLAN.html`, `INTENT_ARTIFACT.md`, the exported plan and `plan.py diff` show them. Limits are part of what a person approves, so adding or changing them needs a new approval. Plans without limits keep their approval.
+- **Proof that a removed test cost nothing.** `test_gap.py --baseline <earlier report>` prints a `LOST` line and exits 1 for each small code change that used to be caught and now survives, and for each line or file that no test runs any more. It exits 2 when the two runs cannot be compared, for example because the source changed or the report is from an older version. It covers Python and TypeScript. Above `--max-mutants` changes in a file it tries a sample, so a loss outside the sample can go unseen.
+- **Five test-quality rules** in `formalize-oracles` and the `empirical-oracle-engineer` agent. Among them: an oracle must not call the code it checks, a mock must say what it leaves out, and a test is removed only with proof that nothing is lost.
+
 ## 1.6.0
 
 - **Clickable diagrams.** Click a step in `PLAN.html` to see its decisions, the requirements that rest on them and whether each is proven or tested. Steps with nothing linked say so. Diagram nodes can name `requirements` and `trust` ids. It works by keyboard and needs no script.

@@ -230,7 +230,7 @@ class PluginStructureTests(unittest.TestCase):
         self.assertIn("never", decide)
         self.assertIn("Gobra", (PLUGIN / "references" / "toolchains.md").read_text())
         self.assertIn("Which layers each requirement needs", (PLUGIN / "references" / "methodology.md").read_text())
-        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.6.0")
+        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.7.0")
         self.assertIn("## 1.2.0", (PLUGIN / "CHANGELOG.md").read_text())
 
     def test_oracle_instructions_carry_the_five_test_quality_rules(self):
