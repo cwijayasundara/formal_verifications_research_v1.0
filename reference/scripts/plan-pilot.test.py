@@ -14,15 +14,19 @@ PLAN_PY = HERE.parents[1] / "plugins" / "formal-verification" / "scripts" / "pla
 class PilotPlans(unittest.TestCase):
     def test_pilot_plans_are_valid_and_approved_by_a_person(self):
         for name in ("pricing", "auth"):
-            out = subprocess.run([sys.executable, str(PLAN_PY), "--dir", str(PLAN / name), "validate"],
-                                 capture_output=True, text=True)
-            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-            plan = json.loads((PLAN / name / "PLAN.json").read_text())
-            self.assertEqual(plan["approvals"][-1]["event"], "approved")
-            self.assertNotEqual(plan["approvals"][-1]["role"], "agent")
-            self.assertEqual(out.stdout.count('"ok": true'), 1)
-            # the views are generated, not hand-written
-            self.assertTrue((PLAN / name / "PLAN.html").exists())
+            with self.subTest(plan=name):          # one stale plan must not hide the other's result
+                out = subprocess.run([sys.executable, str(PLAN_PY), "--dir", str(PLAN / name), "validate"],
+                                     capture_output=True, text=True)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                plan = json.loads((PLAN / name / "PLAN.json").read_text())
+                self.assertEqual(plan["approvals"][-1]["event"], "approved")
+                self.assertNotEqual(plan["approvals"][-1]["role"], "agent")
+                self.assertEqual(out.stdout.count('"ok": true'), 1)
+                # the views are generated, not hand-written
+                self.assertTrue((PLAN / name / "PLAN.html").exists())
+                # "approved" only while the approval's hash still matches the plan
+                self.assertEqual(json.loads(out.stdout)["state"], "approved",
+                                 f"the {name} plan changed after its approval; a person has to approve it again")
 
     def test_pricing_rounding_decision_is_the_current_behaviour(self):
         plan = json.loads((PLAN / "pricing/PLAN.json").read_text())

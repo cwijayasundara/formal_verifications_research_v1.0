@@ -25,6 +25,27 @@ Optional keys: a decision's `recommended` (option id) and `binding` (`{"file": "
 
 A settled decision records `settled: {option, by, role, on, why}` with `why` of at most 300 characters; `role` is never `agent`. The plan moves `draft` → `ready` (a person runs `plan.py mark-ready`) → `approved` (a person runs `plan.py approve`); any change to the binding content reverts it to `draft`. and Schemas
 
+### Input limits and boundary cases
+
+A requirement may declare the integer limits of its function's inputs. Declare them per function, and include in `at` the thresholds the function compares against:
+
+```json
+"inputs": {"total_after_discount_cents": {"min": 0, "at": [5000]}}
+```
+
+`min`, `max` and `at` are each optional, but one must be present. `plan.py boundaries` writes `boundaries.json` beside `PLAN.json` (`boundaries --check` fails when it is missing or stale):
+
+```json
+{"schema": "boundaries/v1", "plan": "pricing", "requirements": [
+  {"id": "R2", "symbol": "shipping_fee",
+   "accept": [{"total_after_discount_cents": 0}, {"total_after_discount_cents": 1},
+              {"total_after_discount_cents": 4999}, {"total_after_discount_cents": 5000},
+              {"total_after_discount_cents": 5001}],
+   "refuse": [{"total_after_discount_cents": -1}]}]}
+```
+
+Accepted values are each limit and threshold with its two neighbours, kept inside the range; inputs are crossed in the order declared, the last varying fastest. Each refused case puts one input just outside its range and the others at their lowest allowed value (`min`, or else the smallest accepted value). A requirement may have at most 1000 cases. Integers are exact and can exceed 2^53, so a JavaScript reader must take care with larger values: `JSON.parse` rounds them.
+
 ## Decision card (in `INTENT_ARTIFACT.md`)
 
 ```markdown

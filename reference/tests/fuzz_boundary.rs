@@ -1,13 +1,36 @@
 use prooflab::boundary::{
     decode_rule, encode_rule, normalize_coupon_code, parse_coupon_percent, PriceRule,
 };
-use prooflab::fuzz::run_boundary_fuzz;
+use prooflab::fuzz::{run_boundary_fuzz, sample_inputs};
+use prooflab::rng::{fnv1a64_init, fnv1a64_update};
+
+// Also asserted by the Python and TypeScript fuzz tests.
+const EXPECTED_DIGEST: u64 = 17890606705701469062;
+
+fn fnv1a_64(data: &[u8]) -> u64 {
+    fnv1a64_update(fnv1a64_init(), data)
+}
 
 #[test]
 fn bounded_boundary_fuzz_is_clean() {
     let r = run_boundary_fuzz(1, 10_000);
     assert_eq!(r.iterations, 10_000);
     assert!(r.failures.is_empty(), "failures: {:?}", r.failures);
+}
+
+#[test]
+fn inputs_reach_every_branch_of_the_normalizer() {
+    let inputs = sample_inputs(1, 2000);
+    assert!(inputs.iter().any(|s| s.contains('a')) && inputs.iter().any(|s| s.contains('z')));
+    assert!(inputs.iter().any(|s| s != s.trim()));
+    assert!(inputs.iter().any(|s| s.ends_with('\n')));
+    assert!(inputs.iter().any(|s| !s.is_ascii()));
+}
+
+#[test]
+fn inputs_are_the_same_in_every_language() {
+    let text = sample_inputs(1, 2000).join("\0");
+    assert_eq!(fnv1a_64(text.as_bytes()), EXPECTED_DIGEST);
 }
 
 #[test]

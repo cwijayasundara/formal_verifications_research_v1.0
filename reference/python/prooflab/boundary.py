@@ -7,8 +7,10 @@ optional leading `+` followed by ASCII digits only, value <= 2**64 - 1.
 import re
 from dataclasses import dataclass
 
+from prooflab.pricing import MAX_SUBTOTAL_CENTS
+
 U64_MAX = (1 << 64) - 1
-_U64_RE = re.compile(r"^\+?[0-9]+$")
+_U64_RE = re.compile(r"\+?[0-9]+")
 
 
 @dataclass
@@ -18,9 +20,13 @@ class PriceRule:
 
 
 def parse_u64(raw: str) -> int | None:
-    if not _U64_RE.match(raw):
+    if not _U64_RE.fullmatch(raw):
         return None
-    value = int(raw)
+    # int() raises above 4300 digits, so drop leading zeros and bound the length first.
+    digits = raw.lstrip("+").lstrip("0") or "0"
+    if len(digits) > len(str(U64_MAX)):
+        return None
+    value = int(digits)
     if value > U64_MAX:
         return None
     return value
@@ -58,5 +64,15 @@ def parse_coupon_percent(raw: str) -> int | None:
         return None
     value = parse_u64(digits)
     if value is None or value > 100:
+        return None
+    return value
+
+
+# TRUSTED: subtotal arrives as untrusted text; the boundary refuses values above the supported maximum before the verified core runs
+# TRUSTED-TEST: python/tests/test_boundary.py::test_parse_subtotal_cents_accepts_only_the_supported_range
+def parse_subtotal_cents(raw: str) -> int | None:
+    # Trims exactly space, tab, CR and LF: the built-in trims differ between Rust, Python and JavaScript.
+    value = parse_u64(raw.strip(" \t\r\n"))
+    if value is None or value > MAX_SUBTOTAL_CENTS:
         return None
     return value

@@ -210,6 +210,8 @@ def validate(plan: dict) -> list[str]:
     findings += _diagram_findings(plan)
     import plan_steps
     findings += plan_steps.findings(plan)
+    import plan_inputs
+    findings += plan_inputs.findings(plan)
     approvals = plan.get("approvals")
     if not isinstance(approvals, list):
         findings.append("plan: approvals must be a list")
@@ -331,6 +333,11 @@ def _fmt(value) -> str:
     return str(value)
 
 
+def _limits_text(inputs) -> str:
+    import plan_inputs
+    return _md_text(plan_inputs.describe(inputs))
+
+
 def _examples_table(option: dict) -> str:
     rows = [[_fmt(e.get("input")), _fmt(e.get("output")), str(e.get("outcome") or "accepts")]
             for e in option.get("examples") or [] if isinstance(e, dict)]
@@ -374,6 +381,9 @@ def render_markdown(plan: dict) -> str:
         lines.append(f"| {r.get('id')} | **{str(r.get('disposition') or '').capitalize()}** | "
                      f"{'yes' if r.get('critical') else 'no'} | {_md_text(entry)} | "
                      f"{', '.join(r.get('decisions') or []) or '—'} | {_md_text(r.get('evidence'))} |")
+    limits = [f"- {r.get('id')}: {_limits_text(r['inputs'])}" for r in plan.get("requirements") or [] if "inputs" in r]
+    if limits:
+        lines += ["", "Input limits:", ""] + limits
     lines += ["", "## Assumed, not yet approved", ""]
     open_ids = [d.get("id") for d in plan.get("decisions") or [] if d.get("status") in ("open", "reopened")]
     lines += [f"- **{i}**: {_md_text(next(d.get('question') for d in plan.get('decisions') or [] if d.get('id') == i))}"
@@ -461,7 +471,10 @@ def export_pdd(plan: dict) -> str:
     for i, r in enumerate(reqs, 1):
         entry = r.get("entrypoint") or {}
         lines += [f"## {i}. {_md_text(r.get('statement'))}", "",
-                  f"- **Description:** {_md_text(r.get('statement'))}", "",
+                  f"- **Description:** {_md_text(r.get('statement'))}", ""]
+        if "inputs" in r:
+            lines += [f"- **Input limits:** {_limits_text(r['inputs'])}", ""]
+        lines += [
                   "<details><summary>Formal spec</summary>", "", "```text",
                   f"// proposed: {entry.get('symbol')} in {entry.get('file')}" if entry else "// not written yet",
                   "```", "", "</details>", "", "### Invariants", "",
@@ -500,10 +513,16 @@ def render_html(plan: dict, plan_dir: pathlib.Path | None = None) -> str:
 
 def _diff_basis(plan: dict) -> dict:
     """The content `diff` compares: requirements and decision answers, not takes or history."""
+    requirements = {}
+    for r in plan.get("requirements") or []:
+        if isinstance(r, dict):
+            row = {"statement": r.get("statement"), "disposition": r.get("disposition"),
+                   "critical": bool(r.get("critical")), "files": r.get("files")}
+            if "inputs" in r:          # only when used, so older snapshots still compare equal
+                row["inputs"] = r["inputs"]
+            requirements[str(r.get("id"))] = row
     return {
-        "requirements": {str(r.get("id")): {"statement": r.get("statement"), "disposition": r.get("disposition"),
-                                            "critical": bool(r.get("critical")), "files": r.get("files")}
-                         for r in plan.get("requirements") or [] if isinstance(r, dict)},
+        "requirements": requirements,
         "decisions": {str(d.get("id")): {"status": d.get("status"),
                                          "option": (d.get("settled") or {}).get("option")}
                       for d in plan.get("decisions") or [] if isinstance(d, dict)},
@@ -524,9 +543,14 @@ def diff_since(plan: dict, event: str = "approved") -> str:
     for rid, cur in now["requirements"].items():
         old = before["requirements"].get(rid)
         if old is None:
-            changes.append(f"- requirement {rid} added: {cur['statement']}")
+            limits = f"; input limits: {_limits_text(cur['inputs'])}" if "inputs" in cur else ""
+            changes.append(f"- requirement {rid} added: {cur['statement']}{limits}")
         elif old != cur:
-            changes.append(f"- requirement {rid} changed ({cur['disposition']})")
+            limits = ""
+            if old.get("inputs") != cur.get("inputs"):
+                limits = (f"; input limits now {_limits_text(cur['inputs'])}" if "inputs" in cur
+                          else "; input limits removed")
+            changes.append(f"- requirement {rid} changed ({cur['disposition']}){limits}")
     for rid in before["requirements"]:
         if rid not in now["requirements"]:
             changes.append(f"- requirement {rid} removed")
@@ -1035,6 +1059,36 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
     return {"failures": failures, "partial": partial, "summary": summary}
 
 
+# --- boundary cases ---------------------------------------------------------
+
+def boundaries(plan_dir: pathlib.Path, check: bool) -> int:
+    """Write boundaries.json from the input limits, or with check, compare it with what would be written."""
+    import plan_inputs
+    path = plan_dir / "boundaries.json"
+    try:
+        data = load_plan(plan_dir)
+    except PlanError as exc:
+        print(json.dumps({"ok": False, "refusals": [str(exc)]}, indent=2))
+        return 1
+    findings = validate(data)
+    if findings:
+        print(json.dumps({"ok": False, "refusals": findings}, indent=2))
+        return 1
+    content = plan_inputs.cases(data)
+    expected = (json.dumps(content, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    # a plan with no inputs needs no file, but one left from earlier inputs has to be emptied
+    needed = bool(content["requirements"]) or path.exists()
+    if check:
+        if needed and (not path.exists() or path.read_bytes() != expected):
+            state = "stale" if path.exists() else "missing"
+            print(json.dumps({"ok": False, "refusals": [f"boundaries.json is {state}: {path}"]}, indent=2))
+            return 1
+    elif needed:
+        path.write_bytes(expected)
+    print(json.dumps({"ok": True, "requirements": len(content["requirements"])}))
+    return 0
+
+
 # --- CLI (validate / gate) -------------------------------------------------
 
 def refresh_views(plan_dir: pathlib.Path, data: dict) -> None:
@@ -1065,6 +1119,8 @@ def main() -> int:
         return sp
 
     sub.add_parser("validate")
+    bounds = sub.add_parser("boundaries", help="write boundaries.json from the input limits")
+    bounds.add_argument("--check", action="store_true", help="fail if boundaries.json is missing or stale")
     diff = sub.add_parser("diff")
     diff.add_argument("--since", default="approved")
     for view in ("render", "export-pdd", "html"):
@@ -1115,8 +1171,13 @@ def main() -> int:
             print(json.dumps({"ok": False, "findings": [str(exc)]}, indent=2))
             return 1
         findings = validate(data)
-        print(json.dumps({"ok": not findings, "findings": findings, "state": effective_state(data)}, indent=2))
+        import plan_inputs
+        print(json.dumps({"ok": not findings, "findings": findings, "warnings": plan_inputs.warnings(data),
+                          "state": effective_state(data)}, indent=2))
         return 0 if not findings else 1
+
+    if args.command == "boundaries":
+        return boundaries(plan_dir, args.check)
 
     if args.command == "diff":
         print(diff_since(load_plan(plan_dir), args.since))

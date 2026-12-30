@@ -12,13 +12,16 @@ This document covers the Phase 3 workstreams that are not code: the R&D watchlis
 
 ## Watchlist
 
-Statuses below reflect the sourced research already in this repo; they are not live release claims. Re-check upstream before each semiannual review.
+Statuses below reflect the sourced research already in this repo; they are not live release claims. The entries for Bend, TLA-ts and Blood come from each project's own pages, read on 2026-12-30. Re-check upstream before each semiannual review.
 
 | Item | What it is (per repo sources) | Why we watch | Graduation criteria (to a Phase 2 pilot) | Current decision |
 | --- | --- | --- | --- | --- |
 | **Anthropic Rattle / AnTT** | Research preview of an agent-friendly proof assistant and verified toolchain (`docs/formal-verification-whitepaper.md` §4; the repo is described as unmaintained and unaudited). | If end-to-end verified toolchains mature, they could shrink the trusted compiler/runtime boundary; Rattle's threat-model rigor is already borrowed as a Phase 2 practice. | Maintained release; independent audit; a time-boxed pilot proving one Tier 2 module with no proof escapes and reproducible CI. | **Watch — do not deploy.** |
 | **Rust Foundation `verify-rust-std`** | Expanding formal coverage of Rust's standard library across Kani, Flux, ESBMC, KMIR, and VeriFast (`docs/implementation-plan.md` Phase 3). | Verified `std` reduces the trusted computing base beneath `cargo verus verify` harnesses. | Stable coverage of the `std` surface used by a pilot module; pinned toolchain CI integration. | **Watch.** |
-| **Lean 4 / Aeneas / LemmaScript** | Lean 4 ecosystem plus Rust-to-Lean (Aeneas) and TypeScript-to-Lean (LemmaScript, tech preview) translation tools (`docs/implementation-plan.md` Phase 2/3). | Broader production adoption would give TypeScript an in-place proof path and give Rust a second independent prover. | Stable release of the translation path; a pilot module verified end-to-end in CI; documented trusted boundary. | **Watch.** |
+| **Lean 4 / Aeneas / LemmaScript** | Lean 4 ecosystem plus Rust-to-Lean (Aeneas) and TypeScript-to-Lean (LemmaScript, tech preview) translation tools (`docs/implementation-plan.md` Phase 2/3). LemmaScript with Dafny is already used in the `reference/polyglot` pilot. | Lean would give TypeScript a second proof path and give Rust a second independent prover. | Stable release of the translation path; a pilot module verified end-to-end in CI; documented trusted boundary. | **Watch.** |
+| **Bend** | A language whose compiler checks proofs; it has no proof search ([repository](https://github.com/bendlang/bend), [site](https://bend-lang.com), read 2026-12-30). The version, v2.0.41, was read on bend-lang.com, not on GitHub. | Code and its proofs would live in one language. | A release the project calls stable; an audit of the compiler; a pilot module checked in CI. | **Watch.** The project states "BEND IS YOUNG. EXPECT BUGS", and that the compiler is "99% AI-written and not yet fully audited". |
+| **TLA-ts** | Turns TypeScript into TLA+, then checks it with its own TypeScript version of TLC and TLAPM, not the real TLC ([site](https://www.tla-ts.com), [repository](https://github.com/aidenybai/tla-ts), read 2026-12-30). | It could link TypeScript code to a TLA+ model directly. Its own checker is one more thing to trust. | Conformance results without failures or gaps in coverage; the same answers as the real TLC on a pilot model in CI. | **Watch.** The project gives no maturity label. Its README reports failures and incomplete coverage in its conformance results. |
+| **Blood** | A general-purpose language that compiles to native code and WebAssembly ([site](https://blood-lang.org), [repository](https://github.com/anomalyco/blood), read 2026-12-30). | It was considered, and not adopted, in the 2026-12-30 design. | A 1.0 release; an audit of its crypto and TLS code; a pilot module checked in CI. | **Watch.** The project states "early pre-alpha", with no backward compatibility before 1.0. Its crypto and TLS code is unaudited. |
 
 ## Semiannual architecture note template
 
@@ -52,17 +55,17 @@ Derived from `docs/implementation-plan.md` and whitepaper §8, and backed by the
 
 | Technique | Rust | Python | TypeScript |
 | --- | --- | --- | --- |
-| Property-based tests | `proptest` (`reference/tests/property.rs`) | Hypothesis (`reference/python/tests/test_pricing_properties.py`, derandomized, 200 examples) | fast-check (`reference/ts/test/pricing.property.test.ts`, seed 42, 200 runs) |
+| Property-based tests | `proptest` (`reference/tests/property.rs`) | Hypothesis (`reference/python/tests/test_pricing_properties.py`, seeded from `PROP_SEED`, 200 examples) | fast-check (`reference/ts/test/pricing.property.test.ts`, seed 42, 200 runs) |
 | Differential vs legacy oracle | `reference/tests/differential.rs` | `reference/python/prooflab/pricing_legacy.py` + property test | `reference/ts/src/pricingLegacy.ts` + property test |
 | State-machine model checking | TLA+/TLC (`reference/verification/tla/`) | same model + `traces.json` replay (`reference/python/tests/test_trace_replay.py`) | same model + replay (`reference/ts/test/traceReplay.test.ts`) |
-| In-place formal proof | Verus (`reference/src/pricing.rs`) | none (no PDD backend; empirical + trusted boundary) | none (LemmaScript is a tech preview, not installed) |
+| In-place formal proof | Verus (`reference/src/pricing.rs`) | Nagini, for the cart pilot only (`reference/polyglot/`) | LemmaScript + Dafny, for the cart pilot only (`reference/polyglot/`) |
 | DST + seed replay | `reference/scripts/dst-replay.sh` | `python3 -m prooflab.dst_replay` | `node reference/ts/src/dstReplay.ts` |
 | Seeded boundary fuzzing | `reference/scripts/fuzz-boundary.sh` | `python3 -m prooflab.fuzz_boundary` | `node reference/ts/src/fuzzBoundary.ts` |
 | Trusted-boundary annotations + audit | `// TRUSTED:` in `src/boundary.rs` | `# TRUSTED:` in `prooflab/boundary.py` | `// TRUSTED:` in `src/boundary.ts` |
 | Cross-language parity | `bash reference/scripts/cross-language-dst.sh` verifies identical DST hashes across all three | | |
 | Maintainability sensors (demo) | Python lint/dependency rules only (`reference/scripts/sensors.py`) | | |
 
-Honest note: Python and TypeScript are verified empirically (properties, differential, fuzzing, TLA+ trace replay), not proved in-place. The pure pricing contract they mirror is proved in Rust/Verus. The maintainability-sensor demo is narrow: lint/dependency checks cover Python `prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity review or durable multi-run sensor history exists yet.
+Honest note (corrected 2026-12-30): the Python and TypeScript ports in `reference/python` and `reference/ts` are verified empirically (properties, differential, fuzzing, TLA+ trace replay), not proved in-place. The pure pricing contract they mirror is proved in Rust/Verus. In-place proofs for both languages do exist in the `reference/polyglot` cart pilot, whose verdict is PARTLY PROVEN. The maintainability-sensor demo is narrow: lint/dependency checks cover Python `prooflab/*.py` only; the coverage-mutation gap fixture is synthetic; no LLM inferential modularity review or durable multi-run sensor history exists yet.
 
 ## Contract/VC prover prototype (2026-12-21)
 

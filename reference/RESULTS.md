@@ -303,6 +303,98 @@ Command: `bash reference/scripts/test-gap.sh` (about 20 s; writes `reference/eva
 - **A stricter second run:** the first run used every test in the suite for each TypeScript change. The second uses only the matching test file, so other tests cannot hide a gap.
 - **Limits:** line coverage only, no branch coverage. Changes are to comparisons, arithmetic, and/or, and whole numbers, on lines the tests run.
 
+## Stronger empirical tests (2026-12-30)
+
+The empirical tests changed. **On 12 held-out defects they now catch 11, up from 10. On the 12 known defects they catch 10, up from 8.** The figures above are from earlier runs and stay as they were.
+
+### What changed
+
+- **Boundary cases from the plan.** R1, R2 and R3 in the pricing plan declare the limits of their inputs. `plan.py boundaries` turns the limits into 58 cases, and Rust, Python and TypeScript test every one that their number types can hold. Rust skips 5 negative values.
+- **An independent legacy oracle.** The legacy pricing code used to call the code it was meant to check. It now has its own constants and arithmetic in all three languages.
+- **Better fuzz input.** The fuzzers only produced digits, `:` and `%`. They now also produce letters, whitespace and some non-ASCII text.
+- **New seeds each night.** Pull requests use fixed seeds. The nightly workflow uses new ones and prints the commands to replay them. That workflow has not run yet.
+- **Too-large subtotals are refused at the boundary,** as R4 in the plan says. This adds one trusted function in each language (`parse_subtotal_cents`).
+- **Test-quality rules.** The review checklist has a new item, `TEST-2`.
+
+### Two defects found and fixed
+
+Both were in `parse_u64`, the Python number parser. Rust was right in both cases. This does not mean that all parsers agree: the coupon parsers still differ on some characters. See "Honest limitations".
+
+- It accepted a number followed by a newline.
+- It raised an exception on numbers of more than 4300 digits, instead of refusing them.
+
+### Measured results
+
+The author started these runs on 2026-12-30. Before the first one: `git worktree add ../prooflab-before main`.
+
+```bash
+python3 reference/scripts/eval-layers.py --stage v1 --counts-only --defects ~/.prooflab/holdout-defects.json --crate ../prooflab-before/reference
+python3 reference/scripts/eval-layers.py --stage v1 --counts-only --defects ~/.prooflab/holdout-defects.json
+bash reference/scripts/test-gap.sh
+bash reference/scripts/ci-local.sh
+```
+
+| Measurement | Command | Result |
+| --- | --- | --- |
+| Held-out defects, before the changes | first | **10/12** by either (v1 10, no boundary cases on `main`) |
+| Held-out defects, after the changes | second | **11/12** by either (v1 11, boundary cases 6) |
+| Coverage gap (both `boundary` files changed since the last run) | third | **2 of 167** changes unnoticed, in 1 of 6 files. Both are harmless, see below |
+| The 12 known defects, run again | fourth | **10/12** by either (v1 9, boundary cases 6); **12/12** with the formal layer. Earlier: 8/12 and 12/12 |
+| Seconds per CI step | fourth | Slowest: seeded defects 146 s, spec mutation 102 s, polyglot proofs 62 s, code mutation 38 s, plugin tests 37 s |
+
+The two unnoticed changes are in the trim loop of `ts/src/boundary.ts` (`<` to `<=` and `>` to `>=`). They matter only when both ends of the text meet, and the trimmed text is the same either way. We compared all strings of up to 6 characters over a small alphabet and found no difference. So no test can notice them. The earlier figure was 0 of 144.
+
+The first `ci-local.sh` run on 2026-12-30 stopped at `plan-pilot.test.py`, because the pricing plan was not approved. After the approval, the full run ended with `ci-local: ok`.
+
+With the pruned examples restored, v1 catches 11/12 held-out defects both before and after. All runs had 12 viable defects, 0 errors and 0 timeouts.
+
+What the results show:
+
+- **The held-out gain is one defect.** That is weak evidence, for the reasons below.
+- **The boundary cases did not add a held-out catch.** They catch 6, but v1 alone already reaches 11. The likely cause of the gain is the independent legacy oracle. The counts cannot prove that.
+- **On the known defects, both changes helped.** v1 now catches `P1`. Only the boundary cases catch `P4`.
+- **The auth tests are the gap that is left.** The empirical tests still miss `A1` and `A6`; trace replay catches both. The boundary cases test only pricing and catch 6 held-out defects, which is all of the pricing half. So the held-out defect that is still missed is an auth defect.
+
+How to read them:
+
+- **The known defects were used to design these changes.** A better score on them proves little. The held-out defects are the fair test: whoever changed the tests has not seen them.
+- **Compare "by either" with "by either".** Use that count from both runs. It is v1 or the plan's boundary cases. `main` has no boundary cases, so there it equals v1.
+- **At most the pricing half of the held-out set can move.** Nothing in this change touches the auth tests, so a change in the auth half would not come from this work.
+- **The held-out set is small.** A difference of one or two defects is weak evidence.
+- **The "before" run is not exactly repeatable.** Its Rust property tests use random seeds.
+
+### Counts that changed
+
+| Item | Earlier figure | 2026-12-30 | How we know |
+| --- | --- | --- | --- |
+| Rust tests | 32 | **40** | `verify.sh` |
+| Python tests | 26 | **37** | `verify-py.sh` |
+| TypeScript tests | 26 | **36** | `verify-ts.sh` |
+| Plugin script tests | 135 | **217** | `unittest discover`; earlier figure from the README on `main` |
+| Plugin structure tests | 10 | **11** | `test_plugin.py`; earlier figure from the README on `main` |
+| Checklist items | 12 | **13** | `checklist.json` |
+| Checklist engine tests | 4/4 | **6/6** | `diff-checklist.test.mjs` |
+| Items selected on the demo paths | 9 of 12 | **10 of 13** | the same paths, with `reference/` in front |
+| Trusted boundaries in Rust | 2 | **3** | `trust-gate.mjs`, 0 escapes |
+
+Two earlier plugin figures were published. The pilot section above says 94 and 9 (2026-12-29). The table uses the later ones, 135 and 10.
+
+Trusted code, from `node reference/scripts/tcb-audit.mjs --check`:
+
+| Language | Trusted items | Trusted LoC | Source LoC | Ratio |
+| --- | --- | --- | --- | --- |
+| Rust | 3 | 41 | 782 | 0.05243 |
+| Python | 3 | 31 | 542 | 0.057196 |
+| TypeScript | 3 | 45 | 666 | 0.067568 |
+| **Total** | **9** | **117** | **1,990** | **0.058794** |
+
+Verus still reports 14 verified, 0 errors.
+
+### Open items for the author
+
+- **Done 2026-12-30:** the author approved the pricing plan with its input limits, and signed off the new trusted function, `parse_subtotal_cents`. Claude recorded both on the author's instruction.
+- **Done 2026-12-30:** the held-out runs and a full `ci-local.sh` run.
+
 ## Local CI aggregation
 
 Command: `bash reference/scripts/ci-local.sh`
@@ -314,6 +406,7 @@ Runs stamp tests, `verify.sh`, Python/TypeScript harnesses, DST replay/sweep, bo
 - **Demo scope, synthetic evidence.** ProofLab is a small demonstration module, not a production service; the 12 seeded defects and checklist items are synthetic/derived from decision cards and public boundary patterns, not historical production incidents.
 - **No independent LLM reviewers/adversaries.** No subagent tool was available, so the PDD Kit two-reviewer / two-adversary agent loop and cross-model-family equivalent-mutant rule were not executed; spec mutation and SPOTs are the automated stand-ins. Equivalent-mutant claims were not made (0 survivors).
 - **Trusted boundary remains empirical.** `decode_rule`, `parse_coupon_percent`, and caller-supplied `now` are outside the proofs; they are covered by tests, not proved.
+- **Open: the coupon parsers do not agree on whitespace (recorded 2026-12-30).** `parse_coupon_percent` and `normalize_coupon_code` use the built-in trim of each language, and these differ. Before a `5`, Python accepts U+0085 and U+001C, Rust accepts only U+0085, and TypeScript accepts only U+FEFF. `normalize_coupon_code` trims in the same way, so one input can give different codes. This is older than the 2026-12-30 changes and is not fixed. `parse_subtotal_cents` is not affected: it trims the same four characters in all three languages.
 - **Finite TLA+ model.** TLC exhaustively checks a bounded model (time/expiry ≤ 4, TTL 1–2, fixed initial state); trace replay checks model-to-code conformance only over bounded action traces up to depth 4. The Rust `is_usable` predicate (A2–A5 defects) was covered by empirical tests, not by the TLA+ transition trace replay.
 - **Verus TCB and toolchain.** Trust in Verus, Z3, Rust/rustc, `vstd`, and the pinned toolchain is assumed; the manifest only guards against edits to the verified source after verification.
 - **cargo-mutants macro blind spot.** `cargo-mutants` produced no mutants for `src/pricing.rs` because of the `verus!` macro; spec mutation and seeded defects cover that module. The one auth mutant that did not compile was classified unviable.

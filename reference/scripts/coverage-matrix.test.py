@@ -42,20 +42,35 @@ class CoverageMatrix(unittest.TestCase):
         m = load().coverage_matrix(FIXTURE)
         rows = {r["id"]: r for r in m["rows"]}
         # module defect: v1 -> property, formal_detected -> formal; evaluator from the raw reviews
-        self.assertEqual(rows["P1"]["layers"], {"local": None, "property": False, "formal": True,
+        self.assertEqual(rows["P1"]["layers"], {"local": None, "property": False, "boundaries": None, "formal": True,
                                                 "simulation": None, "evaluator": True})
         self.assertIsNone(rows["P1"]["unique_layer"])                 # formal and evaluator both catch it
         self.assertEqual(rows["P2"]["layers"]["evaluator"], False)   # one approve among the runs -> not caught
-        self.assertEqual(rows["P3"]["layers"], {"local": None, "property": False, "formal": False,
+        self.assertEqual(rows["P3"]["layers"], {"local": None, "property": False, "boundaries": None, "formal": False,
                                                 "simulation": None, "evaluator": False})
         # scenario defect: local vs simulation (simulation OR exhaustive)
-        self.assertEqual(rows["X1"]["layers"], {"local": False, "property": None, "formal": None,
+        self.assertEqual(rows["X1"]["layers"], {"local": False, "property": None, "boundaries": None, "formal": None,
                                                 "simulation": True, "evaluator": None})
         self.assertEqual(rows["X1"]["unique_layer"], "simulation")
         self.assertEqual(rows["X2"]["unique_layer"], "local")
         self.assertEqual(m["summary"]["defects"], 5)
         self.assertEqual(sorted(m["summary"]["single_layer_catchers"]), ["X1", "X2"])
         self.assertEqual(m["summary"]["uncaught"], ["P3"])
+
+    def test_boundary_cases_are_their_own_layer_and_unviable_defects_are_left_out(self):
+        row = {"module": "pricing", "viable": True, "v1_detected": False, "boundaries_detected": True,
+               "formal_detected": True, "v2_detected": True}
+        layers = {"defects": [
+            dict(row, id="N1"),
+            dict(row, id="N2", boundaries_detected=False),
+            dict(row, id="N3", viable=False, boundaries_detected=False, formal_detected=False),
+        ]}
+        m = load().coverage_matrix({"layers": layers})
+        rows = {r["id"]: r for r in m["rows"]}
+        self.assertEqual(sorted(rows), ["N1", "N2"])
+        self.assertIsNone(rows["N1"]["unique_layer"])               # boundary cases and proof both catch it
+        self.assertEqual(rows["N2"]["unique_layer"], "formal")
+        self.assertEqual(m["summary"]["uncaught"], [])
 
     def test_failed_run_is_not_a_catch(self):
         fixture = dict(FIXTURE, scenario={"defects": {"X3": {"local": 0, "simulation": None, "exhaustive": None}}})
@@ -65,7 +80,7 @@ class CoverageMatrix(unittest.TestCase):
     def test_markdown_table_names_every_layer_once(self):
         md = load().render_markdown(load().coverage_matrix(FIXTURE))
         header = md.splitlines()[0]
-        for name in ("local", "property", "formal", "simulation", "evaluator"):
+        for name in ("local", "property", "boundaries", "formal", "simulation", "evaluator"):
             self.assertIn(name, header)
         self.assertIn("| P1 |", md)
         self.assertIn("caught by exactly one layer", md)

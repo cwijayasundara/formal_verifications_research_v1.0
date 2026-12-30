@@ -75,3 +75,11 @@ fn differential_legacy_vs_new_respects_allowlist() {
     assert!(samples >= 5_000);
     let _ = apply_coupon(0, 0);
 }
+
+#[test]
+fn legacy_oracle_does_not_use_the_new_pricing_code() {
+    let source = include_str!("../src/pricing_legacy.rs");
+    for path in ["crate::", "super::"] {
+        assert!(!source.contains(path), "pricing_legacy.rs uses {path}");
+    }
+}

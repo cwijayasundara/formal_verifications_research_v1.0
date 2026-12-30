@@ -12,6 +12,18 @@
   },
   "layers": [
     {
+      "name": "legacy-stands-alone",
+      "from": [
+        "python/prooflab/pricing_legacy.py",
+        "ts/src/pricingLegacy.ts"
+      ],
+      "forbid": [
+        "python/prooflab/pricing.py",
+        "ts/src/pricing.ts"
+      ],
+      "why": "An oracle that calls the code it checks cannot see its defects."
+    },
+    {
       "name": "core-no-simulation",
       "from": [
         "python/prooflab/auth.py",

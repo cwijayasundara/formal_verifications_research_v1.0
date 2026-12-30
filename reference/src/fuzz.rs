@@ -5,8 +5,10 @@
 //! can be replayed deterministically.
 
 use crate::boundary::{
-    decode_rule, encode_rule, normalize_coupon_code, parse_coupon_percent, PriceRule,
+    decode_rule, encode_rule, normalize_coupon_code, parse_coupon_percent, parse_subtotal_cents,
+    PriceRule,
 };
+use crate::pricing::MAX_SUBTOTAL_CENTS;
 use crate::rng::SplitMix64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +26,10 @@ pub struct FuzzReport {
 }
 
 const ALPHABET: [char; 12] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', '%'];
+// Letters, whitespace and non-ASCII, so the normalizer's trim and upper-casing are exercised.
+const TEXT_ALPHABET: [char; 16] = [
+    'a', 'z', 'm', 'A', 'Z', 'M', '0', '9', '-', '_', '%', ' ', '\t', '\n', 'é', 'ß',
+];
 
 fn check_decode_rule(raw: &str) -> Result<(), String> {
     let parts: Vec<&str> = raw.split(':').collect();
@@ -91,9 +97,38 @@ fn check_normalize(raw: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn check_parse_subtotal_cents(raw: &str) -> Result<(), String> {
+    // Worked out digit by digit, so it shares no parser with the code under test.
+    let text = raw.trim_matches([' ', '\t', '\r', '\n']);
+    let digits = text.strip_prefix('+').unwrap_or(text);
+    let significant = digits.trim_start_matches('0');
+    // The length bound keeps the sum below from overflowing.
+    let expected = if digits.is_empty()
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+        || significant.len() > 12
+    {
+        None
+    } else {
+        Some(
+            significant
+                .bytes()
+                .fold(0u64, |v, b| v * 10 + u64::from(b - b'0')),
+        )
+        .filter(|&v| v <= MAX_SUBTOTAL_CENTS)
+    };
+    let actual = parse_subtotal_cents(raw);
+    if actual != expected {
+        return Err(format!(
+            "parse_subtotal_cents({raw:?}) = {actual:?}, expected {expected:?}"
+        ));
+    }
+    Ok(())
+}
+
 fn check_all(raw: &str) -> Result<(), String> {
     check_decode_rule(raw)?;
     check_parse_coupon_percent(raw)?;
+    check_parse_subtotal_cents(raw)?;
     check_normalize(raw)
 }
 
@@ -119,7 +154,7 @@ fn shrink(input: &str) -> String {
 }
 
 fn generate(rng: &mut SplitMix64) -> String {
-    let mode = rng.below(10);
+    let mode = rng.below(12);
     if mode < 6 {
         let len = rng.below(25) as usize;
         let mut s = String::new();
@@ -133,9 +168,20 @@ fn generate(rng: &mut SplitMix64) -> String {
     } else if mode == 8 {
         let suffix = if rng.below(2) == 0 { "%" } else { "" };
         format!("{}{}", rng.below(120), suffix)
-    } else {
+    } else if mode == 9 {
         format!("{}:{}:{}", rng.next_u64(), rng.below(5000), rng.below(500))
+    } else {
+        let len = rng.below(25);
+        (0..len)
+            .map(|_| TEXT_ALPHABET[rng.below(TEXT_ALPHABET.len() as u64) as usize])
+            .collect()
     }
+}
+
+/// The first `count` inputs the fuzzer generates for `seed`.
+pub fn sample_inputs(seed: u64, count: u64) -> Vec<String> {
+    let mut rng = SplitMix64::new(seed);
+    (0..count).map(|_| generate(&mut rng)).collect()
 }
 
 pub fn run_boundary_fuzz(seed: u64, iterations: u64) -> FuzzReport {

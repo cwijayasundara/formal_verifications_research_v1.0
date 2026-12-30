@@ -14,6 +14,16 @@
         "file": "reference/src/pricing.rs",
         "symbol": "apply_coupon"
       },
+      "inputs": {
+        "subtotal_cents": {
+          "min": 0,
+          "max": 100000000000
+        },
+        "percent": {
+          "min": 0,
+          "max": 100
+        }
+      },
       "files": [
         "reference/src/pricing.rs",
         "reference/verification/spots/pricing_spots.rs"
@@ -32,6 +42,14 @@
         "file": "reference/src/pricing.rs",
         "symbol": "shipping_fee"
       },
+      "inputs": {
+        "total_after_discount_cents": {
+          "min": 0,
+          "at": [
+            5000
+          ]
+        }
+      },
       "files": [
         "reference/src/pricing.rs",
         "reference/verification/spots/pricing_spots.rs"
@@ -49,6 +67,19 @@
       "entrypoint": {
         "file": "reference/src/pricing.rs",
         "symbol": "order_total"
+      },
+      "inputs": {
+        "subtotal_cents": {
+          "min": 0,
+          "max": 100000000000,
+          "at": [
+            5000
+          ]
+        },
+        "percent": {
+          "min": 0,
+          "max": 100
+        }
       },
       "files": [
         "reference/src/pricing.rs",
@@ -607,6 +638,145 @@
           }
         }
       }
+    },
+    {
+      "event": "ready",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-30",
+      "plan_sha256": "9fc50fa0c5aedb0c1c108cdce6e2dcab235d5de03c314cb667306dc1f78421ca"
+    },
+    {
+      "event": "approved",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-30",
+      "plan_sha256": "9fc50fa0c5aedb0c1c108cdce6e2dcab235d5de03c314cb667306dc1f78421ca",
+      "source_commit": "26df114436128275464d37fe4a1626ec72e40c6a",
+      "snapshot": {
+        "requirements": {
+          "R1": {
+            "statement": "apply_coupon leaves floor(subtotal x (100 - percent) / 100) cents payable for every subtotal <= MAX_SUBTOTAL_CENTS and percent <= 100.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "reference/src/pricing.rs",
+              "reference/verification/spots/pricing_spots.rs"
+            ],
+            "inputs": {
+              "subtotal_cents": {
+                "min": 0,
+                "max": 100000000000
+              },
+              "percent": {
+                "min": 0,
+                "max": 100
+              }
+            }
+          },
+          "R2": {
+            "statement": "shipping_fee(total) == 0 exactly when total >= 5000, and 500 otherwise.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "reference/src/pricing.rs",
+              "reference/verification/spots/pricing_spots.rs"
+            ],
+            "inputs": {
+              "total_after_discount_cents": {
+                "min": 0,
+                "at": [
+                  5000
+                ]
+              }
+            }
+          },
+          "R3": {
+            "statement": "order_total applies the coupon first and then the shipping cutoff to the discounted total.",
+            "disposition": "prove",
+            "critical": true,
+            "files": [
+              "reference/src/pricing.rs",
+              "reference/verification/spots/pricing_spots.rs"
+            ],
+            "inputs": {
+              "subtotal_cents": {
+                "min": 0,
+                "max": 100000000000,
+                "at": [
+                  5000
+                ]
+              },
+              "percent": {
+                "min": 0,
+                "max": 100
+              }
+            }
+          },
+          "R4": {
+            "statement": "Subtotals above MAX_SUBTOTAL_CENTS or percents above 100 are rejected at the trusted boundary before the verified core runs.",
+            "disposition": "trust",
+            "critical": false,
+            "files": [
+              "reference/src/boundary.rs",
+              "reference/tests/trusted_boundary.rs"
+            ]
+          },
+          "R5": {
+            "statement": "External rule text and coupon-percent text are parsed by trusted wrappers with empirical tests.",
+            "disposition": "trust",
+            "critical": false,
+            "files": [
+              "reference/src/boundary.rs",
+              "reference/tests/trusted_boundary.rs"
+            ]
+          },
+          "R6": {
+            "statement": "The new order total matches the legacy oracle except for the one intended change: the cutoff is checked after the coupon.",
+            "disposition": "test",
+            "critical": false,
+            "files": [
+              "reference/src/pricing_legacy.rs",
+              "reference/tests/differential.rs"
+            ]
+          },
+          "R7": {
+            "statement": "Latency, memory and side channels.",
+            "disposition": "not_applicable",
+            "critical": false,
+            "files": []
+          }
+        },
+        "decisions": {
+          "DC-PRICING-1": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-PRICING-2": {
+            "status": "settled",
+            "option": "b"
+          },
+          "DC-PRICING-3": {
+            "status": "settled",
+            "option": "a"
+          },
+          "DC-PRICING-4": {
+            "status": "settled",
+            "option": "a"
+          }
+        }
+      }
+    }
+  ],
+  "trust_signoffs": [
+    {
+      "trust": "T1",
+      "text": "caller-supplied subtotal and percent text",
+      "stance": "accepts",
+      "note": "Includes the new parse_subtotal_cents check",
+      "by": "Chaminda Wijayasundara",
+      "role": "author",
+      "on": "2026-12-30"
     }
   ]
 }

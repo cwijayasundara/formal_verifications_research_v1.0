@@ -13,6 +13,7 @@ import json
 import textwrap
 
 import plan as core
+import plan_inputs
 import plan_steps
 
 NODE_W, LINE_H, GAP_X, GAP_Y = 190, 17, 78, 26
@@ -453,6 +454,7 @@ def render(plan: dict, status: dict | None = None) -> str:
         out.append(f'<section class="card" id="req-{esc(r.get("id"))}"><h3>{esc(r.get("id"))} <span class="pill">plan: {esc(r.get("disposition"))}</span> '
                    f'{plan_steps.pill(status["rows"].get(str(r.get("id")), plan_steps.UNCHECKED))}{crit}</h3>'
                    f'<p>{esc(r.get("statement"))}</p><p class="soft">{esc(where or "no single entrypoint")}{cites}</p>'
+                   + (f'<p>Input limits: {esc(plan_inputs.describe(r["inputs"]))}</p>' if "inputs" in r else "")
                    + _comments(plan, f"requirement:{r.get('id')}") + "</section>")
     out.append("<h2>Assumed, not yet approved</h2>")
     out += [f'<p><a href="#card-{esc(d.get("id"))}">{esc(d.get("id"))}</a>: {esc(d.get("question"))}</p>' for d in open_ds] or ["<p>None.</p>"]

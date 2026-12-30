@@ -8,11 +8,15 @@ from prooflab.boundary import (
     encode_rule,
     normalize_coupon_code,
     parse_coupon_percent,
+    parse_subtotal_cents,
     parse_u64,
 )
+from prooflab.pricing import MAX_SUBTOTAL_CENTS
 from prooflab.rng import SplitMix64
 
 ALPHABET = list("0123456789:%")
+# Letters, whitespace and non-ASCII, so the normalizer's trim and upper-casing are exercised.
+TEXT_ALPHABET = list("azmAZM09-_% \t\néß")
 
 
 @dataclass
@@ -72,8 +76,29 @@ def check_normalize(raw: str) -> str | None:
     return None
 
 
+def check_parse_subtotal_cents(raw: str) -> str | None:
+    # Worked out without parse_u64, so it shares no parser with the code under test.
+    text = raw.strip(" \t\r\n")
+    digits = text[1:] if text.startswith("+") else text
+    significant = digits.lstrip("0")
+    expected = None
+    if digits and all(c in "0123456789" for c in digits) and len(significant) <= 12:
+        value = int(significant or "0")
+        if value <= MAX_SUBTOTAL_CENTS:
+            expected = value
+    actual = parse_subtotal_cents(raw)
+    if actual != expected:
+        return f"parse_subtotal_cents({raw!r}) = {actual!r}, expected {expected!r}"
+    return None
+
+
 def check_all(raw: str) -> str | None:
-    return check_decode_rule(raw) or check_parse_coupon_percent(raw) or check_normalize(raw)
+    return (
+        check_decode_rule(raw)
+        or check_parse_coupon_percent(raw)
+        or check_parse_subtotal_cents(raw)
+        or check_normalize(raw)
+    )
 
 
 def shrink(input_text: str) -> str:
@@ -92,7 +117,7 @@ def shrink(input_text: str) -> str:
 
 
 def generate(rng: SplitMix64) -> str:
-    mode = rng.below(10)
+    mode = rng.below(12)
     if mode < 6:
         length = rng.below(25)
         return "".join(ALPHABET[rng.below(len(ALPHABET))] for _ in range(length))
@@ -101,7 +126,16 @@ def generate(rng: SplitMix64) -> str:
     if mode == 8:
         suffix = "%" if rng.below(2) == 0 else ""
         return f"{rng.below(120)}{suffix}"
-    return f"{rng.next_u64()}:{rng.below(5000)}:{rng.below(500)}"
+    if mode == 9:
+        return f"{rng.next_u64()}:{rng.below(5000)}:{rng.below(500)}"
+    length = rng.below(25)
+    return "".join(TEXT_ALPHABET[rng.below(len(TEXT_ALPHABET))] for _ in range(length))
+
+
+def sample_inputs(seed: int, count: int) -> list[str]:
+    """The first `count` inputs the fuzzer generates for `seed`."""
+    rng = SplitMix64(seed)
+    return [generate(rng) for _ in range(count)]
 
 
 def run_boundary_fuzz(seed: int, iterations: int) -> FuzzReport:

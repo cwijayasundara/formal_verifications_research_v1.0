@@ -1,3 +1,5 @@
+import { MAX_SUBTOTAL_CENTS } from "./pricing.ts";
+
 const U64_MAX = (1n << 64n) - 1n;
 const U64_RE = /^\+?[0-9]+$/;
 
@@ -51,6 +53,23 @@ export function parseCouponPercent(raw: string): bigint | null {
   }
   const value = parseU64(digits);
   if (value === null || value > 100n) {
+    return null;
+  }
+  return value;
+}
+
+// TRUSTED: subtotal arrives as untrusted text; the boundary refuses values above the supported maximum before the verified core runs
+// TRUSTED-TEST: ts/test/boundary.test.ts::parse_subtotal_cents_accepts_only_the_supported_range
+export function parseSubtotalCents(raw: string): bigint | null {
+  // Trims exactly space, tab, CR and LF: the built-in trims differ between Rust, Python and JavaScript.
+  // A loop, because an end-anchored regex takes quadratic time on a long inner run of spaces.
+  const trimmable = " \t\r\n";
+  let start = 0;
+  let end = raw.length;
+  while (start < end && trimmable.includes(raw[start])) start += 1;
+  while (end > start && trimmable.includes(raw[end - 1])) end -= 1;
+  const value = parseU64(raw.slice(start, end));
+  if (value === null || value > BigInt(MAX_SUBTOTAL_CENTS)) {
     return null;
   }
   return value;

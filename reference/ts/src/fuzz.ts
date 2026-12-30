@@ -3,12 +3,16 @@ import {
   encodeRule,
   normalizeCouponCode,
   parseCouponPercent,
+  parseSubtotalCents,
   parseU64,
   type PriceRule,
 } from "./boundary.ts";
+import { MAX_SUBTOTAL_CENTS } from "./pricing.ts";
 import { SplitMix64 } from "./rng.ts";
 
 const ALPHABET = "0123456789:%".split("");
+// Letters, whitespace and non-ASCII, so the normalizer's trim and upper-casing are exercised.
+const TEXT_ALPHABET = "azmAZM09-_% \t\néß".split("");
 
 export interface FuzzFailure {
   iteration: number;
@@ -83,8 +87,32 @@ function checkNormalize(raw: string): string | null {
   return null;
 }
 
+function checkParseSubtotalCents(raw: string): string | null {
+  // Worked out without parseU64, so it shares no parser with the code under test.
+  const text = /^[ \t\r\n]*([^]*?)[ \t\r\n]*$/.exec(raw)![1];
+  const digits = text.startsWith("+") ? text.slice(1) : text;
+  const significant = digits.replace(/^0+/, "");
+  let expected: bigint | null = null;
+  if (/^[0-9]+$/.test(digits) && significant.length <= 12) {
+    const value = BigInt(`0${significant}`);
+    if (value <= BigInt(MAX_SUBTOTAL_CENTS)) {
+      expected = value;
+    }
+  }
+  const actual = parseSubtotalCents(raw);
+  if (actual !== expected) {
+    return `parse_subtotal_cents(${JSON.stringify(raw)}) = ${String(actual)}, expected ${String(expected)}`;
+  }
+  return null;
+}
+
 function checkAll(raw: string): string | null {
-  return checkDecodeRule(raw) ?? checkParseCouponPercent(raw) ?? checkNormalize(raw);
+  return (
+    checkDecodeRule(raw) ??
+    checkParseCouponPercent(raw) ??
+    checkParseSubtotalCents(raw) ??
+    checkNormalize(raw)
+  );
 }
 
 function shrink(input: string): string {
@@ -105,7 +133,7 @@ function shrink(input: string): string {
 }
 
 function generate(rng: SplitMix64): string {
-  const mode = rng.below(10);
+  const mode = rng.below(12);
   if (mode < 6) {
     const length = rng.below(25);
     let out = "";
@@ -121,7 +149,21 @@ function generate(rng: SplitMix64): string {
     const suffix = rng.below(2) === 0 ? "%" : "";
     return `${rng.below(120)}${suffix}`;
   }
-  return `${rng.nextU64()}:${rng.below(5000)}:${rng.below(500)}`;
+  if (mode === 9) {
+    return `${rng.nextU64()}:${rng.below(5000)}:${rng.below(500)}`;
+  }
+  const length = rng.below(25);
+  let out = "";
+  for (let i = 0; i < length; i += 1) {
+    out += TEXT_ALPHABET[rng.below(TEXT_ALPHABET.length)];
+  }
+  return out;
+}
+
+/** The first `count` inputs the fuzzer generates for `seed`. */
+export function sampleInputs(seed: bigint, count: number): string[] {
+  const rng = new SplitMix64(seed);
+  return Array.from({ length: count }, () => generate(rng));
 }
 
 export function runBoundaryFuzz(seed: bigint, iterations: number): FuzzReport {

@@ -1,19 +1,30 @@
-"""Legacy pricing oracle used for differential testing (mirrors Rust pricing_legacy.rs)."""
+"""Legacy pricing oracle used for differential testing (mirrors Rust pricing_legacy.rs).
 
-from prooflab.pricing import (
-    FREE_SHIPPING_THRESHOLD_CENTS,
-    apply_coupon,
-    shipping_fee,
-)
+It has its own constants and arithmetic on purpose: an oracle that calls the code it
+checks cannot see its defects.
+"""
+
+_FREE_SHIPPING_THRESHOLD_CENTS = 5_000
+_SHIPPING_FEE_CENTS = 500
+_MAX_SUBTOTAL_CENTS = 100_000_000_000
+
+
+def _discounted_total(subtotal_cents: int, percent: int) -> int:
+    if not (0 <= subtotal_cents <= _MAX_SUBTOTAL_CENTS):
+        raise ValueError("subtotal exceeds supported range")
+    if not (0 <= percent <= 100):
+        raise ValueError("coupon percent must be in 0..=100")
+    return (subtotal_cents * (100 - percent)) // 100
 
 
 def legacy_order_total(subtotal_cents: int, percent: int) -> int:
-    discounted = apply_coupon(subtotal_cents, percent)
-    return discounted + shipping_fee(subtotal_cents)
+    discounted = _discounted_total(subtotal_cents, percent)
+    fee = 0 if subtotal_cents >= _FREE_SHIPPING_THRESHOLD_CENTS else _SHIPPING_FEE_CENTS
+    return discounted + fee
 
 
 def is_allowlisted_difference(subtotal_cents: int, percent: int) -> bool:
     return (
-        subtotal_cents >= FREE_SHIPPING_THRESHOLD_CENTS
-        and apply_coupon(subtotal_cents, percent) < FREE_SHIPPING_THRESHOLD_CENTS
+        subtotal_cents >= _FREE_SHIPPING_THRESHOLD_CENTS
+        and _discounted_total(subtotal_cents, percent) < _FREE_SHIPPING_THRESHOLD_CENTS
     )

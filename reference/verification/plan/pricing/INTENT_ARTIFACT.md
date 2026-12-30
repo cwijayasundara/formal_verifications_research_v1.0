@@ -109,6 +109,12 @@ History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasund
 | R6 | **Test** | no | — | DC-PRICING-3 | tests/differential.rs with the approved-diff allowlist |
 | R7 | **Not_applicable** | no | — | — | Outside this functional spec |
 
+Input limits:
+
+- R1: subtotal_cents: minimum 0, maximum 100000000000; percent: minimum 0, maximum 100
+- R2: total_after_discount_cents: minimum 0, no maximum, threshold 5000
+- R3: subtotal_cents: minimum 0, maximum 100000000000, threshold 5000; percent: minimum 0, maximum 100
+
 ## Assumed, not yet approved
 
 None.
@@ -121,11 +127,13 @@ None.
 
 ## Trusted inputs
 
-- caller-supplied subtotal and percent text (not signed off)
+- caller-supplied subtotal and percent text (accepted by Chaminda Wijayasundara)
 
 ## Approval
 
 - ready by **Chaminda Wijayasundara** (role author) on 2026-12-29, plan `plan_sha256` `b1c48131b22a`
 - approved by **Chaminda Wijayasundara** (role author) on 2026-12-29, plan `plan_sha256` `b1c48131b22a`
+- ready by **Chaminda Wijayasundara** (role author) on 2026-12-30, plan `plan_sha256` `9fc50fa0c5ae`
+- approved by **Chaminda Wijayasundara** (role author) on 2026-12-30, plan `plan_sha256` `9fc50fa0c5ae`
 
 Current state: **approved**

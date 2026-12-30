@@ -18,10 +18,10 @@
         "src/pricing_legacy.rs",
         "src/rng.rs"
       ],
-      "trustedItems": 2,
-      "trustedLoc": 29,
-      "sourceLoc": 708,
-      "trustedRatio": 0.04096
+      "trustedItems": 3,
+      "trustedLoc": 41,
+      "sourceLoc": 782,
+      "trustedRatio": 0.05243
     },
     "python": {
       "files": [
@@ -36,10 +36,10 @@
         "python/prooflab/pricing_legacy.py",
         "python/prooflab/rng.py"
       ],
-      "trustedItems": 2,
-      "trustedLoc": 23,
-      "sourceLoc": 491,
-      "trustedRatio": 0.046843
+      "trustedItems": 3,
+      "trustedLoc": 31,
+      "sourceLoc": 542,
+      "trustedRatio": 0.057196
     },
     "typescript": {
       "files": [
@@ -53,23 +53,23 @@
         "ts/src/pricingLegacy.ts",
         "ts/src/rng.ts"
       ],
-      "trustedItems": 2,
-      "trustedLoc": 29,
-      "sourceLoc": 598,
-      "trustedRatio": 0.048495
+      "trustedItems": 3,
+      "trustedLoc": 45,
+      "sourceLoc": 666,
+      "trustedRatio": 0.067568
     }
   },
   "totals": {
-    "trustedItems": 6,
-    "trustedLoc": 81,
-    "sourceLoc": 1797,
-    "trustedRatio": 0.045075
+    "trustedItems": 9,
+    "trustedLoc": 117,
+    "sourceLoc": 1990,
+    "trustedRatio": 0.058794
   },
   "items": [
     {
       "language": "rust",
       "file": "src/boundary.rs",
-      "line": 15,
+      "line": 17,
       "justification": "persisted rule text is parsed outside the verified arithmetic core; malformed input must be rejected",
       "test": "tests/trusted_boundary.rs::decode_rule_parses_valid_and_rejects_malformed",
       "trustedLoc": 14
@@ -77,15 +77,23 @@
     {
       "language": "rust",
       "file": "src/boundary.rs",
-      "line": 34,
+      "line": 36,
       "justification": "coupon percent arrives as untrusted text; the boundary trims, strips an optional percent sign, and rejects values above 100",
       "test": "tests/trusted_boundary.rs::parse_coupon_percent_accepts_values_in_range",
       "trustedLoc": 15
     },
     {
+      "language": "rust",
+      "file": "src/boundary.rs",
+      "line": 52,
+      "justification": "subtotal arrives as untrusted text; the boundary refuses values above the supported maximum before the verified core runs",
+      "test": "tests/trusted_boundary.rs::parse_subtotal_cents_accepts_only_the_supported_range",
+      "trustedLoc": 12
+    },
+    {
       "language": "python",
       "file": "python/prooflab/boundary.py",
-      "line": 33,
+      "line": 39,
       "justification": "persisted rule text is parsed outside the verified arithmetic core; malformed input must be rejected",
       "test": "python/tests/test_boundary.py::test_decode_rule_parses_valid_and_rejects_malformed",
       "trustedLoc": 11
@@ -93,15 +101,23 @@
     {
       "language": "python",
       "file": "python/prooflab/boundary.py",
-      "line": 51,
+      "line": 57,
       "justification": "coupon percent arrives as untrusted text; the boundary trims, strips an optional percent sign, and rejects values above 100",
       "test": "python/tests/test_boundary.py::test_parse_coupon_percent_accepts_values_in_range",
       "trustedLoc": 12
     },
     {
+      "language": "python",
+      "file": "python/prooflab/boundary.py",
+      "line": 71,
+      "justification": "subtotal arrives as untrusted text; the boundary refuses values above the supported maximum before the verified core runs",
+      "test": "python/tests/test_boundary.py::test_parse_subtotal_cents_accepts_only_the_supported_range",
+      "trustedLoc": 8
+    },
+    {
       "language": "typescript",
       "file": "ts/src/boundary.ts",
-      "line": 24,
+      "line": 26,
       "justification": "persisted rule text is parsed outside the verified arithmetic core; malformed input must be rejected",
       "test": "ts/test/boundary.test.ts::decode_rule_parses_valid_and_rejects_malformed",
       "trustedLoc": 14
@@ -109,10 +125,18 @@
     {
       "language": "typescript",
       "file": "ts/src/boundary.ts",
-      "line": 43,
+      "line": 45,
       "justification": "coupon percent arrives as untrusted text; the boundary trims, strips an optional percent sign, and rejects values above 100",
       "test": "ts/test/boundary.test.ts::parse_coupon_percent_accepts_values_in_range",
       "trustedLoc": 15
+    },
+    {
+      "language": "typescript",
+      "file": "ts/src/boundary.ts",
+      "line": 61,
+      "justification": "subtotal arrives as untrusted text; the boundary refuses values above the supported maximum before the verified core runs",
+      "test": "ts/test/boundary.test.ts::parse_subtotal_cents_accepts_only_the_supported_range",
+      "trustedLoc": 16
     }
   ]
 }
