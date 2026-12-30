@@ -7,6 +7,7 @@ read. Integers are not bounded: a JavaScript reader loses precision above 2^53. 
 from __future__ import annotations
 
 import itertools
+import json
 import math
 
 SCHEMA = "boundaries/v1"
@@ -70,6 +71,27 @@ def _requirement_problems(inputs) -> list[str]:
     # counted before the cases are built: the product grows too fast to build and then measure
     count = math.prod(len(_accepted(spec)) for spec in inputs.values()) + len(_refused(inputs))
     return [f"more than {CASE_LIMIT} boundary cases"] if count > CASE_LIMIT else []
+
+
+def _bound(spec: dict, key: str, word: str) -> str:
+    return f"{word} {spec[key]}" if key in spec else f"no {word}"
+
+
+def _describe_input(name: str, spec: dict) -> str:
+    out = [_bound(spec, "min", "minimum"), _bound(spec, "max", "maximum")]
+    at = [str(v) for v in spec.get("at", [])]
+    if len(at) == 1:
+        out.append(f"threshold {at[0]}")
+    elif at:
+        out.append(f"thresholds {', '.join(at[:-1])} and {at[-1]}")
+    return f"{name}: {', '.join(out)}"
+
+
+def describe(inputs) -> str:
+    """The limits in plain words, for the views an approver reads. The text is not escaped."""
+    if not isinstance(inputs, dict) or not inputs or any(_spec_problems(s) for s in inputs.values()):
+        return "not valid: " + json.dumps(inputs, sort_keys=True, ensure_ascii=False)
+    return "; ".join(_describe_input(name, spec) for name, spec in inputs.items())
 
 
 def findings(plan: dict) -> list[str]:

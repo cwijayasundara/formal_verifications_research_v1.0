@@ -47,6 +47,8 @@ State scope, preconditions, postconditions, observable effects and security boun
 
 - **Description:** apply_coupon leaves floor(subtotal x (100 - percent) / 100) cents payable for every subtotal &lt;= MAX_SUBTOTAL_CENTS and percent &lt;= 100.
 
+- **Input limits:** subtotal_cents: minimum 0, maximum 100000000000; percent: minimum 0, maximum 100
+
 <details><summary>Formal spec</summary>
 
 ```text
@@ -91,6 +93,8 @@ Then discount_cents=11, payable_cents=90
 
 - **Description:** shipping_fee(total) == 0 exactly when total &gt;= 5000, and 500 otherwise.
 
+- **Input limits:** total_after_discount_cents: minimum 0, no maximum, threshold 5000
+
 <details><summary>Formal spec</summary>
 
 ```text
@@ -134,6 +138,8 @@ Then do not expect shipping_cents=500, total_cents=5500
 ## 3. order_total applies the coupon first and then the shipping cutoff to the discounted total.
 
 - **Description:** order_total applies the coupon first and then the shipping cutoff to the discounted total.
+
+- **Input limits:** subtotal_cents: minimum 0, maximum 100000000000, threshold 5000; percent: minimum 0, maximum 100
 
 <details><summary>Formal spec</summary>
 

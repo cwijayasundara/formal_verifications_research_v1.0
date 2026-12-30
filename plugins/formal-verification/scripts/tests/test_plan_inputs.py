@@ -177,5 +177,93 @@ class HashTests(unittest.TestCase):
         self.assertNotEqual(core.plan_hash(plan(a={"min": 0})), core.plan_hash(data))
 
 
+def bounded_plan(inputs=None) -> dict:
+    """A plan whose requirement shows in every view, and on a flow step."""
+    data = plan(total_cents={"min": 0, "at": [5000, 9000]}, percent={"min": 0, "max": 100})
+    if inputs is not None:
+        data["requirements"][0]["inputs"] = inputs
+    data["flow"] = {"nodes": [{"id": "n", "kind": "step", "label": "f", "requirements": ["R1"]}], "edges": []}
+    return data
+
+
+def unbounded_plan() -> dict:
+    data = bounded_plan()
+    del data["requirements"][0]["inputs"]
+    return data
+
+
+TOTAL = "total_cents: minimum 0, no maximum, thresholds 5000 and 9000"
+PERCENT = "percent: minimum 0, maximum 100"
+WORDS = f"{TOTAL}; {PERCENT}"
+VIEWS = (core.render_markdown, core.export_pdd, core.render_html)
+
+
+class ViewTests(unittest.TestCase):
+    """An approver reads the views, so the limits have to be in them."""
+
+    def test_every_view_states_the_limits_in_words(self):
+        for view in VIEWS:
+            with self.subTest(view=view.__name__):
+                self.assertIn(WORDS, view(bounded_plan()))
+
+    def test_the_html_states_them_on_the_card_and_on_the_step(self):
+        self.assertEqual(core.render_html(bounded_plan()).count(WORDS), 2)
+
+    def test_one_threshold_and_no_minimum(self):
+        got = core.render_markdown(bounded_plan({"a": {"max": 9, "at": [3]}}))
+        self.assertIn("a: no minimum, maximum 9, threshold 3", got)
+
+    def test_each_view_escapes_the_input_name(self):
+        data = bounded_plan({"<b>|\nx": {"min": 0}})
+        for view, escaped in ((core.render_markdown, "&lt;b&gt;\\| x: minimum 0"),
+                              (core.export_pdd, "&lt;b&gt;\\| x: minimum 0"),
+                              (core.render_html, "&lt;b&gt;|\nx: minimum 0")):
+            with self.subTest(view=view.__name__):
+                got = view(data)
+                self.assertIn(escaped, got)
+                self.assertNotIn("<b>|", got.split('id="plan-data"')[0])
+
+    def test_a_malformed_declaration_still_renders_and_is_shown(self):
+        for value in (5, {}, {"a": {"min": "x"}}):
+            for view in VIEWS:
+                with self.subTest(value=value, view=view.__name__):
+                    self.assertIn("not valid", view(bounded_plan(value) if value != {} else plan()))
+
+    def test_a_requirement_without_inputs_says_nothing_about_limits(self):
+        for view in VIEWS:
+            with self.subTest(view=view.__name__):
+                self.assertNotIn("Input limits", view(unbounded_plan()))
+
+
+class DiffTests(unittest.TestCase):
+    def approved(self, data: dict) -> dict:
+        data["approvals"] = [{"event": "approved", "by": "p", "role": "author", "on": "2026-01-01",
+                              "plan_sha256": core.plan_hash(data), "snapshot": core._diff_basis(data)}]
+        return json.loads(json.dumps(data))          # as saved: the snapshot shares nothing with the plan
+
+    def test_added_limits_are_shown(self):
+        data = self.approved(unbounded_plan())
+        data["requirements"][0]["inputs"] = bounded_plan()["requirements"][0]["inputs"]
+        self.assertIn(f"- requirement R1 changed (prove); input limits now {WORDS}", core.diff_since(data))
+
+    def test_changed_limits_are_shown(self):
+        data = self.approved(bounded_plan())
+        data["requirements"][0]["inputs"]["percent"]["max"] = 99
+        self.assertIn(f"input limits now {TOTAL}; percent: minimum 0, maximum 99", core.diff_since(data))
+
+    def test_removed_limits_are_shown(self):
+        data = self.approved(bounded_plan())
+        del data["requirements"][0]["inputs"]
+        self.assertIn("- requirement R1 changed (prove); input limits removed", core.diff_since(data))
+
+    def test_a_new_requirement_shows_its_limits(self):
+        data = self.approved(bounded_plan())
+        data["requirements"].append(requirement("R2", inputs={"a": {"min": 1}}))
+        self.assertIn("- requirement R2 added: s; input limits: a: minimum 1, no maximum", core.diff_since(data))
+
+    def test_unchanged_limits_are_no_change(self):
+        self.assertIn("No changes since the last approval.", core.diff_since(self.approved(bounded_plan())))
+
+
 if __name__ == "__main__":
     unittest.main()

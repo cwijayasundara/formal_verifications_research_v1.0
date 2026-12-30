@@ -12,6 +12,7 @@ import json
 import pathlib
 
 import plan as core
+import plan_inputs
 
 UNCHECKED, STALE, UNCONFIRMED = "not checked yet", "out of date", "not confirmed"
 GOOD = ("proven", "tested")
@@ -121,7 +122,8 @@ def _panel(step: dict, note: str, back: str) -> str:
     if step["requirements"]:
         title = "Requirements that rest on these decisions" if step["derived"] else "Requirements"
         body.append(f"<h4>{title}</h4><ul>")
-        body += [f'<li><a href="#req-{esc(r.get("id"))}">{esc(r.get("id"))}</a> {esc(r.get("statement"))} {pill(word)}</li>'
+        body += [f'<li><a href="#req-{esc(r.get("id"))}">{esc(r.get("id"))}</a> {esc(r.get("statement"))} {pill(word)}'
+                 + (f'<br>Input limits: {esc(plan_inputs.describe(r["inputs"]))}' if "inputs" in r else "") + "</li>"
                  for r, word in step["requirements"]]
         body.append(f'</ul><p class="soft">{esc(note)}</p>')
     if step["trust"]:

@@ -109,6 +109,12 @@ History: opened by intent-elicitor on 2026-12-29; settled by Chaminda Wijayasund
 | R6 | **Test** | no | — | DC-PRICING-3 | tests/differential.rs with the approved-diff allowlist |
 | R7 | **Not_applicable** | no | — | — | Outside this functional spec |
 
+Input limits:
+
+- R1: subtotal_cents: minimum 0, maximum 100000000000; percent: minimum 0, maximum 100
+- R2: total_after_discount_cents: minimum 0, no maximum, threshold 5000
+- R3: subtotal_cents: minimum 0, maximum 100000000000, threshold 5000; percent: minimum 0, maximum 100
+
 ## Assumed, not yet approved
 
 None.
