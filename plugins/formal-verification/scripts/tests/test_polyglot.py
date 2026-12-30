@@ -337,6 +337,20 @@ class TimeoutTests(unittest.TestCase):
         self.assertIn("TIMEOUT", err)
         self.assertLess(time.monotonic() - started, 10)
 
+    def test_limit_stops_a_child_that_left_the_process_group(self):
+        from common import run_bounded
+        with tempfile.TemporaryDirectory() as td:
+            mark = pathlib.Path(td) / "pid"
+            child = f"import os, subprocess; p = subprocess.Popen(['sleep', '15'], start_new_session=True); open({str(mark)!r}, 'w').write(str(p.pid)); p.wait()"
+            started = time.monotonic()
+            code, out, err = run_bounded([sys.executable, "-c", f"print('said', flush=True)\n{child}"], timeout=2)
+            self.assertLess(time.monotonic() - started, 9)
+            self.assertEqual((code, out), (124, "said\n"))
+            self.assertIn("TIMEOUT", err)
+            time.sleep(.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(mark.read_text()), 0)
+
     def test_verifier_never_sees_the_runtime_stand_in(self):
         with mock.patch.dict(os.environ, {"PYTHONPATH": "/shim"}), \
                 mock.patch.object(prove, "execute", return_value=(1, "")) as call:

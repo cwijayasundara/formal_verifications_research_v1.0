@@ -134,7 +134,7 @@ Run `trust_gate.py --update-hashes` only after the verifier passes, then run `tr
 }
 ```
 
-Each `find` must match exactly once in the scratch copy. `command` is run from the workspace copy's root; per-mutant commands may override it. It must be a verifier or test runner that the plugin can read (`verdict-rules.md`, "Which tools count"), run directly and not through a shell. A mutant is killed only when that tool reports a failed check. One that does not compile is unviable. Results are written to `evidence/spec_mutation.json`.
+Each `find` must match exactly once in the scratch copy. `command` is run from the workspace copy's root; per-mutant commands may override it. It must be a verifier or test runner that the plugin can read (`verdict-rules.md`, "Which tools count"), run directly and not through a shell. The command first runs on the unchanged code and must pass there. A mutant is killed only when that tool then reports a failed check. One that does not compile or cannot be loaded is unviable. Installed dependencies (`node_modules`, `.venv`, `.tools`) are linked into the copy. Results are written to `evidence/spec_mutation.json`.
 
 ## `// TRUSTED:` annotation pattern
 

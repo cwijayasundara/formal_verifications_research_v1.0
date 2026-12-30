@@ -6,6 +6,7 @@ cannot be read, that ran nothing, or that skipped a test is a failure with a pla
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
 import pathlib
@@ -14,6 +15,7 @@ import shlex
 import sys
 import tempfile
 import time
+import tomllib
 import xml.etree.ElementTree as ET
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -25,28 +27,58 @@ RUNNERS = {"pytest": TESTS, "unittest": TESTS, "node-test": TESTS, "cargo-test":
            "verus": ("proof",), "tlc": ("model",), "prove": ("proof",)}          # runner -> kinds of evidence it can give
 TEST_RUNNERS = {name for name, kinds in RUNNERS.items() if "example" in kinds}
 KEYS = {"id", "runner", "kinds", "paths"}
-GENERATED = re.compile(r"^\s*(?:from|import)\s+hypothesis\b|[\"'](?:fast-check|@fast-check/[\w-]+)[\"']|^\s*use\s+proptest\b|\bproptest(?:!|::)"
-                       r"|^[^#\n]*\brandom\.Random\(\s*(?!None\b)[^)\s]", re.M)
+GENERATED = re.compile(r"""^\s*(?:import\b[^;'"]*|[^/\n]*\b(?:require|import)\(\s*)["'](?:fast-check|@fast-check/[\w-]+)["']"""
+                       r"""|^\s*(?:pub\s+)?(?:use\s+(?:::)?proptest\b|extern\s+crate\s+proptest\b|(?:::)?proptest::proptest!)""", re.M)
 SOURCES = (".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".rs")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# Settings that make a trusted name start another program, or load other code into it.
+SETTINGS = re.compile(r"PATH|PYTHON(?:PATH|HOME)|PYTEST_PLUGINS|NODE_(?:OPTIONS|PATH)|CARGO_(?:HOME|ALIAS_\w+)|RUSTC(?:_\w+)?|JAVA_TOOL_OPTIONS")
+SHADOWS = (sys.stdlib_module_names - {"test"}) | {"pytest", "_pytest", "pluggy", "iniconfig", "packaging", "sitecustomize", "usercustomize"}
+VERUS_FILTERS = re.compile(r"--(?:verify-(?:root|module|only-module|function)|no-verify|no-lifetime|no-trait-conflicts|no-erasure-check|exclude)\b")
+NOT_LOADED = re.compile(r"collection failure|(?:ModuleNotFoundError|ImportError|SyntaxError|IndentationError)\b")
 
-# Loads each file by path and puts its folder on sys.path, as pytest does, then writes one outcome per test.
-UNITTEST_DRIVER = '''
+# Writes one outcome per test, with the file it came from and whether it failed only because code could not be loaded.
+UNITTEST_REPORT = '''
 import importlib, json, os, pathlib, sys, unittest
-report, found, rank = os.environ.pop("FV_REPORT"), {}, ["passed", "skipped", "failed"]
-def note(test, outcome):
-    name = getattr(test, "test_case", test).id()
-    found[name] = max(found.get(name, "passed"), outcome, key=rank.index)
+report, found, origin, rank = os.environ.pop("FV_REPORT"), {}, {}, ["passed", "skipped", "failed"]
+def note(test, outcome, err=None):
+    test = getattr(test, "test_case", test)
+    name, module = test.id(), type(test).__module__
+    file = origin.get(name) or getattr(sys.modules.get(module), "__file__", None) or ""
+    lost = module == "unittest.loader" or bool(err) and issubclass(err[0], (ImportError, SyntaxError))
+    old = found.get(name, ["passed", "", False])
+    found[name] = [max(old[0], outcome, key=rank.index), str(file), old[2] or lost]
 class Result(unittest.TextTestResult):
     def addSuccess(self, test): super().addSuccess(test); note(test, "passed")
-    def addFailure(self, test, err): super().addFailure(test, err); note(test, "failed")
-    def addError(self, test, err): super().addError(test, err); note(test, "failed")
+    def addFailure(self, test, err): super().addFailure(test, err); note(test, "failed", err)
+    def addError(self, test, err): super().addError(test, err); note(test, "failed", err)
     def addSkip(self, test, reason): super().addSkip(test, reason); note(test, "skipped")
     def addExpectedFailure(self, test, err): super().addExpectedFailure(test, err); note(test, "skipped")
     def addUnexpectedSuccess(self, test): super().addUnexpectedSuccess(test); note(test, "failed")
     def addSubTest(self, test, subtest, err):
         super().addSubTest(test, subtest, err)
-        if err is not None: note(test, "failed")
+        if err is not None: note(test, "failed", err)
+class Runner(unittest.TextTestRunner):
+    resultclass = Result
+    def run(self, test):
+        result = super().run(test)
+        pathlib.Path(report).write_text(json.dumps(found))
+        return result
+'''
+# Does what python -m unittest does, and writes the report.
+UNITTEST_MAIN = UNITTEST_REPORT + '''
+try:
+    unittest.main(module=None, argv=["python -m unittest", *sys.argv[1:]], testRunner=Runner)
+except Exception:                                    # a test file with a syntax error ends unittest before any test
+    pathlib.Path(report).write_text(json.dumps({"loading the tests": ["failed", "", True]}))
+    raise
+'''
+# Loads each file by path and puts its folder on sys.path, as pytest does.
+UNITTEST_DRIVER = UNITTEST_REPORT + '''
+def each(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite): yield from each(test)
+        else: yield test
 suite, broken = unittest.TestSuite(), []
 for given in map(pathlib.Path, sys.argv[1:]):
     for path in sorted(given.rglob("test*.py")) if given.is_dir() else [given]:
@@ -58,15 +90,28 @@ for given in map(pathlib.Path, sys.argv[1:]):
             module = importlib.import_module(".".join(parts))
             if pathlib.Path(module.__file__ or "").resolve() != path.resolve():
                 raise ImportError("another module has the same name: " + str(module.__file__))
-            suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(module))
+            loaded = unittest.defaultTestLoader.loadTestsFromModule(module)
+            origin.update((test.id(), path) for test in each(loaded))
+            suite.addTests(loaded)
         except unittest.SkipTest:
-            found[str(path)] = "skipped"
+            found[str(path)] = ["skipped", str(path), False]
         except BaseException as exc:
-            found[str(path)] = "failed"; broken.append(f"cannot load {path}: {type(exc).__name__}: {exc}")
-ok = unittest.TextTestRunner(resultclass=Result).run(suite).wasSuccessful() and not broken
+            found[str(path)] = ["failed", str(path), True]; broken.append(f"cannot load {path}: {type(exc).__name__}: {exc}")
+ok = Runner().run(suite).wasSuccessful() and not broken
 print("\\n".join(broken), file=sys.stderr)
-pathlib.Path(report).write_text(json.dumps(found))
 sys.exit(0 if ok else 1)
+'''
+# One JSON line per test. Unlike the built-in reports it says what is a suite, so an empty suite is not a test.
+NODE_REPORTER = '''export default async function* (events) {
+  const above = [];
+  for await (const { type, data: d } of events) {
+    if (type === 'test:start') { above.length = d.nesting; above.push(d.name); }
+    else if (type === 'test:pass' || type === 'test:fail') yield JSON.stringify({ names: [...above.slice(0, d.nesting), d.name],
+      suite: d.details?.type === 'suite', failed: type === 'test:fail', file: d.entryFile ?? d.file ?? '',
+      skipped: [d.skip, d.todo].some((x) => x === true || typeof x === 'string') }) + '\\n';
+    else if (type === 'test:diagnostic' && !d.file && /^tests [0-9]+$/.test(d.message)) yield JSON.stringify({ total: +d.message.slice(6) }) + '\\n';
+  }
+}
 '''
 
 
@@ -86,6 +131,20 @@ def _files(root: pathlib.Path, paths: list[str]):
     for rel in paths:
         path = root / rel
         yield from (p for p in sorted(path.rglob("*")) if p.suffix in SOURCES and p.is_file()) if path.is_dir() else (path,)
+
+
+def _generates(path: pathlib.Path) -> bool:
+    """Does this test file really use a tool that makes up inputs? A comment or a string that names one does not count."""
+    text = path.read_text(errors="replace")
+    if path.suffix != ".py":
+        return bool(GENERATED.search(re.sub(r"^\s*/\*.*?\*/", "", text, flags=re.S | re.M)))
+    try:
+        nodes = list(ast.walk(ast.parse(text)))
+    except (SyntaxError, ValueError):
+        return False
+    names = [a.name for n in nodes if isinstance(n, ast.Import) for a in n.names] + [n.module or "" for n in nodes if isinstance(n, ast.ImportFrom)]
+    return any(n.split(".")[0] == "hypothesis" for n in names) or any(
+        isinstance(n, ast.Call) and ast.unparse(n.func) in ("random.Random", "Random") and n.args and ast.unparse(n.args[0]) != "None" for n in nodes)
 
 
 def problems(check: dict, root: pathlib.Path) -> list[str]:
@@ -129,7 +188,7 @@ def problems(check: dict, root: pathlib.Path) -> list[str]:
     if len(out) > bad:
         return out
     if {"property", "stateful"} & {k for k in kinds if isinstance(k, str)} and \
-            not any(GENERATED.search(p.read_text(errors="replace")) for p in _files(root, paths)):
+            not any(_generates(p) for p in _files(root, paths)):
         out.append("a property or stateful check needs a test file that uses hypothesis, fast-check, proptest or a seeded random.Random(...)")
     if known:
         try:
@@ -147,6 +206,48 @@ def _crate(root: pathlib.Path, paths: list[str]) -> str | None:
         raise ValueError("the paths belong to different crates: write one check for each crate")
     crate = found.pop()
     return None if crate is None else (crate / "Cargo.toml").relative_to(root).as_posix()
+
+
+def _verus_files(manifest: pathlib.Path) -> set[pathlib.Path]:
+    """The files cargo verus checks: from the crate's first files, along each "mod name;", those that hold Verus code."""
+    try:
+        data = tomllib.loads(manifest.read_text())
+        if data["package"]["metadata"]["verus"]["verify"] is not True:
+            raise KeyError
+    except (KeyError, TypeError):
+        raise ValueError(f"{manifest.name} needs [package.metadata.verus] with verify = true, or verus checks nothing") from None
+    base = manifest.parent
+    first = [base / "src/lib.rs", base / "src/main.rs", *base.glob("src/bin/*.rs"), *base.glob("src/bin/*/main.rs"),
+             *(base / t["path"] for t in [data.get("lib") or {}, *(data.get("bin") or [])] if t.get("path"))]
+    seen, checked, todo = set(), set(), [(p, p.parent) for p in first]
+    while todo:
+        path, inside = todo.pop()
+        if path in seen or not path.is_file():
+            continue
+        seen.add(path)
+        code = re.sub(r"/\*.*?\*/|//[^\n]*", "", path.read_text(errors="replace"), flags=re.S)
+        if re.search(r"\bverus!|#\[(?:verifier::|verus_verify|verus_spec)", code):
+            checked.add(path.resolve())
+        for marks, name in re.findall(r"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?\bmod\s+(\w+)\s*;", code):
+            if "cfg" in marks and "verus" not in marks:            # left out of the build that verus checks
+                continue
+            given = re.search(r'path\s*=\s*"([^"]+)"', marks)
+            todo += [(path.parent / given[1], (path.parent / given[1]).parent)] if given else \
+                [(inside / f"{name}.rs", inside / name), (inside / name / "mod.rs", inside / name)]
+    return checked
+
+
+def _tlc_config(root: pathlib.Path, places: list[str]) -> str:
+    """Why a model check with this .cfg would check nothing. Empty when it names an invariant or a property."""
+    words = r"CONSTANTS?|INVARIANTS?|PROPERT(?:Y|IES)|INIT|NEXT|SPECIFICATION|(?:ACTION_)?CONSTRAINTS?|SYMMETRY|VIEW|ALIAS|POSTCONDITION|CHECK_DEADLOCK"
+    found = [root / p for p in places if (root / p).is_file()]
+    if not found:
+        return f"tlc needs {places[0]}, which says what to check"
+    for path in found:
+        text = re.sub(r"\(\*.*?\*\)|\\\*[^\n]*", "", path.read_text(errors="replace"), flags=re.S)
+        if not re.search(rf"\b(?:INVARIANTS?|PROPERT(?:Y|IES))\s+(?!(?:{words})\b)\w+", text):
+            return f"{path.name} names no INVARIANT or PROPERTY, so tlc would check nothing about the design; add one"
+    return ""
 
 
 def _java() -> str:
@@ -167,7 +268,7 @@ def command(check: dict, root: pathlib.Path) -> list[str]:
     if runner == "unittest":
         return [python, "-c", UNITTEST_DRIVER, *paths]
     if runner == "node-test":                        # node reads each path as a pattern
-        return ["node", "--test", "--test-reporter=junit", *(re.sub(r"[\[*?]", r"[\g<0>]", p) for p in paths)]
+        return ["node", "--test", *(re.sub(r"[\[*?]", r"[\g<0>]", p) for p in paths)]
     if runner == "playwright":                       # and Playwright as a regular expression
         return ["npx", "--no-install", "playwright", "test", "--reporter=json", "--retries=0", "--forbid-only",
                 *(re.sub(r"[\\\[\](){}+*?^$|]", r"\\\g<0>", p) for p in paths)]
@@ -176,6 +277,9 @@ def command(check: dict, root: pathlib.Path) -> list[str]:
         where = [] if manifest in (None, "Cargo.toml") else ["--manifest-path", manifest]
         if runner == "verus":
             if manifest:
+                loose = [p for p in paths if (root / p).resolve() not in _verus_files(root / manifest)]
+                if loose:
+                    raise ValueError(f"verus does not check {', '.join(loose)}: the crate does not include it, or it holds no verus! block")
                 return ["cargo", "verus", "verify", *where]
             if len(paths) != 1 or not paths[0].endswith(".rs"):
                 raise ValueError("verus needs a crate with a Cargo.toml, or exactly one .rs file")
@@ -191,8 +295,9 @@ def command(check: dict, root: pathlib.Path) -> list[str]:
         if len(models) != 1 or len(configs) > 1 or len(models) + len(configs) != len(paths):
             raise ValueError("tlc needs exactly one .tla file and at most one .cfg file")
         config = configs[0] if configs else models[0].removesuffix(".tla") + ".cfg"
-        if not (root / config).is_file():
-            raise ValueError(f"tlc needs {config}, which says what to check")
+        wrong = _tlc_config(root, [config])
+        if wrong:
+            raise ValueError(wrong)
         jar = next((os.path.relpath(p / "tla2tools.jar", root) for p in _tool_places(root) if (p / "tla2tools.jar").is_file()),
                    ".tools/tla2tools.jar")
         return [_java(), "-cp", jar, "tlc2.TLC", "-workers", "auto", "-noGenerateSpecTE", "-config", config, models[0]]
@@ -206,37 +311,37 @@ def command(check: dict, root: pathlib.Path) -> list[str]:
 
 # --- reading reports --------------------------------------------------------
 
-def _test(name: str, outcome: str, extra: str = "") -> dict:
-    return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name} {extra}")}
+def _test(name: str, outcome: str, extra: str = "", file: str = "", lost: bool = False) -> dict:
+    """One test. "file" is where it came from; "lost" means it failed only because code could not be loaded."""
+    return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name} {extra}"), "file": file, "lost": lost}
 
 
 def _pytest_tests(xml: str) -> list[dict]:
     out = []
     for case in ET.fromstring(xml).iter("testcase"):
-        outcome = "failed" if case.find("failure") is not None or case.find("error") is not None else \
-            "skipped" if case.find("skipped") is not None else "passed"
-        out.append(_test("::".join(filter(None, (case.get("classname"), case.get("name")))), outcome))
+        bad = [e for tag in ("failure", "error") for e in case.findall(tag)]
+        outcome = "failed" if bad else "skipped" if case.find("skipped") is not None else "passed"
+        out.append(_test("::".join(filter(None, (case.get("classname"), case.get("name")))), outcome, file=case.get("file") or "",
+                         lost=any(NOT_LOADED.match(e.get("message") or "") for e in bad)))
     return out
 
 
-def _node_tests(xml: str, root: pathlib.Path) -> list[dict]:
-    out = []
-
-    def walk(node, above):
-        for case in node:
-            name = str(case.get("name") or "")
-            if case.tag == "testsuite":
-                walk(case, [*above, name])
-            elif case.tag == "testcase":
-                outcome = "failed" if case.find("failure") is not None or case.find("error") is not None else \
-                    "skipped" if case.find("skipped") is not None else "passed"
-                try:
-                    whole_file = outcome == "passed" and (root / name).is_file()
-                except (OSError, ValueError):
-                    whole_file = False
-                if not whole_file:                   # node reports a file without tests as one passed test
-                    out.append(_test(" > ".join([*above, name]), outcome))
-    walk(ET.fromstring(xml), [])
+def _node_tests(report: str, root: pathlib.Path) -> list[dict]:
+    out, ran, total = [], 0, None
+    for e in map(json.loads, filter(None, report.split("\n"))):
+        if "total" in e:
+            total = e["total"]
+            continue
+        ran += not e["suite"]
+        outcome = "failed" if e["failed"] else "skipped" if e["skipped"] else "passed"
+        try:                                         # node reports a file that has no tests, or cannot be loaded, as one test
+            whole_file = len(e["names"]) == 1 and (root / e["names"][0]).is_file()
+        except (OSError, ValueError):
+            whole_file = False
+        if outcome != "passed" or not (e["suite"] or whole_file):
+            out.append(_test(" > ".join(e["names"]), outcome, file=e["file"], lost=whole_file))
+    if ran != total:
+        raise ValueError("the tests and the total disagree")
     return out
 
 
@@ -247,6 +352,15 @@ def _cargo_tests(output: str) -> list[dict]:
     if tuple(sum(t["outcome"] == o for t in out) for o in outcome.values()) != _cargo_counts(output):
         raise ValueError("the test lines and the totals disagree")
     return out
+
+
+def _cargo_files(out: str, err: str) -> list[str]:
+    """The test targets that ran at least one test, as cargo names them: "tests/pricing.rs"."""
+    targets = re.findall(r"^\s+(?:Running (?:unittests )?(.+) \(.+\)|Doc-tests \S.*())$", err, re.M)
+    totals = re.findall(r"^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;", out, re.M)
+    if len(targets) != len(totals):
+        raise ValueError("the test files and the totals disagree")
+    return [target for (target, _), total in zip(targets, totals) if any(map(int, total))]
 
 
 def _playwright_report(output: str) -> dict:
@@ -264,7 +378,7 @@ def _playwright_report(output: str) -> dict:
 def _playwright_tests(report: dict) -> list[dict]:
     out = []
 
-    def walk(suite, above):
+    def walk(suite, above, file):
         above = [*above, str(suite.get("title"))]
         for spec in suite.get("specs") or []:
             for t in spec["tests"]:
@@ -272,11 +386,11 @@ def _playwright_tests(report: dict) -> list[dict]:
                 outcome = "skipped" if status == "skipped" or (status == "expected" and t.get("expectedStatus") != "passed") else \
                     "passed" if status == "expected" else "failed"
                 name = " > ".join([*above, str(spec.get("title"))]) + (f" [{t['projectName']}]" if t.get("projectName") else "")
-                out.append(_test(name, outcome, " ".join(map(str, spec.get("tags") or []))))
+                out.append(_test(name, outcome, " ".join(map(str, spec.get("tags") or [])), file))
         for inner in suite.get("suites") or []:
-            walk(inner, above)
+            walk(inner, above, file)
     for suite in report["suites"]:
-        walk(suite, [])
+        walk(suite, [], os.path.join((report.get("config") or {}).get("rootDir") or "", suite.get("file") or ""))
     return out
 
 
@@ -374,59 +488,129 @@ def _prove_counts(output: str) -> tuple[int, int, int]:
 
 COUNTS = {"pytest": _pytest_counts, "unittest": _unittest_counts, "node-test": _node_counts, "cargo-test": _cargo_counts,
           "playwright": _playwright_counts, "verus": _verus_counts, "prove": _prove_counts}
+UNREADABLE = (OSError, ValueError, KeyError, TypeError, AttributeError, ET.ParseError)
 NOTHING = {"verus": "no function was verified", "prove": "no function was proved", "tlc": "no states were checked"}
 
 
-def _tool(words: list[str]) -> str | None:
-    """The runner a command starts, or None. Only the program itself counts, never what a shell might start."""
-    words = list(words)
+def _own(path: pathlib.Path, root: pathlib.Path) -> bool:
+    """Is this file the project's own, rather than an installed dependency? Then it can print any result it likes."""
+    for p, installed in ((pathlib.Path(os.path.abspath(path)), r"(?:^|/)(?:\.venv|\.tools|node_modules/\.bin)/"),
+                         (path.resolve(), r"(?:^|/)(?:\.venv|\.tools|node_modules)/")):
+        if p.is_relative_to(root) and not re.search(installed, p.relative_to(root).as_posix()):
+            return True
+    return False
+
+
+def _swapped(programs: list[str], root: pathlib.Path, path: str, python_module: bool = False, cargo: str = "") -> str:
+    """Why these names would not start the installed tools. Empty when they would."""
+    for name in programs:
+        places = [root / name] if "/" in name else [root / (folder or ".") / name for folder in path.split(os.pathsep)]
+        place = places[0] if "/" in name else next((p for p in places if p.is_file() and os.access(p, os.X_OK)), None)
+        if place is not None and _own(place, root):
+            return f"{name} is a program inside the project, which can print any result; use the installed tool, or one in .venv, node_modules/.bin or .tools"
+    if python_module:
+        for folder in {root, *(root / p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p)}:
+            for p in sorted(folder.iterdir()) if folder.is_dir() and _own(folder / "x", root) else []:
+                if p.name.split(".")[0] in SHADOWS and (p.suffix in (".py", ".pyc", ".so") or (p / "__init__.py").is_file()):
+                    return f"{p.relative_to(root)} hides the module with the same name that the test runner needs; rename it"
+    for folder in (root, *root.parents) if cargo else ():
+        for p in (folder / ".cargo/config.toml", folder / ".cargo/config"):
+            try:
+                if p.is_file() and cargo in tomllib.loads(p.read_text()).get("alias", {}):
+                    return f"{os.path.relpath(p, root)} gives cargo {cargo} another meaning; remove that alias"
+            except (OSError, ValueError, TypeError, AttributeError):
+                return f"{os.path.relpath(p, root)} cannot be read, so cargo {cargo} may have another meaning; fix that file"
+    return ""
+
+
+def _tool(words: list[str], root: pathlib.Path) -> tuple[str | None, str]:
+    """The runner a command starts, or None, and why its result would not count.
+
+    Only the program itself counts, never what a shell might start.
+    """
+    command, words, programs = words, list(words), []
+    refuse = lambda why: (None, f"`{_shown(command)}` proves nothing: {why}")  # noqa: E731
     if words and pathlib.PurePath(words[0]).name == "env":
-        words = words[1:]
+        programs.append(words.pop(0))
         while words and re.match(r"\w+=", words[0]):
-            words = words[1:]
+            setting = words.pop(0).split("=")[0]
+            if SETTINGS.fullmatch(setting):
+                return refuse(f"it sets {setting}, which can swap the tool for another program; run it without that")
     if words[:2] in (["uv", "run"], ["poetry", "run"]):
+        programs.append(words[0])
         words = words[2:]
     elif words[:1] == ["npx"]:
+        programs.append("npx")
         words = words[2:] if words[1:2] in (["--no-install"], ["--no"]) else words[1:]
     if not words:
-        return None
+        return None, ""
+    programs.append(words[0])
     name, args = pathlib.PurePath(words[0]).name, words[1:]
+    tool, module, cargo, wrong = None, False, "", ""
     if name in ("pytest", "py.test"):
-        return "pytest"
-    if re.fullmatch(r"python[\d.]*", name):
+        tool = "pytest"
+    elif re.fullmatch(r"python[\d.]*", name):
         while args and re.fullmatch(r"-[BuIEsS]+|-[XW]\S*", args[0]):
             args = args[2:] if args[0] in ("-X", "-W") else args[1:]
         if args[:1] == ["-m"]:
-            return args[1] if args[1:2] in (["pytest"], ["unittest"]) else None
-        return "prove" if args and pathlib.Path(args[0]).resolve() == HERE / "prove.py" else None
-    if name == "node":
+            tool, module = args[1] if args[1:2] in (["pytest"], ["unittest"]) else None, True
+        elif args and (root / args[0]).resolve() == HERE / "prove.py":
+            tool = "prove"
+    elif name == "node":
         while args and args[0].startswith("-"):
             if args[0] == "--test":
-                return "node-test"
+                tool = "node-test"
+                break
             if re.match(r"-[ep]|--(eval|print)\b", args[0]):
-                return None
+                break
             args = args[2:] if args[0] in ("--import", "-r", "--require", "--loader", "--experimental-loader", "-C", "--conditions") else args[1:]
-        return None
-    if name == "cargo":
+    elif name == "cargo":
         args = args[1:] if args and args[0].startswith("+") else args
-        return {"test": "cargo-test", "t": "cargo-test", "verus": "verus"}.get(args[0]) if args else None
-    if name == "java":
-        while args and args[0].startswith("-"):
-            if args[0] == "-jar":
-                return "tlc" if args[1:] and pathlib.PurePath(args[1]).name.startswith("tla2tools") else None
-            args = args[2:] if args[0] in ("-cp", "-classpath", "--class-path") else args[1:]
-        return "tlc" if args[:1] == ["tlc2.TLC"] else None
-    if name == "playwright":
-        return "playwright" if args[:1] == ["test"] else None
-    return name if name in ("verus", "tlc") else None
-
-
-def recognise(command: list[str], output: str, exit_code: int) -> dict:
-    """What a command someone else built really ran. "problem" is empty only when the tool reported at least one passed or failed check."""
-    tool = _tool(command) if isinstance(command, list) and all(isinstance(w, str) for w in command) else None
-    out = {"tool": tool, "passed": 0, "failed": 0, "skipped": 0, "problem": ""}
+        cargo = args[0] if args else ""
+        tool = {"test": "cargo-test", "t": "cargo-test", "verus": "verus"}.get(cargo)
+        programs += ["cargo-verus"] * (cargo == "verus")
+    elif name == "java":
+        while args and args[0].startswith("-") and args[0] != "-jar":
+            if args[0] in ("-cp", "-classpath", "--class-path"):
+                programs += [p if "/" in p else f"./{p}" for p in "".join(args[1:2]).split(os.pathsep)]
+                args = args[1:]
+            args = args[1:]
+        if args[:1] == ["-jar"] and args[1:] and pathlib.PurePath(args[1]).name.startswith("tla2tools"):
+            tool, args = "tlc", args[1:]
+            programs.append(args[0] if "/" in args[0] else f"./{args[0]}")
+        elif args[:1] == ["tlc2.TLC"]:
+            tool = "tlc"
+    elif name == "playwright":
+        tool = "playwright" if args[:1] == ["test"] else None
+    elif name in ("verus", "tlc"):
+        tool, args = name, ["", *args]
     if tool is None:
-        out["problem"] = f"`{_shown(command)}` is not a verifier or test runner this plugin can read, so it proves nothing; run the tool directly"
+        return None, ""
+    swapped = _swapped(programs, root, os.environ.get("PATH", ""), module, cargo)
+    if swapped:
+        return refuse(swapped)
+    if tool == "verus":
+        flag = next((m[0] for m in map(VERUS_FILTERS.match, args) if m), "")
+        wrong = flag and f"{flag} leaves code unchecked; run verus without it"
+    elif tool == "tlc":
+        given = args[args.index("-config") + 1:][:1] if "-config" in args else []
+        spec = next((a for a in args[1:] if a.endswith(".tla")), args[-1] if len(args) > 1 else "")
+        beside = pathlib.PurePath(spec).parent
+        wrong = _tlc_config(root, [given[0], f"{given[0]}.cfg", str(beside / given[0])] if given else [spec.removesuffix(".tla") + ".cfg"])
+    return tool, wrong
+
+
+def recognise(command: list[str], output: str, exit_code: int, root: pathlib.Path | str = ".") -> dict:
+    """What a command someone else built really ran in root. "problem" is empty only when the tool reported at least one passed or failed check.
+
+    This reads printed text, which the code under test can imitate. run_command reads a report where the tool writes one.
+    """
+    listed = isinstance(command, list) and all(isinstance(w, str) for w in command)
+    tool, wrong = _tool(command, pathlib.Path(root).resolve()) if listed else (None, "")
+    out = {"tool": tool, "passed": 0, "failed": 0, "skipped": 0, "problem": wrong}
+    if tool is None:
+        out["problem"] = wrong or f"`{_shown(command)}` is not a verifier or test runner this plugin can read, so it proves nothing; run the tool directly"
+    if out["problem"]:
         return out
     text = ANSI.sub("", output).replace("\r\n", "\n")
     try:
@@ -434,13 +618,71 @@ def recognise(command: list[str], output: str, exit_code: int) -> dict:
     except ValueError:
         out["problem"] = f"{tool} exited {exit_code} and printed no result this plugin can read; read its output and run it again"
         return out
+    return _counted(out, counts)
+
+
+def _counted(out: dict, counts) -> dict:
     out.update(zip(("passed", "failed", "skipped"), counts))
     if not out["passed"] and not out["failed"]:
-        out["problem"] = "every test was skipped" if out["skipped"] else NOTHING.get(tool, "no tests ran")
+        out["problem"] = "every test was skipped" if out["skipped"] else NOTHING.get(out["tool"], "no tests ran")
     return out
 
 
+def run_command(command: list[str], root: pathlib.Path, timeout: float = 300) -> tuple[int, str, str, dict]:
+    """Run a command someone else built: (exit code, stdout, stderr, what recognise() says plus "lost").
+
+    pytest, unittest, node and Playwright also write a report, and only that counts: a test can print a false total.
+    "lost" is the number of failures where code could not be loaded, so nothing was checked.
+    """
+    root = pathlib.Path(root).resolve()
+    tool, wrong = _tool(command, root)
+    env = {k: v for k, v in os.environ.items() if k != "NODE_TEST_CONTEXT"}
+    with tempfile.TemporaryDirectory(prefix="fv-run-") as tmp:
+        report, actual = pathlib.Path(tmp) / "report", list(command)
+        if wrong or tool not in ("pytest", "unittest", "node-test", "playwright"):
+            report = None
+        elif tool == "pytest":
+            actual += _pytest_report(report)
+        elif tool == "unittest":
+            at = actual.index("-m")
+            actual[at:at + 2] = ["-c", UNITTEST_MAIN]
+            env["FV_REPORT"] = str(report)
+        elif tool == "node-test":
+            at = next(i for i, w in enumerate(actual) if pathlib.PurePath(w).name == "node") + 1
+            named, sent = (sum(w.split("=")[0] == f"--test-reporter{x}" for w in actual) for x in ("", "-destination"))
+            actual[at:at] = [*_node_report(report), *(["--test-reporter=spec"] if not named else []),
+                             *(["--test-reporter-destination=stdout"] if sent < max(named, 1) else [])]
+        else:
+            actual.append("--reporter=list,json")
+            env["PLAYWRIGHT_JSON_OUTPUT_NAME"] = str(report)
+        code, out, err = run_bounded(actual, root, env, timeout)
+        found = {**recognise(command, out + err, code, root), "lost": 0}
+        if report:
+            paths = [p for before, w in zip(["", *command], command) for p in [w.split("::")[0]]
+                     if p.endswith(SOURCES) and before not in ("--import", "-r", "--require", "--loader", "--experimental-loader") and (root / p).is_file()]
+            found.update(passed=0, failed=0, skipped=0, problem="")
+            try:
+                tests, _, other = _read(tool, paths, root, code, out, err, report)
+            except UNREADABLE:
+                found["problem"] = f"{tool} exited {code} and left no result this plugin can read; read its output and run it again"
+            else:
+                _counted(found, [sum(t["outcome"] == o for t in tests) for o in ("passed", "failed", "skipped")])
+                found["lost"] = sum(t["lost"] for t in tests)
+                found["problem"] = found["problem"] or "; ".join(other)
+    return code, out, err, found
+
+
 # --- running ----------------------------------------------------------------
+
+def _pytest_report(report: pathlib.Path) -> list[str]:
+    return ["-o", "junit_family=xunit1", "--rootdir=.", f"--junitxml={report}"]         # xunit1 names the file of each test
+
+
+def _node_report(report: pathlib.Path) -> list[str]:
+    reporter = report.with_name("reporter.mjs")
+    reporter.write_text(NODE_REPORTER)
+    return [f"--test-reporter={reporter}", f"--test-reporter-destination={report}"]
+
 
 def run(check: dict, root: pathlib.Path, timeout: float = 300) -> dict:
     """Run one check in root and report what really happened. ok only when something passed and nothing else happened."""
@@ -461,16 +703,23 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300) -> dict:
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     if runner == "verus":
         env["PATH"] = os.pathsep.join([*(str(p) for t in _tool_places(root) for p in sorted(t.glob("verus-*"))), env.get("PATH", "")])
+    swapped = _swapped([cmd[0], *(["cargo-verus"] if cmd[:2] == ["cargo", "verus"] else [])], root, env.get("PATH", ""),
+                       runner in ("pytest", "unittest"), cmd[1] if cmd[0] == "cargo" else "")
+    if swapped:
+        found.append(swapped)
+        return result
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="fv-run-") as tmp:
         report = pathlib.Path(tmp) / "report"
-        actual = {"pytest": [*cmd[:3], f"--junitxml={report}", *cmd[3:]],
-                  "node-test": [*cmd[:3], f"--test-reporter-destination={report}", *cmd[3:]],
+        actual = {"pytest": [*cmd[:3], *_pytest_report(report), *cmd[3:]],
+                  "node-test": [cmd[0], *_node_report(report), *cmd[1:]],
                   "playwright": [*cmd[:4], f"--output={tmp}/results", *cmd[4:]],
                   "tlc": [*cmd[:4], "-metadir", tmp, *cmd[4:]]}.get(runner, cmd)
         evidence = root / "verification" / cmd[-1] / "evidence"
         if runner == "unittest":
             env["FV_REPORT"] = str(report)
+        if runner == "playwright":
+            env["PLAYWRIGHT_JSON_OUTPUT_NAME"] = str(report)
         if runner == "prove":                        # what is there afterwards must come from this run
             for old in evidence.glob("proof.*.json"):
                 old.unlink()
@@ -486,11 +735,12 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300) -> dict:
             found.append(f"it ran longer than {timeout:g} seconds and was stopped; make it faster or allow more time")
             return result
         try:
-            result["tests"], counts = _read(runner, check, root, code, ANSI.sub("", out), ANSI.sub("", err), report, evidence)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, ET.ParseError) as exc:
+            tests, counts, other = _read(runner, check["paths"], root, code, ANSI.sub("", out), ANSI.sub("", err), report, evidence)
+        except UNREADABLE as exc:
             detail = f" ({exc})" if type(exc) is ValueError and str(exc) else ""
             found.append(f"{runner} exited {code} and left no result this plugin can read{detail}; read output_tail")
             return result
+    result["tests"] = [{k: t[k] for k in ("id", "outcome", "requirements")} for t in tests]
     result["counts"] = counts or {o: sum(t["outcome"] == o for t in result["tests"]) for o in result["counts"]}
     passed, failed, skipped = (result["counts"][o] for o in ("passed", "failed", "skipped"))
     if failed:
@@ -501,27 +751,33 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300) -> dict:
         found.append(f"{NOTHING.get(runner, 'no tests ran')}; check that the paths hold what this check should run")
     if code and not failed:
         found.append(f"{runner} exited {code} without naming a failed test; read output_tail")
-    if runner == "playwright" and not failed:
-        found += [f"{e.get('message') or e}" for e in _playwright_report(ANSI.sub("", out)).get("errors") or [] if isinstance(e, dict)]
+    found += other
     result["ok"] = not found and passed > 0
     return result
 
 
-def _read(runner, check, root, code, out, err, report, evidence) -> tuple[list[dict], dict | None]:
-    """The tests, and the counts when they are not simply the number of tests."""
+def _read(runner, paths, root, code, out, err, report, evidence=None) -> tuple[list[dict], dict | None, list[str]]:
+    """The tests, the counts when they are not simply the number of tests, and any other problem."""
+    other, files = [], None
     if runner == "pytest":
-        return _pytest_tests(report.read_text()), None
-    if runner == "unittest":
-        return [_test(name, outcome) for name, outcome in json.loads(report.read_text()).items()], None
-    if runner == "node-test":
-        return _node_tests(report.read_text(), root), None
-    if runner == "cargo-test":
-        return _cargo_tests(out), None
-    if runner == "playwright":
-        return _playwright_tests(_playwright_report(out)), None
-    if runner == "prove":
-        return _prove_tests(evidence), None
-    passed, failed, skipped = _tlc_counts(out + err, code) if runner == "tlc" else _verus_counts(out + err)
-    outcome = "failed" if failed else "passed"
-    tests = [_test(p, outcome) for p in check["paths"] if not p.endswith(".cfg")] if passed or failed else []
-    return tests, {"passed": passed, "failed": failed, "skipped": skipped}
+        tests = _pytest_tests(report.read_text())
+    elif runner == "unittest":
+        tests = [_test(name, outcome, file=file, lost=lost) for name, (outcome, file, lost) in json.loads(report.read_text()).items()]
+    elif runner == "node-test":
+        tests = _node_tests(report.read_text(), root)
+    elif runner == "playwright":
+        data = _playwright_report(ANSI.sub("", report.read_text()))
+        tests, other = _playwright_tests(data), [f"{e.get('message') or e}" for e in data.get("errors") or [] if isinstance(e, dict)]
+    elif runner == "cargo-test":                     # cargo has no report: this is its printed text
+        tests, base = _cargo_tests(out), root / (_crate(root, paths) or "Cargo.toml")
+        files = [base.parent / f for f in _cargo_files(out, err) if f]
+        paths = [p for p in paths if (root / p).parent == base.parent / "tests"]        # it names no other file
+    elif runner == "prove":
+        return _prove_tests(evidence), None, []
+    else:
+        passed, failed, skipped = _tlc_counts(out + err, code) if runner == "tlc" else _verus_counts(out + err)
+        tests = [_test(p, "failed" if failed else "passed") for p in paths if not p.endswith(".cfg")] if passed or failed else []
+        return tests, {"passed": passed, "failed": failed, "skipped": skipped}, []
+    ran = [(root / f).resolve() for f in (files if files is not None else [t["file"] for t in tests if t["file"]])]
+    empty = [p for p in paths if not any(f.is_relative_to((root / p).resolve()) for f in ran)] if tests else []
+    return tests, None, other + [f"{p} holds no test that ran; add one, or take it off the list" for p in empty]

@@ -1,15 +1,22 @@
 {
   "kind": "oracles",
   "command": [
-    "sh",
-    "-c",
-    "python3 tests/test_cart.py && node --test tests/cart.test.ts"
+    "node",
+    "--test",
+    "tests/cart.test.ts"
   ],
   "root": ".",
   "exit_code": 0,
-  "duration_sec": 0.348,
-  "stdout_tail": "\u2714 subtotal adds every price (0.332625ms)\n\u2714 coupon stays exact at the largest cart the boundary allows (0.108167ms)\n\u2714 shipping changes at 5000 (0.571458ms)\n\u2714 amount due uses the discounted total for shipping (0.077292ms)\n\u2714 boundary accepts only whole prices in range (0.209416ms)\n\u2714 boundary accepts only whole percents from 0 to 100 (0.064541ms)\n\u2714 checkout refuses a request when either part is bad (0.046834ms)\n\u2139 tests 7\n\u2139 suites 0\n\u2139 pass 7\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 93.365\n",
-  "stderr_tail": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.136s\n\nOK\n",
+  "duration_sec": 0.168,
+  "tool": "node-test",
+  "counts": {
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0
+  },
+  "problem": "",
+  "stdout_tail": "\u2714 subtotal adds every price (0.30125ms)\n\u2714 coupon stays exact at the largest cart the boundary allows (0.092542ms)\n\u2714 shipping changes at 5000 (0.473125ms)\n\u2714 amount due uses the discounted total for shipping (0.068084ms)\n\u2714 boundary accepts only whole prices in range (0.1875ms)\n\u2714 boundary accepts only whole percents from 0 to 100 (0.056333ms)\n\u2714 checkout refuses a request when either part is bad (0.040375ms)\n\u2139 tests 7\n\u2139 suites 0\n\u2139 pass 7\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 82.055541\n",
+  "stderr_tail": "",
   "source_hashes": {
     "src/boundary.py": "7cb441b27a8586e97ab7b8abb072556efba35d959481c3cc1dd2483316707f3a",
     "src/boundary.ts": "da78440a56d5f04a3c0cbbb5f18996cab522dc2f5024514e0038cd51129f9ddc",
@@ -19,6 +26,6 @@
     "tests/checkout-cli.ts": "d797b4149343cda4a42a773c864ececfcd642b77600522ed74e69e5f9a0c4042",
     "tests/test_cart.py": "d4966c4f34a2456576ff8e1eb096ecf36d0d9f5307da5efc4257faf24d861af2"
   },
-  "timestamp": "2026-12-29T10:24:51+00:00",
+  "timestamp": "2026-12-30T11:17:23+00:00",
   "note": ""
 }

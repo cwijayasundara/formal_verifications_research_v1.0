@@ -10,13 +10,13 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from common import run_bounded, tail, write_json  # noqa: E402
-from runners import recognise  # noqa: E402
+from common import link_dependencies, tail, write_json  # noqa: E402
+from runners import recognise, run_command  # noqa: E402
 
 IGNORE = {
     ".git", "target", "node_modules", ".venv", "venv", "dist", "build",
     "__pycache__", ".mypy_cache", ".pytest_cache", ".tools", ".superpowers",
-    "verification", "plugins",
+    "plugins",
 }
 
 
@@ -34,6 +34,30 @@ def copy_workspace(src: pathlib.Path, dest: pathlib.Path) -> None:
         ignore=lambda _d, names: {n for n in names if n in IGNORE},
         copy_function=shutil.copyfile,
     )
+    link_dependencies(src, dest)
+
+
+def check(command: list[str], root: pathlib.Path, timeout: float) -> tuple[int, str, dict]:
+    try:
+        code, out, err, found = run_command(command, root, timeout)
+    except OSError as exc:
+        code, out, err, found = 127, "", str(exc), {**recognise(command, str(exc), 127, root), "lost": 0}
+    if code == 124 and "TIMEOUT after" in err:
+        found["problem"] = "timeout"
+    return code, out + err, found
+
+
+def baseline(command: list[str], workspace: pathlib.Path, scratch: pathlib.Path, timeout: float) -> tuple[str | None, str]:
+    """(tool, why this command can kill nothing): it must pass on the unchanged code, or its failures say nothing about a mutant."""
+    first = recognise(command, "", 0, workspace)     # a full path into the project is not inside the copy
+    if first["tool"] is None:
+        return None, first["problem"]
+    if not scratch.exists():
+        copy_workspace(workspace, scratch)
+    code, _, found = check(command, scratch, timeout)
+    if code == 0 and found["passed"] and not found["failed"] and not found["problem"]:
+        return found["tool"], ""
+    return found["tool"], f"the command does not pass on the unchanged code: {found['problem'] or str(found['failed']) + ' failed'}"
 
 
 def main() -> int:
@@ -53,7 +77,7 @@ def main() -> int:
         print("mutation plan must contain a mutants list", file=sys.stderr)
         return 2
 
-    results = []
+    results, first = [], {}
     scratch_root = pathlib.Path(tempfile.mkdtemp(prefix="fvm-spec-mutate-"))
     try:
         for index, mutant in enumerate(mutants):
@@ -73,10 +97,19 @@ def main() -> int:
                 entry["reason"] = "missing command list"
                 results.append(entry)
                 continue
-            scratch = scratch_root / mid
+            key = json.dumps(command)
+            if key not in first:
+                first[key] = baseline(command, workspace, scratch_root / "unchanged", args.timeout)
+            entry["tool"], entry["reason"] = first[key]
+            if entry["reason"]:
+                results.append(entry)
+                continue
+            scratch = scratch_root / f"m{index}"
             copy_workspace(workspace, scratch)
             target = scratch / file_rel
             try:
+                if not target.resolve().is_relative_to(scratch.resolve()):
+                    raise ValueError("the file is an installed dependency or outside the project, so it was not changed")
                 original = target.read_text()
                 mutated = apply_mutation(original, mutant["find"], mutant["replace"])
             except (OSError, KeyError, ValueError) as exc:
@@ -84,21 +117,17 @@ def main() -> int:
                 results.append(entry)
                 continue
             target.write_text(mutated)
-            try:
-                code, out, err = run_bounded(command, scratch, None, args.timeout)
-            except OSError as exc:
-                code, out, err = 127, "", str(exc)
-            found = recognise(command, out + err, code)
-            entry.update(tool=found["tool"], exit_code=code, output_tail=tail(out + err, 1200))
-            if found["tool"] is None:                # what it exits with says nothing about the contract
+            code, output, found = check(command, scratch, args.timeout)
+            entry.update(tool=found["tool"], exit_code=code, output_tail=tail(output, 1200))
+            if found["tool"] is None or found["problem"] == "timeout":     # what it exits with says nothing about the contract
                 entry["reason"] = found["problem"]
-            elif code == 124 and "TIMEOUT after" in err:
-                entry["reason"] = "timeout"
             elif code == 0:
                 entry["status"] = "survived"
-            elif found["failed"]:
+            elif found["failed"] > found["lost"]:
                 entry.update(status="killed", killer="verifier")
-            else:                                    # it did not compile, or the tool is missing
+            elif found["lost"]:
+                entry["reason"] = "the changed code could not be loaded, so nothing was checked"
+            else:                                    # it did not compile
                 entry["reason"] = found["problem"] or f"{found['tool']} exited {code} without reporting a failed check"
             results.append(entry)
     finally:

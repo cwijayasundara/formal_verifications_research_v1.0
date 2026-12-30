@@ -10,8 +10,8 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from common import run_bounded, sha256_file, tail, write_json  # noqa: E402
-from runners import recognise  # noqa: E402
+from common import sha256_file, tail, write_json  # noqa: E402
+from runners import recognise, run_command  # noqa: E402
 
 KINDS = ["oracles", "proof", "model_check", "trace_replay", "mutation"]
 
@@ -68,15 +68,15 @@ def main() -> int:
     stderr = ""
     note = args.note
     try:
-        exit_code, stdout, stderr = run_bounded(command, cwd=root, timeout=args.timeout)
+        exit_code, stdout, stderr, found = run_command(command, root, args.timeout)
         if exit_code == 124 and "TIMEOUT after" in stderr:
             note = (note + " timeout").strip()
-    except FileNotFoundError as exc:
+    except OSError as exc:
         exit_code = 127
         stderr = str(exc)
+        found = recognise(command, stderr, exit_code, root)
     duration = round(time.monotonic() - started, 3)
 
-    found = recognise(command, stdout + stderr, exit_code)
     data = {
         "kind": args.kind,
         "command": command,

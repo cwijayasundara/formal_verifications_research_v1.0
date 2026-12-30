@@ -10,5 +10,5 @@ cp -R "$root/reference/polyglot/." "$work/"
 PYTHONPATH="$root/plugins/formal-verification/runtime" \
   python3 "$root/plugins/formal-verification/scripts/prove.py" --root "$work" --name cart \
   --tools "$root/.tools/polyglot" --jobs "${JOBS:-4}" \
-  --tests "sh -c 'python3 tests/test_cart.py && node --test tests/cart.test.ts'"
+  --tests "python3 -m unittest tests/test_cart.py" --tests "node --test tests/cart.test.ts"
 echo "polyglot-check: ok"

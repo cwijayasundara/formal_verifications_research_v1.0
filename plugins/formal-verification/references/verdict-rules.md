@@ -21,14 +21,14 @@
 ## NOT PROVEN (any one fails)
 
 1. Requirements evidence is missing or empty, or a requirement has an invalid/missing status.
-2. No formal evidence file exists (`proof.json`, `model_check.json`, or `trace_replay.json`).
+2. No formal evidence file exists (`proof.json`, `model_check.json`, or `trace_replay.json`), or there is only a trace replay. Replay ties the code to a model, so it counts only beside a passing `model_check`.
 3. A formal evidence file has `exit_code != 0`; `proof` has `errors > 0`; `model_check` has `violations > 0`; `trace_replay` has `divergences > 0`.
 4. A requirement is marked `proven` but no formal evidence file passed.
 5. Any recorded source hash is stale: the tracked file is missing or its current SHA-256 differs from the recorded hash in formal or trust evidence.
 6. Trust gate evidence is missing, or `ok` is false, or there are proof escapes, or a trusted boundary lacks an existing empirical test, or a verified source in trust evidence changed after the gate ran.
 7. Spec-mutation evidence is missing, or a surviving mutant is not approved in `approved_equivalents.json` with a non-empty `approved_by`, `reviewer_model_family`, and `reason`.
 
-8. The plan gate fails (`plan.py gate`): `PLAN.json` is missing or has findings; the plan is not effectively `approved` (no approval, edited after approval, or converted to draft); an evidence requirement is not in the plan; a plan requirement other than `not_applicable` has no evidence; a `prove` requirement's `entrypoint.file` is not in the passing formal evidence; a tracked file is listed by no requirement (unplanned change).
+8. The plan gate fails (`plan.py gate`, which applies the same evidence rules as this file to the formal evidence it reads): `PLAN.json` is missing or has findings; the plan is not effectively `approved` (no approval, edited after approval, or converted to draft); an evidence requirement is not in the plan; a plan requirement other than `not_applicable` has no evidence; a `prove` requirement's `entrypoint.file` is not in the passing formal evidence; a tracked file is listed by no requirement (unplanned change).
 9. Since `source_commit` (or `--base`), a code file in scope changed that no requirement lists, whether or not any evidence tracks it. Scope is the plan's `scope` globs, or by default the folders of the listed files. Planned files may change: that is the implementation.
 10. A requirement's evidence has a different statement or `critical` flag than the plan, or reports `not_applicable` where the plan does not.
 11. Someone settled or approved who is not in `approvers.json`. With `--require-identity`, the approver's own GitHub account has not approved the pull request, or approved it before the plan last changed. The person who opened the pull request cannot attest it.
@@ -48,6 +48,22 @@
 | spec mutation | any of these |
 
 Run the tool directly. A shell or script around it (`sh -c`, `bash run.sh`, `npm test`), `true`, `echo`, `cat` or `grep` never counts, whatever it prints. Output of other verifiers (Kani, Dafny, Quint, Apalache) cannot be read yet, so it does not count.
+
+The installed tool must run, not one the project supplies. These do not count:
+
+- a program inside the project, unless it is in `.venv`, `node_modules/.bin` or `.tools`;
+- `env` settings that can swap the tool, such as `PATH` or `PYTHONPATH`;
+- a file such as `pytest.py` or `unittest/` in the project folder, which hides the real module from `python3 -m`;
+- a `cargo` alias for the subcommand.
+
+What the tool checked matters too:
+
+- **TLC** needs an `INVARIANT` or `PROPERTY` in its `.cfg`. An invariant that is always true still passes, so review it.
+- **Verus** must run without filters such as `--verify-function` or `--verify-only-module`. It counts a function without a contract as verified, so its count is not the number of proved contracts. Spec mutation and review show whether the contracts say anything.
+- **Every test file** named in the command needs at least one test that ran. This works for `pytest`, `unittest`, `node --test` and Playwright. A captured `cargo test` is not checked for this.
+- **Spec mutation:** the command must pass on the unchanged code. A mutant that cannot be loaded is unviable, not killed.
+
+Limits: `pytest`, `unittest`, `node --test` and Playwright results come from a report file, not from printed text. `cargo test`, Verus and TLC have only printed text, so a test or build script that prints a false total can fool them. Code under test also runs with the same rights as the test runner and could change its report. These checks keep honest work honest. Review of the tests and the run in CI are the real gate.
 
 ## PARTLY PROVEN (no NOT PROVEN failures, but any)
 

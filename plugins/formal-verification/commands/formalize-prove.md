@@ -16,9 +16,9 @@ Run the verifier or model checker:
 
 - Rust deductive: `cargo verus verify` (or the project's pinned Verus command).
 - **Python and TypeScript:** run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/prove.py" --root "<workspace>" --name "$name" --tests "<test command>"`. It writes the proof, worked-example, mutation, trust, oracle and `requirements.json` evidence itself, so skip steps 2-4 for these files. If a verifier is missing, show the person the output of `fetch_provers.py --root "<workspace>"` and wait for a yes before `--yes`. Read "Python and TypeScript with `prove.py`" in `${CLAUDE_PLUGIN_ROOT}/references/toolchains.md` first.
-- Rust bounded / other backends, C/C#: Kani, Pulse, Dafny, LemmaScript — use the project's installed command.
-- Protocols/state machines: TLC (`tla2tools.jar`), Apalache or Quint.
-- Trace replay: run the replay harness that checks the model's traces against the implementation.
+- Protocols/state machines: TLC (`tla2tools.jar`), with an `INVARIANT` or `PROPERTY` in the `.cfg`.
+- Trace replay: run the replay harness that checks the model's traces against the implementation. It counts as formal evidence only beside a passing model check.
+- Kani, Pulse, Apalache, Quint, and Dafny or Lean run directly: useful to find bugs, but the plugin cannot read their output, so they give no evidence. Tell the person before you rely on one.
 
 Loop on failures for at most **3 rounds**. On persistent failure, stop and escalate to the person with the exact command, output, and your hypothesis; do not patch a symptom or weaken the specification. A proof failure may reveal a code bug or a spec bug; spec bugs return to `/formal-verification:formalize-spec $name` and a human.
 
@@ -33,7 +33,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/capture_evidence.py" \
   --track "<verified source file>" -- <verifier command...>
 ```
 
-Give the tool itself after `--`, not a shell or script around it: the counts are read from its output, and a command the plugin cannot read is **NOT PROVEN** (`${CLAUDE_PLUGIN_ROOT}/references/verdict-rules.md`, "Which tools count").
+Give the installed tool itself after `--`, not a shell or script around it: the counts are read from its output, and a command the plugin cannot read is **NOT PROVEN** (`${CLAUDE_PLUGIN_ROOT}/references/verdict-rules.md`, "Which tools count").
 
 Use `--kind model_check` for TLC/model-checker output and `--kind trace_replay` for replay output, writing `evidence/model_check.json` and `evidence/trace_replay.json`. If a verifier writes its own JSON summary, keep it beside the evidence and copy only values the tool reported. For a model check, capture the output showing invariant violations (if any); for replay, divergences (if any).
 

@@ -61,7 +61,7 @@ Each step stands alone, so you can stop and review after any of them. A person d
 
 Formal verification fails quietly too: a proof can be green on a vacuous or one-sided specification. So the verdict is computed by a script from current evidence, not from the model's opinion. `/formal-verification:formalize-verify` re-runs the work instead of trusting the notes the build left behind:
 
-- **The proof command, run again from clean.** Build output and caches are deleted, the recorded verifier/model-checker command runs again, and `evidence/proof.json`, `evidence/model_check.json`, and `evidence/trace_replay.json` are refreshed by `capture_evidence.py`. A non-zero exit, verifier errors, TLC violations, or trace divergences are failures. A count the model merely typed in is not evidence. The tool and its counts are read from the tool's own output: `true`, `echo`, a shell around a verifier, a run without tests and a run where every test is skipped are all **NOT PROVEN**. Only Verus, `prove.py`, TLC, `pytest`, `unittest`, `node --test`, `cargo test` and Playwright can be read so far.
+- **The proof command, run again from clean.** Build output and caches are deleted, the recorded verifier/model-checker command runs again, and `evidence/proof.json`, `evidence/model_check.json`, and `evidence/trace_replay.json` are refreshed by `capture_evidence.py`. A non-zero exit, verifier errors, TLC violations, or trace divergences are failures. A count the model merely typed in is not evidence. The tool and its counts are read from the tool's own output: `true`, `echo`, a shell around a verifier, a run without tests and a run where every test is skipped are all **NOT PROVEN**. Only Verus, `prove.py`, TLC, `pytest`, `unittest`, `node --test`, `cargo test` and Playwright can be read so far. A tool that the project itself supplies, such as `./verus` or a `pytest.py` beside the code, does not count either.
 - **Source freshness.** Every evidence file records SHA-256 hashes of the files it verified. If a tracked source changed after evidence was captured, `proof_pack.py` marks the module **NOT PROVEN** — stale evidence does not pass.
 - **Two-sided specs and SPOTs.** Every safety condition needs a positive side (valid input succeeds) and a negative side (bad or terminal input fails). SPOTs prove concrete scenarios from the spec alone; one-sided contracts fail them.
 - **Spec-clause mutation.** `spec_mutate.py` applies exact clause flips in a scratch copy (for example `>=` → `>`, `100 - percent` → `101 - percent`, weakening a postcondition, allowing refresh from a revoked state) and runs the verifier or TLC. A surviving mutant is **NOT PROVEN** unless a person approved it as equivalent with a different-model-family reviewer; an approved survivor caps the verdict at **PARTLY PROVEN**.
@@ -92,16 +92,18 @@ Hooks watch the check commands Claude runs. At each `git commit` they ask whethe
 
 | If the code is | Use | What it gives |
 | --- | --- | --- |
-| Rust business/systems logic | **Verus** in-place `requires`/`ensures` contracts (or **Kani** for bounded UB/panic/overflow checks) | Proof for all valid inputs in the stated domain; SPOTs make boundaries concrete |
-| TypeScript | **LemmaScript** (tech preview) contracts to Lean, or TLA+/Quint for state machines | In-place `//@` contracts where the toolchain is supported |
-| C / C# | **Pulse** for C / C# (PAL / palcs), or Dafny for greenfield pure cores | Separation-logic proofs for crypto, auth, and policy code |
-| Protocols, leases, token state machines, retries | **TLA+ / TLC** or **Quint** (+ trace replay against the implementation) | Exhaustive finite-state invariant checking with counterexample traces |
-| Go | **Gobra** (per the PDD Kit README; not installed here, so `preflight` reports it missing) | In-place contracts where the toolchain accepts the code |
-| Python, other | Property + differential tests; explicit trusted boundary, or isolate a pure core in Verus/Dafny/Lean for a proof | Honest layered assurance without inventing an in-place backend |
+| Rust business/systems logic | **Verus** in-place `requires`/`ensures` contracts (or **Kani**\* for bounded UB/panic/overflow checks) | Proof for all valid inputs in the stated domain; SPOTs make boundaries concrete |
+| TypeScript | **LemmaScript** (tech preview) through `prove.py`, or TLA+ (or Quint\*) for state machines | In-place `//@` contracts where the toolchain is supported |
+| C / C# | **Pulse**\* for C / C# (PAL / palcs), or Dafny\* for greenfield pure cores | Separation-logic proofs for crypto, auth, and policy code |
+| Protocols, leases, token state machines, retries | **TLA+ / TLC** or **Quint**\* (+ trace replay against the implementation) | Exhaustive finite-state invariant checking with counterexample traces |
+| Go | **Gobra**\* (per the PDD Kit README; not installed here, so `preflight` reports it missing) | In-place contracts where the toolchain accepts the code |
+| Python, other | Property + differential tests; explicit trusted boundary, or isolate a pure core in Verus (or Dafny\*, Lean\*) for a proof | Honest layered assurance without inventing an in-place backend |
 | Python or TypeScript with tests | `test_gap.py` (included; TypeScript needs Node 22.18+) | Line coverage beside the small code changes that no test noticed. With `--baseline <earlier report>` it lists each catch that was lost after tests were removed. For large files it tries only a sample of changes, so a loss outside the sample can go unseen |
 | Any language, integer inputs | `plan.py boundaries` (included) | Writes `boundaries.json` from the input limits in the plan: each limit, each threshold and their neighbours, for the tests in every language to read. `--check` fails when the file is out of date |
 | Python or TypeScript | `quality.py` (included) | Size, complexity, layer and cycle limits. Easier review, not correctness |
 | Any language with tests | `cargo-mutants`, `StrykerJS`, or a project mutator | Checks that tests/specs can fail; catches weak or vacuous assertions |
+
+\* The plugin cannot read this tool's output yet, so its evidence does not count and cannot give **PROVEN**. You can still use it to find bugs. Dafny counts only where `prove.py` runs it.
 
 When a tool is missing, `preflight` says so plainly. Empirical oracles can still run; formal claims wait until a backend is installed or a person chooses one. Never install tools silently.
 

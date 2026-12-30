@@ -29,18 +29,18 @@ def check_tool(kind: str, data: dict) -> list[str]:
     if "tool" in data:
         tool, counts, problem = data["tool"], data.get("counts"), data.get("problem")
     elif kind.startswith("proof.") and command and command[0] == "prove.py" and isinstance(functions, list):
-        tool, problem = "prove", "no function was proved"            # prove.py reads its verifiers itself
-        counts = {"passed": sum(f.get("status") in ("proved", "confirmed") for f in functions)}
+        tool, passed = "prove", sum(f.get("status") in ("proved", "confirmed") for f in functions)         # it reads its verifiers itself
+        counts, problem = {"passed": passed}, "" if passed else "no function was proved"
     else:
         return [f"{kind} evidence was {OLDER}"]
     if tool is None:
-        return [f"{kind} evidence: {recognise(command, '', 0)['problem'] or problem}"]
+        return [f"{kind} evidence: {problem or recognise(command, '', 0)['problem']}"]
     if str(tool) not in TOOLS[kind.split(".")[0]]:
         return [f"{kind} evidence: {tool} cannot give {kind} evidence; use {' or '.join(sorted(TOOLS[kind.split('.')[0]]))}"]
     counts = counts if isinstance(counts, dict) else {}
     if counts.get("failed"):
         return [f"{kind} evidence: {tool} reported {counts['failed']} failed"]
-    return [] if counts.get("passed") else [f"{kind} evidence: {problem or 'nothing passed'}"]
+    return [f"{kind} evidence: {problem or 'nothing passed'}"] if problem or not counts.get("passed") else []
 
 
 def check_formal_file(kind: str, data: dict | None) -> list[str]:
@@ -56,6 +56,12 @@ def check_formal_file(kind: str, data: dict | None) -> list[str]:
     if kind == "trace_replay" and data.get("divergences", 0) not in (0, None):
         problems.append(f"trace replay reported {data.get('divergences')} divergences")
     return problems
+
+
+def passing_evidence(formal_files: dict) -> list[str]:
+    """The formal evidence that counts. Trace replay ties the code to a model, so it counts only beside a model check that passed."""
+    passing = [k for k, data in formal_files.items() if isinstance(data, dict) and not check_formal_file(k, data)]
+    return passing if "model_check" in passing else [k for k in passing if k != "trace_replay"]
 
 
 def unbound_examples(plan: dict | None) -> list[str]:
@@ -85,11 +91,13 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
     for path in sorted(evidence.glob("proof.*.json")):          # one per language, written by prove.py
         formal_files[path.stem] = read_json(path)
     formal_present = [k for k, v in formal_files.items() if isinstance(v, dict)]
-    passing_formal = [k for k in formal_present if not check_formal_file(k, formal_files[k])]
+    passing_formal = passing_evidence(formal_files)
     if not formal_present:
         failures.append("no formal evidence (proof.json, model_check.json, or trace_replay.json)")
     for kind in formal_present:
         failures.extend(check_formal_file(kind, formal_files[kind]))
+    if formal_present and not passing_formal and isinstance(replay, dict):
+        failures.append("trace replay counts only beside a passing model check; run the model check too")
 
     # Freshness: any recorded source hash must still match the working tree.
     checked_hashes: dict[str, str] = {}

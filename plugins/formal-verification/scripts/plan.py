@@ -1212,15 +1212,15 @@ def main() -> int:
         ev = pathlib.Path(args.evidence).resolve()
         root = pathlib.Path(args.root).resolve()
         requirements = json.loads((ev / "requirements.json").read_text()) if (ev / "requirements.json").exists() else []
-        passing = []
-        for p in [ev / "proof.json", ev / "model_check.json", ev / "trace_replay.json", *sorted(ev.glob("proof.*.json"))]:
-            if p.exists():
-                d = json.loads(p.read_text())
-                if d.get("exit_code", 1) == 0:
-                    passing.append(d)
+        import proof_pack                            # it imports this file, so not at the top
+        formal = {p.stem: json.loads(p.read_text()) for p in [ev / "proof.json", ev / "model_check.json", ev / "trace_replay.json",
+                                                              *sorted(ev.glob("proof.*.json"))] if p.exists()}
+        passing = [formal[k] for k in proof_pack.passing_evidence(formal)]
+        refused = [f for k, data in formal.items() for f in proof_pack.check_formal_file(k, data)]
         findings = [load_error] if load_error else validate(data)
         res = plan_gate(data, findings, requirements, passing, root, args.head or _git_head(root),
                         base=args.base)
+        res["failures"] += refused                   # the same evidence rule as proof_pack.py
         res["ok"] = not res["failures"]
         print(json.dumps(res, indent=2))
         return 0 if res["ok"] else 1
