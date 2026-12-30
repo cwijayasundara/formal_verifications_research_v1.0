@@ -137,6 +137,89 @@ class GapTests(Base):
         self.assertEqual(test_gap.spec_only(text + "\ndef g(n):\n    return total(n)\n"), set())
 
 
+class BaselineTests(Base):
+    """--baseline compares this run with a report saved before tests were pruned."""
+
+    def run_gap(self, suite: str, *args: str):
+        self.put("tests/check.py", suite)
+        return self.cli("test_gap.py", "--file", "src/fees.py", "--tests", "python3 tests/check.py", *args)
+
+    def save_baseline(self, suite: str = STRONG, *args: str) -> str:
+        path = str(self.root / "before.json")
+        proc = self.run_gap(suite, "--out", path, *args)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return path
+
+    def lost(self, proc) -> list[str]:
+        return [line for line in proc.stdout.splitlines() if line.startswith("LOST ")]
+
+    def assert_refused(self, proc, message: str) -> None:
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn(message, proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+
+    def test_a_prune_that_loses_a_catch_is_refused(self):
+        before = self.save_baseline()
+        proc = self.run_gap(WEAK, "--baseline", before, "--out", str(self.root / "after.json"))
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("LOST src/fees.py: fee, line 6: >= becomes >   | if total >= 5000:", self.lost(proc))
+        self.assertTrue(json.loads((self.root / "after.json").read_text())["survivors"])
+
+    def test_a_prune_that_loses_nothing_passes(self):
+        before = self.save_baseline()
+        proc = self.run_gap(STRONG, "--baseline", before)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.lost(proc), [])
+
+    def test_a_line_no_test_runs_any_more_is_a_loss(self):
+        before = self.save_baseline()
+        upper = WEAK.replace("fees.fee(1)\n", "assert fees.fee(5000) == 0\n")
+        proc = self.run_gap(upper, "--baseline", before)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("LOST src/fees.py: line 8 is no longer run by any test", self.lost(proc))
+
+    def test_a_file_no_test_loads_any_more_is_a_loss(self):
+        before = self.save_baseline()
+        proc = self.run_gap("", "--baseline", before)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(self.lost(proc), ["LOST src/fees.py: no test loads the file any more"])
+
+    def test_changed_source_file_set_or_limit_needs_a_new_baseline(self):
+        before = self.save_baseline()
+        proc = self.run_gap(STRONG, "--baseline", before, "--max-mutants", "3")
+        self.assert_refused(proc, "measure the baseline again")
+        self.put("src/other.py", "X = 1\n")
+        both = STRONG + "import other\n"
+        out = self.root / "after.json"
+        proc = self.run_gap(both, "--file", "src/other.py", "--baseline", before, "--out", str(out))
+        self.assert_refused(proc, "measure the baseline again")
+        self.assertEqual(len(json.loads(out.read_text())["files"]), 2)    # the report is still written
+        self.put("src/fees.py", PY + "\n")
+        self.assert_refused(self.run_gap(STRONG, "--baseline", before), "measure the baseline again")
+
+    def test_a_baseline_that_cannot_be_read_as_a_report_is_refused(self):
+        report = json.loads(pathlib.Path(self.save_baseline()).read_text())
+        bad = self.root / "bad.json"
+        self.assert_refused(self.run_gap(STRONG, "--baseline", str(bad)), "cannot read the baseline")
+        for text in ("not json", "[]", "{}", json.dumps({**report, "schema": "other/v1"}),
+                     json.dumps({**report, "survivors": [{"file": "src/fees.py"}]}),
+                     json.dumps({**report, "files": [None]})):
+            bad.write_text(text)
+            self.assert_refused(self.run_gap(STRONG, "--baseline", str(bad)), "baseline")
+
+    def test_the_report_does_not_overwrite_the_baseline(self):
+        before = self.save_baseline()
+        saved = pathlib.Path(before).read_text()
+        self.assert_refused(self.run_gap(WEAK, "--baseline", before, "--out", before), "overwrite the baseline")
+        self.assertEqual(pathlib.Path(before).read_text(), saved)
+
+    def test_the_same_change_twice_on_a_line_is_counted(self):
+        one = {"file": "a.py", "line": 1, "change": "f, line 1: 1 becomes 2"}
+        other = {**one, "change": "f, line 1: + becomes -"}
+        self.assertEqual(test_gap.losses({"survivors": [one]}, {"survivors": [one, one, other]}), [one, other])
+        self.assertEqual(test_gap.losses({"survivors": [one, one]}, {"survivors": [one]}), [])
+
+
 class VerifySkillTests(Base):
     def setUp(self):
         super().setUp()

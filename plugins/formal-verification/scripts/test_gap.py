@@ -11,11 +11,15 @@ notices is a survivor. High coverage with survivors is the gap to close.
 Changes are the ones prove.py uses: comparisons, arithmetic, and/or, and whole numbers. A survivor may be
 an equivalent change, so read it before writing a test. Standard library only. Node 22.18+ for TypeScript.
 Python coverage is read through PYTHONPATH, so a test command must not overwrite that variable.
+
+Before pruning tests, save a report with --out. After pruning, pass it as --baseline with a different --out:
+exit 1 lists each catch that was LOST, exit 2 means the two runs cannot be compared.
 """
 from __future__ import annotations
 
 import argparse
 import ast
+import collections
 import concurrent.futures
 import json
 import os
@@ -237,6 +241,67 @@ def measure(root: pathlib.Path, files: list[str], commands: list[str], limit: in
             "source_hashes": {f: sha256_file(root / f) for f in files}}
 
 
+# --- comparison with a saved report -----------------------------------------------------------
+
+def losses(before: dict, after: dict) -> list[dict]:
+    """Survivors in `after` that are not in `before`, matched on file, line and change, and counted."""
+    known = collections.Counter((s["file"], s["line"], s["change"]) for s in before["survivors"])
+    new = []
+    for s in after["survivors"]:
+        key = (s["file"], s["line"], s["change"])
+        if known[key]:
+            known[key] -= 1
+        else:
+            new.append(s)
+    return new
+
+
+def unrun(before: dict, after: dict) -> list[str]:
+    """What the tests ran before and no longer run. No change is tried there, so losses() cannot see it."""
+    saved, out = {r["file"]: r for r in before["files"]}, []
+    for row in after["files"]:
+        old = saved[row["file"]]
+        if old["statement_coverage"] is None:
+            continue
+        if row["statement_coverage"] is None:
+            out.append(f"{row['file']}: no test loads the file any more")
+            continue
+        out += [f"{row['file']}: line {n} is no longer run by any test"
+                for n in sorted(set(row["lines_not_run"]) - set(old["lines_not_run"]))]
+    return out
+
+
+def read_baseline(path: pathlib.Path) -> dict:
+    """A saved report, with every field the comparison reads; ValueError says what is wrong."""
+    try:
+        report = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise ValueError(f"cannot read the baseline {path}: {e}") from None
+    try:
+        ok = (report["schema"] == "test-gap/v1" and isinstance(report["source_hashes"], dict)
+              and isinstance(report["max_mutants_per_file"], int)
+              and all(isinstance(s["file"], str) and isinstance(s["line"], int) and isinstance(s["change"], str)
+                      for s in report["survivors"])
+              and all(isinstance(r["statement_coverage"], (int, float, type(None)))
+                      and all(isinstance(n, int) for n in r["lines_not_run"]) for r in report["files"])
+              and {r["file"] for r in report["files"]} == set(report["source_hashes"]))
+    except (KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise ValueError(f"the baseline {path} is not a test_gap report")
+    return report
+
+
+def differences(before: dict, after: dict) -> list[str]:
+    """Why the survivors of two reports cannot be compared."""
+    old, new = before["source_hashes"], after["source_hashes"]
+    out = [f"{f} changed" for f in sorted(set(old) & set(new)) if old[f] != new[f]]
+    out += [f"{f} is in only one of the two runs" for f in sorted(set(old) ^ set(new))]
+    if before["max_mutants_per_file"] != after["max_mutants_per_file"]:
+        out.append("--max-mutants differs")
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=".")
@@ -248,12 +313,23 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=300.0, help="seconds per test command")
     parser.add_argument("--out")
     parser.add_argument("--fail-on-gap", action="store_true")
+    parser.add_argument("--baseline", metavar="REPORT", help="report saved before a prune; exit 1 if a catch was lost")
     args = parser.parse_args()
     root = pathlib.Path(args.root).resolve()
     bad = [f for f in args.file if not f.endswith((".py", ".ts")) or not (root / f).is_file()]
     if bad:
         print("not a Python or TypeScript file under the root: " + ", ".join(bad), file=sys.stderr)
         return 2
+    baseline = None
+    if args.baseline:
+        if args.out and pathlib.Path(args.out).resolve() == pathlib.Path(args.baseline).resolve():
+            print("--out would overwrite the baseline; give it another path", file=sys.stderr)
+            return 2
+        try:
+            baseline = read_baseline(pathlib.Path(args.baseline))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 2
     report = measure(root, args.file, args.tests, args.max_mutants, args.jobs, args.timeout, args.min_coverage)
     if args.out:
         write_json(pathlib.Path(args.out), report)
@@ -264,7 +340,20 @@ def main() -> int:
         print(f"  {s['file']}: {s['change']}   | {s['source']}")
     if report["survivors"]:
         print("For each survivor, add a test that would notice it, or note why the change makes no difference.")
+    lost = []
+    if baseline:
+        why = differences(baseline, report)
+        if why:
+            print("cannot compare with the baseline, measure the baseline again: " + "; ".join(why), file=sys.stderr)
+            return 2
+        lost = [f"{s['file']}: {s['change']}   | {s.get('source', '')}" for s in losses(baseline, report)] + unrun(baseline, report)
+        for line in lost:
+            print("LOST " + line)
+        if not lost:
+            print("Nothing lost since the baseline.")
     unmeasured = [r["file"] for r in report["files"] if r["statement_coverage"] is None]
+    if lost:
+        return 1
     return 1 if unmeasured or (args.fail_on_gap and any(r["gap"] for r in report["files"])) else 0
 
 
