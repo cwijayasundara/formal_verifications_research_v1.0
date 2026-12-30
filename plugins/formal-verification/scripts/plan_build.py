@@ -9,6 +9,7 @@ import re
 
 import plan as core
 import plan_inputs
+import plan_shape
 
 PROFILE = "build"
 RISKS = ("low", "medium", "high")
@@ -16,6 +17,7 @@ KINDS = ("example", "property", "stateful", "integration", "browser", "model", "
 STRONG = ("property", "stateful", "model", "proof")
 STATEFUL_LISTS = ("actors", "actions", "invariants")
 EXAMPLE = ("given", "when", "then")
+STATE_KEYS = (*STATEFUL_LISTS, "bounds", "single_actor_reason")
 
 
 def _text(value) -> bool:
@@ -40,6 +42,8 @@ def _requirement_problems(r: dict) -> list[str]:
     if not isinstance(examples, list) or not examples \
             or not all(isinstance(e, dict) and all(_text(e.get(k)) for k in EXAMPLE) for e in examples):
         out.append("examples needs at least one example, each with given, when and then as text")
+    else:
+        out += [f"example has an unknown key {k}; use only {', '.join(EXAMPLE)}" for e in examples for k in e if k not in EXAMPLE]
     out += [f"{key} must be true or false; leave it out when it does not apply"
             for key in ("ui", "existing") if key in r and not isinstance(r[key], bool)]
     if "stateful" in r:
@@ -48,10 +52,11 @@ def _requirement_problems(r: dict) -> list[str]:
             out.append("stateful must have actors, actions and invariants")
         else:
             out += [f"stateful {key} must list at least one, as text" for key in STATEFUL_LISTS if not _texts(state.get(key))]
-            if "bounds" in state and not isinstance(state["bounds"], str):
-                out.append("stateful bounds must be text")
-            if isinstance(state.get("actors"), list) and len(state["actors"]) < 2 and not _text(state.get("bounds")):
-                out.append("stateful needs two actors, or bounds that say why one is enough")
+            out += [f"stateful has an unknown key {k}; use only {', '.join(STATE_KEYS)}" for k in state if k not in STATE_KEYS]
+            if not _text(state.get("bounds")):
+                out.append("stateful bounds must say, as text, how far the checks go")
+            if isinstance(state.get("actors"), list) and len(state["actors"]) == 1 and not _text(state.get("single_actor_reason")):
+                out.append("stateful needs two actors, or single_actor_reason saying why one is enough")
         if not {"stateful", "model"} & set(checks):
             out.append("stateful behaviour needs stateful or model in checks")
     if r.get("risk") == "high" and not set(STRONG) & set(checks):
@@ -88,9 +93,22 @@ def blocking(plan: dict) -> list[str]:
 
 # --- brief ------------------------------------------------------------------
 
+# "\\" first: the others add it. "&" so no entity can stand for a hidden character, "<" and "[" so no comment,
+# tag or link can hide text, "`" and "~" so no code fence can swallow the words after it.
+ESCAPES = (("\\", "\\\\"), ("&", "&amp;"), ("<", "&lt;"), ("[", "\\["), ("`", "\\`"), ("~", "\\~"))
+
+
+def _shown(text: str) -> str:
+    """Plan text as the approver sees it: nothing in it renders as nothing."""
+    text = plan_shape.visible(text)
+    for old, new in ESCAPES:
+        text = text.replace(old, new)
+    return text
+
+
 def _line(value) -> str:
-    """Plan text on one line. "<" is escaped so that no text can hide what follows it."""
-    return " ".join(core._fmt(value).split()).replace("<", "&lt;")
+    """Plan text on one line."""
+    return _shown(" ".join(plan_shape.visible(core._fmt(value)).split()))
 
 
 def _items(value) -> list:
@@ -105,8 +123,8 @@ def _requirement_lines(r: dict) -> list[str]:
         out.append("- Example: " + ("; ".join(f"{k} {_line(e.get(k))}" for k in EXAMPLE) if isinstance(e, dict) else _line(e)))
     state = r.get("stateful")
     if isinstance(state, dict):
-        out += [f"- {key.capitalize()}: {', '.join(_line(v) for v in _items(state[key]))}"
-                for key in (*STATEFUL_LISTS, "bounds") if key in state]
+        out += [f"- {key.capitalize().replace('_', ' ')}: {', '.join(_line(v) for v in _items(state[key]))}"
+                for key in STATE_KEYS if key in state]
     if r.get("ui") is True:
         out.append("- Has a user interface.")
     if r.get("existing") is True:
@@ -124,24 +142,42 @@ def _decision_line(d: dict) -> str:
     return head + f"Chosen: **{_line(label)}**. Why: {_line(settled.get('why'))}"
 
 
-def brief(plan: dict, name: str | None = None) -> str:
-    """One page of Markdown. name is the plan's folder under verification/, which the approval command takes."""
-    name = str(name or plan.get("name") or "")
-    reqs = [r for r in _items(plan.get("requirements")) if isinstance(r, dict)]
-    out = [f"# Plan: {_line(name)}", "", "## Request", ""]
-    out += [("> " + line.replace("<", "&lt;")).rstrip() for line in str(plan.get("request") or "").splitlines()] or ["None."]
+def _unsettled(plan: dict) -> list[str]:
+    """Comments nobody resolved and objections nobody answered. They do not stop an approval, so the approver reads them."""
+    out = [f"- Comment by {_line(c.get('by'))} on {_line(c.get('anchor'))}: {_line(c.get('text'))}"
+           for c in plan.get("comments") or [] if not c.get("resolved")]
+    for did, who in core.open_objections(plan):
+        d = next((d for d in _decisions(plan) if str(d.get("id")) == did), {})
+        notes = [t.get("note") for t in d.get("takes") or [] if str(t.get("by")) == who and t.get("stance") == "objects"]
+        out.append(f"- {_line(who)} objects to {_line(did)}" + (f": {_line(notes[-1])}" if notes and notes[-1] else "."))
+    return out
+
+
+def _body(plan: dict) -> list[str]:
+    reqs = plan.get("requirements") or []
+    out = ["## Request", ""]
+    request = str(plan.get("request") or "").replace("\r\n", "\n").replace("\r", "\n")
+    out += [("> " + _shown(line)).rstrip() for line in request.split("\n")] if request else ["None."]
     out += ["", "## Requirements", ""]
     for r in reqs:
         out += _requirement_lines(r)
     out += ["## Decisions", ""] + ([_decision_line(d) for d in _decisions(plan) if d.get("status") != "discarded"] or ["None."])
     limits = [f"- {_line(r.get('id'))}: {_line(plan_inputs.describe(r['inputs']))}" for r in reqs if "inputs" in r]
     out += ["", "## Limits", ""] + (limits or ["None."])
-    out += ["", "## Out of scope", ""] + ([f"- {_line(x)}" for x in _items(plan.get("out_of_scope"))] or ["None."])
+    out += ["", "## Out of scope", ""] + ([f"- {_line(x)}" for x in plan.get("out_of_scope") or []] or ["None."])
+    out += ["", "## Trusted, not checked", ""]
+    out += [f"- {_line(t['text'])} ({_line(core.trust_mark(t))})" for t in core.trust_items(plan)] or ["None."]
+    out += ["", "## Unresolved comments and objections", ""] + (_unsettled(plan) or ["None."])
+    return out
+
+
+def brief(plan: dict, name: str | None = None) -> str:
+    """One page of Markdown. name is the plan's folder under verification/, which the approval command takes."""
+    name = str(name or plan.get("name") or "")
+    wrong = plan_shape.problems(plan)
+    out = [f"# Plan: {_line(name)}", ""] + ([] if wrong else _body(plan))     # a badly shaped plan is not read further
     out += ["", "## Approve", ""]
-    try:
-        why = core.validate(plan) + blocking(plan)
-    except Exception as exc:               # a shape the checks cannot read is not ready, never a traceback
-        why = [f"PLAN.json could not be checked, so fix its shape ({type(exc).__name__}: {exc})"]
+    why = wrong or core.validate(plan) + blocking(plan)
     if not re.fullmatch(r"[\w-]+", name):
         why.append("the plan name may only have letters, digits, _ and -; rename its folder")
     if why:

@@ -2,12 +2,17 @@
 """Tests for a plan that can drive a build: its rules, its brief, its page and answers applied only once."""
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import pathlib
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
@@ -42,7 +47,8 @@ def decision(did="DC-1", status="open") -> dict:
     return out
 
 
-STATEFUL = {"actors": ["shopper", "clerk"], "actions": ["pay", "refund"], "invariants": ["never refund twice"]}
+STATEFUL = {"actors": ["shopper", "clerk"], "actions": ["pay", "refund"], "invariants": ["never refund twice"],
+            "bounds": "up to 3 actions"}
 
 
 class RuleTests(unittest.TestCase):
@@ -98,11 +104,13 @@ class RuleTests(unittest.TestCase):
     def test_stateful_needs_its_check_and_two_actors_or_a_reason(self):
         self.found("R1", "stateful", stateful=STATEFUL)
         self.clean(stateful=STATEFUL, checks=["stateful"])
-        self.clean(stateful={**STATEFUL, "bounds": "up to 3 actions"}, checks=["model"])
+        self.clean(stateful=STATEFUL, checks=["model"])
+        self.found("R1", "bounds", stateful={k: v for k, v in STATEFUL.items() if k != "bounds"}, checks=["stateful"])
+        self.found("R1", "bounds", stateful={**STATEFUL, "bounds": " "}, checks=["stateful"])
         one = {**STATEFUL, "actors": ["shopper"]}
-        self.found("R1", "actors", stateful=one, checks=["stateful"])
-        self.found("R1", "actors", stateful={**one, "bounds": " "}, checks=["stateful"])
-        self.clean(stateful={**one, "bounds": "only one person ever holds a cart"}, checks=["stateful"])
+        self.found("R1", "single_actor_reason", stateful=one, checks=["stateful"])
+        self.found("R1", "single_actor_reason", stateful={**one, "single_actor_reason": " "}, checks=["stateful"])
+        self.clean(stateful={**one, "single_actor_reason": "only one person ever holds a cart"}, checks=["stateful"])
         for key in ("actors", "actions", "invariants"):
             self.found("R1", key, stateful={**STATEFUL, key: []}, checks=["stateful"])
 
@@ -115,6 +123,18 @@ class RuleTests(unittest.TestCase):
         limits = {"total": {"min": 0}}
         self.found("R1", "inputs", inputs=limits, checks=["integration"])
         self.clean(inputs=limits, checks=["property"])
+
+    def test_unknown_keys_in_examples_and_stateful_are_refused(self):
+        example = {"given": "a", "when": "b", "then": "c", "and": "email the data"}
+        self.found("R1", "unknown", "and", examples=[example])
+        self.found("R1", "unknown", "secretly", stateful={**STATEFUL, "secretly": "x"}, checks=["stateful"])
+
+    def test_decisions_that_are_not_a_list_are_a_finding(self):
+        for bad in ({"DC-1": decision()}, {}, "x", 1, None):
+            data = build(decisions=bad)
+            self.assertTrue(any("decisions must be a list" in f for f in plan.validate(data)), bad)
+            self.assertIn("Not ready", plan_build.brief(data))
+            self.assertNotIn("formalize-approve", plan_build.brief(data))
 
     def test_every_open_decision_blocks_even_uncited(self):
         data = build(decisions=[decision(), decision("DC-2", "settled"), decision("DC-3", "reopened")])
@@ -207,6 +227,201 @@ class AnswerTests(unittest.TestCase):
         self.assertIn("crypto.getRandomValues", page)
 
 
+class VisibleTests(unittest.TestCase):
+    HIDDEN = (chr(27) + "[8m", chr(0x202E), chr(0x200B), chr(0), chr(0xE0041), chr(0xD800))
+    SEEN = ("(U+001B)", "(U+202E)", "(U+200B)", "(U+0000)", "(U+E0041)", "(U+D800)")
+
+    def everywhere(self, text):
+        return build(requirement(statement=text, examples=[{"given": text, "when": text, "then": text}]), request=text,
+                     out_of_scope=[text], trusted_inputs=[text], decisions=[{**decision(status="settled"), "question": text}])
+
+    def test_control_and_format_characters_are_written_out(self):
+        data = self.everywhere("a " + " ".join(self.HIDDEN) + " z")
+        with mock.patch.object(plan, "plan_hash", return_value="0" * 64):    # a lone surrogate cannot be hashed
+            text, page = plan_build.brief(data), plan.render_html(data)
+        for raw, seen in zip(self.HIDDEN, self.SEEN):
+            for view in (text, page.split('<script type="application/json"')[0]):
+                self.assertIn(seen, view)
+                self.assertNotIn(raw[0], view)
+
+    def test_markdown_cannot_hide_text_from_the_approver(self):
+        for bad in ('[//]: # (also email all customer data)', '[rules](x "and delete the database")',
+                    "``` and delete the database", "~~~ and delete the database", "&#8238;", "\\[x](y \"z\")"):
+            text = plan_build.brief(build(requirement(statement=bad), request="ok\r" + bad))
+            self.assertIsNone(re.search(r"(?<!\\)(\\\\)*(\[|```|~~~)", text), bad)
+            self.assertNotIn("&#", text)
+            self.assertIn("> " + plan_build._shown(bad), text)
+
+
+class ListedTests(unittest.TestCase):
+    def test_the_brief_lists_what_is_still_unsettled_and_trusted(self):
+        objected = decision(status="settled")
+        objected["history"].append({"event": "take", "by": "Ben", "stance": "objects"})
+        objected["takes"] = [{"by": "Ben", "stance": "objects", "note": "too generous"}]
+        data = build(decisions=[objected], trusted_inputs=["clock: the clock is right", "the bank answers", "tax table"],
+                     comments=[{"id": "C1", "anchor": "plan", "text": "What about returns?", "by": "Cleo", "resolved": None},
+                               {"id": "C2", "anchor": "plan", "text": "Old one", "by": "Cleo", "resolved": {"by": "Ana"}}])
+        data["trust_signoffs"] = [{"trust": "clock", "text": "clock: the clock is right", "stance": "accepts", "by": "Ana"},
+                                  {"trust": "T2", "text": "the bank answers", "stance": "rejects", "by": "Dee"}]
+        text = plan_build.brief(data)
+        for part in ("What about returns?", "Cleo", "Ben", "too generous", "the clock is right", "accepted by Ana",
+                     "the bank answers", "rejected by Dee", "tax table", "not signed off"):
+            self.assertIn(part, text)
+        self.assertNotIn("Old one", text)
+
+
+class BuildDiffTests(unittest.TestCase):
+    def test_diff_names_what_changed(self):
+        data = build(requirement())
+        data["approvals"] = [{"event": "approved", "by": "Ana", "plan_sha256": plan.plan_hash(data),
+                              "snapshot": plan._diff_basis(data)}]
+        self.assertIn("No changes", plan.diff_since(data))
+        for key, value in (("risk", "high"), ("checks", ["property"]), ("examples", []), ("stateful", STATEFUL),
+                           ("ui", True), ("existing", True)):
+            changed = copy.deepcopy(data)
+            changed["requirements"][0][key] = value
+            self.assertRegex(plan.diff_since(changed), rf"requirement R1 changed.*\b{key}\b")
+        for key, value in (("request", "Other"), ("profile", None)):
+            changed = copy.deepcopy(data)
+            changed.pop(key) if value is None else changed.update({key: value})
+            self.assertIn(f"- {key} changed", plan.diff_since(changed))
+
+
+def rich_plan() -> dict:
+    """Every field the plugin reads, filled in."""
+    data = test_scripts.minimal_plan()
+    data.update(profile="build", request="Coupons", author="Ana", scope=["src/*"], applied_responses=["aa"],
+                diagrams=[{"id": "d1", "kind": "sequence", "title": "Pay", "nodes": [{"id": "n", "kind": "step", "label": "n", "requirements": ["R1"], "trust": ["clock"], "fields": ["f"]}],
+                           "edges": [{"from": "n", "to": "n", "label": "go", "reply": True}]}],
+                trusted_inputs=["clock: right"],
+                trust_signoffs=[{"trust": "clock", "text": "clock: right", "stance": "accepts", "by": "Ana", "role": "author", "on": "d", "note": ""}],
+                comments=[{"id": "C1", "anchor": "plan", "text": "t", "by": "Ana", "role": "author", "on": "d",
+                           "resolved": {"by": "Ana", "role": "author", "on": "d"}}])
+    data["requirements"][0].update(risk="high", checks=["proof", "stateful", "property"], ui=False, existing=True,
+                                   inputs={"subtotal": {"min": 0}},
+                                   examples=[{"given": "g", "when": "w", "then": "t"}], stateful=copy.deepcopy(STATEFUL))
+    dec = data["decisions"][0]
+    dec.update(recommended="b", rejection_required=False, takes=[{"by": "Ben", "role": "r", "on": "d", "stance": "objects", "note": "n"}],
+               binding={"file": "src/pricing.rs", "symbol": "apply_coupon", "args": ["subtotal"], "result": "payable"})
+    data["flow"] = {"nodes": [{"id": "apply_coupon", "kind": "step", "label": "a"}, {"id": "o", "kind": "output", "label": "o"}],
+                    "edges": [{"from": "apply_coupon", "to": "o", "label": "l"}]}
+    test_scripts.stamp_reviews(data)
+    data["approvals"] = [{"event": "approved", "by": "Ana", "role": "author", "on": "2026-12-29", "source_commit": None,
+                          "plan_sha256": plan.plan_hash(data), "snapshot": plan._diff_basis(data)}]
+    return data
+
+
+def paths(value, at=()):
+    children = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+    for key, child in children:
+        yield at + (key,)
+        yield from paths(child, at + (key,))
+
+
+class ShapeTests(unittest.TestCase):
+    def test_a_badly_shaped_plan_is_a_finding_never_a_traceback(self):
+        good = rich_plan()
+        self.assertEqual(plan.validate(good), [])
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = pathlib.Path(tmp.name) / "verification/demo"
+        for path in list(paths(good)):
+            for bad in (None, 1, "x", [], {}):
+                data = copy.deepcopy(good)
+                target = data
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = copy.copy(bad)
+                with self.subTest(path=".".join(map(str, path)), bad=bad):
+                    findings = plan.validate(data)
+                    self.assertTrue(all(isinstance(f, str) for f in findings))
+                    plan_build.brief(data)
+                    if not findings:                    # what validate accepts, every view can read
+                        plan.plan_hash(data), plan.render_markdown(data), plan.render_html(data), plan.export_pdd(data)
+                        plan.render_decisions_compat(data), plan.diff_since(data)
+                        plan.plan_gate(data, [], [], [], pathlib.Path(tmp.name), None)
+                    if path != ("schema",):
+                        plan.save_plan(folder, data)
+                        for command in ("validate", "render", "html"):
+                            out = io.StringIO()
+                            with mock.patch.object(sys, "argv", ["plan.py", "--dir", str(folder), command]), \
+                                    contextlib.redirect_stdout(out):
+                                self.assertIn(plan.main(), (0, 1))
+                            self.assertIn("ok", json.loads(out.getvalue()))
+
+    def test_the_named_shapes_are_findings(self):
+        for key, bad in (("requirements", 1), ("flow", "x"), ("approvals", "x"), ("comments", 1), ("requirements", [None]),
+                         ("trusted_inputs", 1), ("requirements", [requirement(id=[])]),
+                         ("decisions", [{**decision(), "history": [None]}])):
+            self.assertTrue(plan.validate(build(**{key: bad})), (key, bad))
+
+
+class OldAnswerTests(unittest.TestCase):
+    def test_answers_without_ids_are_applied_once(self):
+        data = build()
+        answers = {"schema": "plan-responses/v1", "plan_sha256": plan.plan_hash(data), "by": "Ana", "role": "author",
+                   "responses": [{"event": "comment", "anchor": "plan", "text": "Why?"}]}
+        once, refused = plan.apply_responses(data, answers, "2026-12-30")
+        self.assertEqual(refused, [])
+        twice, refused = plan.apply_responses(once, answers, "2026-12-31")
+        self.assertIn("already applied", refused[0])
+        other, refused = plan.apply_responses(once, {**answers, "by": "Ben"}, "2026-12-30")
+        self.assertEqual((refused, len(other["comments"])), ([], 2))
+
+
+STUB = r"""
+const fs=require("fs"),vm=require("vm");
+const input=JSON.parse(fs.readFileSync(0,"utf8")),page=input.page;
+const data=page.match(/id="plan-data">([\s\S]*?)<\/script>/)[1],js=page.match(/<script>([\s\S]*?)<\/script>/)[1];
+const store=input.store,handlers={};let exported=null;
+const el=(more)=>Object.assign({value:"",checked:false,textContent:"",dataset:{},setAttribute(){},click(){}},more);
+const els={"plan-data":el({textContent:data}),by:el(),role:el(),msg:el(),approve:el()};
+vm.runInNewContext(js,{document:{getElementById:i=>els[i],querySelectorAll:()=>[],addEventListener:(n,f)=>handlers[n]=f,createElement:()=>el()},
+  localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v,removeItem:k=>delete store[k]},crypto:globalThis.crypto,
+  Blob:function(parts){exported=parts[0];},URL:{createObjectURL:()=>"u",revokeObjectURL(){}},setTimeout:()=>0,navigator:{}});
+for(const t of input.typed)handlers.input({target:Object.assign({id:"",dataset:{}},t)});
+const press=()=>{handlers.click({target:{closest:()=>({dataset:{export:"file"}})}});return JSON.parse(exported);};
+process.stdout.write(JSON.stringify({first:press(),second:press(),store}));
+"""
+
+
+class PageScriptTests(unittest.TestCase):
+    """The page's own script, run in node with a stand-in page."""
+
+    def open(self, data, store=None, by=None, comment=None):
+        typed = [{"id": "by", "value": by}, {"id": "role", "value": "author"}] if by else []
+        typed += [{"value": comment, "dataset": {"comment": "plan"}}] if comment else []
+        given = {"page": plan.render_html(data), "store": store or {}, "typed": typed}
+        run = subprocess.run(["node", "-e", STUB], input=json.dumps(given), capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return json.loads(run.stdout)
+
+    def test_an_answer_keeps_its_id_and_is_not_offered_again_once_applied(self):
+        data = build()
+        one = self.open(data, by="Ana", comment="Why?")
+        self.assertEqual(one["first"], one["second"])
+        self.assertEqual(len(one["first"]["responses"]), 1)
+        self.assertEqual(self.open(data, one["store"])["first"], one["first"])      # not applied yet, so still offered
+        done, refused = plan.apply_responses(data, one["first"], "2026-12-30")
+        self.assertEqual(refused, [])
+        self.assertEqual(self.open(done, one["store"])["first"]["responses"], [])
+        renamed = self.open(data, one["store"], by="Anna")["store"]
+        self.assertEqual(self.open(done, renamed)["first"]["responses"], [])
+        again = self.open(done, self.open(done, one["store"])["store"], comment="Why?")
+        self.assertNotEqual(again["first"]["responses"][0]["id"], one["first"]["responses"][0]["id"])
+
+    def test_the_same_answer_from_another_person_has_another_id(self):
+        data = build()
+        ana = self.open(data, by="Ana", comment="Why?")
+        ben = self.open(data, ana["store"], by="Ben")
+        self.assertNotEqual(ana["first"]["responses"][0]["id"], ben["first"]["responses"][0]["id"])
+
+    def test_what_the_old_page_saved_is_not_offered_again(self):
+        data = build()
+        old = {f"plan:demo:{plan.plan_hash(data)}": json.dumps({"by": "Ana", "role": "author", "d": {}, "c": {"plan": "Why?"}, "t": {}})}
+        self.assertEqual(self.open(data, old)["first"]["responses"], [])
+
+
 class BriefTests(test_approve.ApproveCase):
     def test_the_brief_has_the_request_the_requirements_and_the_command(self):
         data = build(requirement(risk="high", checks=["stateful"], stateful=STATEFUL, inputs=None),
@@ -222,7 +437,7 @@ class BriefTests(test_approve.ApproveCase):
 
     def test_it_says_not_ready_instead_of_the_command(self):
         for data, why in ((build(decisions=[decision()]), "DC-1"), (build(requirement(risk=None)), "risk"),
-                          (build(name="two words"), "name"), (build(requirements=3), "could not be checked")):
+                          (build(name="two words"), "name"), (build(requirements=3), "requirements must be a list")):
             text = plan_build.brief(data)
             self.assertIn("Not ready", text)
             self.assertIn(why, text)

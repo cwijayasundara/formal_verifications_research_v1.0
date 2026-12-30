@@ -16,6 +16,8 @@ import json
 import pathlib
 import sys
 
+import plan_shape
+
 SCHEMA = "plan/v1"
 STATES = ("draft", "ready", "approved")
 DISPOSITIONS = ("prove", "test", "trust", "not_applicable")
@@ -95,6 +97,9 @@ def _examples_by_input(option: dict) -> dict:
 
 
 def validate(plan: dict) -> list[str]:
+    shape = plan_shape.problems(plan)
+    if shape:                          # nothing below can read a badly shaped plan, so report only this
+        return shape
     findings: list[str] = []
     seen_req: set[str] = set()
     seen_dec: set[str] = set()
@@ -244,11 +249,12 @@ def _binding_findings(plan: dict, did: str, binding: dict, options: list) -> lis
         for ex in (o.get("examples") or []) if isinstance(o, dict) else []:
             if not isinstance(ex, dict):
                 continue
-            missing = [a for a in binding["args"] if a not in (ex.get("input") or {})]
+            given, got = (ex.get(k) if isinstance(ex.get(k), dict) else {} for k in ("input", "output"))
+            missing = [a for a in binding.get("args") or [] if a not in given]
             if missing:
                 out.append(f"option {o.get('id')} example lacks bound input {', '.join(missing)}")
             key = binding.get("result")
-            if key and (ex.get("outcome") or "accepts") == "accepts" and key not in (ex.get("output") or {}):
+            if key and (ex.get("outcome") or "accepts") == "accepts" and key not in got:
                 out.append(f"option {o.get('id')} example lacks bound output {key}")
     return out
 
@@ -439,7 +445,7 @@ def _scenarios(plan: dict) -> list[tuple[str, str, str, str]]:
                     n += 1
                     kind = "spot" if o.get("id") == chosen else "refuted"
                     then = "do not expect " if kind == "refuted" else ""
-                    gherkin = (f"Given {_fmt(ex.get('input'))}\nWhen {r.get('entrypoint', {}).get('symbol') or rid} runs\n"
+                    gherkin = (f"Given {_fmt(ex.get('input'))}\nWhen {(r.get('entrypoint') or {}).get('symbol') or rid} runs\n"
                                f"Then {then}{_fmt(ex.get('output'))}")
                     out.append((f"@test @{kind}_{rid}_{n}", f"{kind} {rid} {n} ({o.get('id')})", gherkin, rid))
     return out
@@ -513,6 +519,9 @@ def render_html(plan: dict, plan_dir: pathlib.Path | None = None) -> str:
     return plan_html.render(plan, plan_steps.load_status(plan, plan_dir) if plan_dir else None)
 
 
+BUILD_KEYS = ("risk", "checks", "examples", "stateful", "ui", "existing")     # what a build plan adds to a requirement
+
+
 def _diff_basis(plan: dict) -> dict:
     """The content `diff` compares: requirements and decision answers, not takes or history."""
     requirements = {}
@@ -520,10 +529,12 @@ def _diff_basis(plan: dict) -> dict:
         if isinstance(r, dict):
             row = {"statement": r.get("statement"), "disposition": r.get("disposition"),
                    "critical": bool(r.get("critical")), "files": r.get("files")}
-            if "inputs" in r:          # only when used, so older snapshots still compare equal
-                row["inputs"] = r["inputs"]
+            for key in ("inputs", *BUILD_KEYS):    # only when used, so older snapshots still compare equal
+                if key in r:
+                    row[key] = r[key]
             requirements[str(r.get("id"))] = row
     return {
+        **{key: plan[key] for key in ("profile", "request") if key in plan},
         "requirements": requirements,
         "decisions": {str(d.get("id")): {"status": d.get("status"),
                                          "option": (d.get("settled") or {}).get("option")}
@@ -535,7 +546,7 @@ def diff_since(plan: dict, event: str = "approved") -> str:
     """Markdown digest of binding changes since the latest `event` approval."""
     events = [a for a in plan.get("approvals") or [] if isinstance(a, dict) and a.get("event") == event]
     now = _diff_basis(plan)
-    if not events or "snapshot" not in events[-1]:
+    if not events or events[-1].get("snapshot") is None:
         lines = ["No approval with a snapshot yet; every requirement and decision is listed.", ""]
         before = {"requirements": {}, "decisions": {}}
     else:
@@ -543,29 +554,32 @@ def diff_since(plan: dict, event: str = "approved") -> str:
         lines = []
     changes = []
     for rid, cur in now["requirements"].items():
-        old = before["requirements"].get(rid)
+        old = (before.get("requirements") or {}).get(rid)
         if old is None:
             limits = f"; input limits: {_limits_text(cur['inputs'])}" if "inputs" in cur else ""
-            changes.append(f"- requirement {rid} added: {cur['statement']}{limits}")
+            changes.append(f"- requirement {rid} added: {cur.get('statement')}{limits}")
         elif old != cur:
             limits = ""
             if old.get("inputs") != cur.get("inputs"):
                 limits = (f"; input limits now {_limits_text(cur['inputs'])}" if "inputs" in cur
                           else "; input limits removed")
-            changes.append(f"- requirement {rid} changed ({cur['disposition']}){limits}")
-    for rid in before["requirements"]:
+            named = [key for key in BUILD_KEYS if old.get(key) != cur.get(key)]
+            also = f"; {', '.join(named)} changed" if named else ""
+            changes.append(f"- requirement {rid} changed ({cur.get('disposition')}){also}{limits}")
+    for rid in (before.get("requirements") or {}):
         if rid not in now["requirements"]:
             changes.append(f"- requirement {rid} removed")
     for did, cur in now["decisions"].items():
-        old = before["decisions"].get(did)
+        old = (before.get("decisions") or {}).get(did)
         if old is None:
-            changes.append(f"- decision {did} added ({cur['status']})")
+            changes.append(f"- decision {did} added ({cur.get('status')})")
         elif old != cur:
-            changes.append(f"- decision {did} now {cur['status']}"
+            changes.append(f"- decision {did} now {cur.get('status')}"
                            + (f", option {cur['option']}" if cur.get("option") else ""))
-    for did in before["decisions"]:
+    for did in (before.get("decisions") or {}):
         if did not in now["decisions"]:
             changes.append(f"- decision {did} removed")
+    changes += [f"- {key} changed" for key in ("profile", "request") if before.get(key) != now.get(key)]
     if events and not changes and events[-1].get("plan_sha256") != plan_hash(plan):
         changes.append("- other approved content changed: intent, examples, bindings, diagrams, scope, out of scope or trusted inputs")
     header = "No changes since the last approval." if not changes else ""
@@ -769,6 +783,16 @@ def apply_event(plan: dict, args: dict) -> list[str]:
 RESPONSE_EVENTS = ("reopen", "settle", "take", "comment", "resolve-comment", "sign-trust", "mark-ready", "approve")
 
 
+def _answer_id(answers: dict, row) -> str | None:
+    """The row's own id, or for a page exported before answers had one, an id made from who answered what and when."""
+    if not isinstance(row, dict):
+        return None
+    if "id" in row:
+        return row["id"] if isinstance(row["id"], str) and row["id"] else None
+    said = [answers.get("by"), answers.get("role"), answers.get("plan_sha256"), row]
+    return "old-" + hashlib.sha256(_canonical(said).encode("utf-8", "backslashreplace")).hexdigest()[:24]
+
+
 def apply_responses(plan: dict, answers: dict, on: str) -> tuple[dict, list[str]]:
     """Apply a PLAN.html export in one step: every answer is accepted, or none is."""
     import copy
@@ -778,26 +802,26 @@ def apply_responses(plan: dict, answers: dict, on: str) -> tuple[dict, list[str]
     if not isinstance(rows, list) or not rows:
         return plan, ["no responses in the file"]
     done = plan.get("applied_responses") or []
-    if all(isinstance(row, dict) and row.get("id") in done for row in rows):     # said first: applying may have changed the hash
+    ids = [_answer_id(answers, row) for row in rows]
+    if all(i is not None and i in done for i in ids):     # said first: applying may have changed the hash
         return plan, ["these answers were already applied; reopen PLAN.html to answer anything new"]
     if answers.get("plan_sha256") != plan_hash(plan):
         return plan, ["the plan changed after this page was opened; reopen PLAN.html and answer again"]
     draft = copy.deepcopy(plan)
     applied = set(plan.get("applied_responses") or [])         # outside the hash, so it never undoes an approval
     for i, row in enumerate(rows, 1):
-        if isinstance(row, dict) and "id" in row:
-            if not (isinstance(row["id"], str) and row["id"]):
-                return plan, [f"response {i}: id must be text; export the answers again from PLAN.html"]
-            if row["id"] in applied:
-                continue
+        rid = ids[i - 1]
+        if isinstance(row, dict) and rid is None:
+            return plan, [f"response {i}: id must be text; export the answers again from PLAN.html"]
+        if rid in applied:
+            continue
         if not isinstance(row, dict) or row.get("event") not in RESPONSE_EVENTS:
             return plan, [f"response {i}: event must be one of {', '.join(RESPONSE_EVENTS)}"]
         refused = apply_event(draft, {**row, "by": answers.get("by"), "role": answers.get("role"), "on": on})
         if refused:
             return plan, [f"response {i} ({row['event']}): {r}" for r in refused]
-        if "id" in row:
-            applied.add(row["id"])
-            draft.setdefault("applied_responses", []).append(row["id"])
+        applied.add(rid)
+        draft.setdefault("applied_responses", []).append(rid)
     return draft, []
 
 
@@ -934,6 +958,8 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
         failures.append("plan: PLAN.json missing")
         return {"failures": failures, "partial": partial, "summary": summary}
     failures.extend(f"plan: {f}" for f in findings)
+    if plan_shape.problems(plan):              # the findings say what; nothing below can read it
+        return {"failures": failures, "partial": partial, "summary": summary}
 
     state = effective_state(plan)
     summary["state"] = state
@@ -1126,6 +1152,24 @@ def _plan_dir(arg: str) -> pathlib.Path:
 
 
 def main() -> int:
+    try:
+        return _main()
+    except Exception as exc:                   # a plain refusal, never a traceback
+        print(json.dumps({"ok": False, "refusals": [f"plan.py could not finish; check PLAN.json and try again "
+                                                    f"({type(exc).__name__}: {exc})"]}, indent=2))
+        return 1
+
+
+def _shaped(plan_dir: pathlib.Path) -> dict:
+    """The plan, for a command that reads all of it."""
+    data = load_plan(plan_dir)
+    wrong = plan_shape.problems(data)
+    if wrong:
+        raise PlanError("; ".join(wrong))
+    return data
+
+
+def _main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dir", required=True, help="directory holding PLAN.json")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1194,8 +1238,9 @@ def main() -> int:
             return 1
         findings = validate(data)
         import plan_inputs
-        print(json.dumps({"ok": not findings, "findings": findings, "warnings": plan_inputs.warnings(data),
-                          "state": effective_state(data)}, indent=2))
+        shaped = not plan_shape.problems(data)
+        print(json.dumps({"ok": not findings, "findings": findings, "warnings": plan_inputs.warnings(data) if shaped else [],
+                          "state": effective_state(data) if shaped else "draft"}, indent=2))
         return 0 if not findings else 1
 
     if args.command == "boundaries":
@@ -1211,12 +1256,12 @@ def main() -> int:
         return 0
 
     if args.command == "diff":
-        print(diff_since(load_plan(plan_dir), args.since))
+        print(diff_since(_shaped(plan_dir), args.since))
         return 0
 
     if args.command in ("render", "export-pdd", "html"):
         try:
-            data = load_plan(plan_dir)
+            data = _shaped(plan_dir)
         except PlanError as exc:
             print(json.dumps({"ok": False, "refusals": [str(exc)]}, indent=2))
             return 1
@@ -1257,7 +1302,7 @@ def main() -> int:
         return 0 if res["ok"] else 1
 
     try:
-        data = load_plan(plan_dir)
+        data = _shaped(plan_dir)
     except PlanError as exc:
         print(json.dumps({"ok": False, "refusals": [str(exc)]}, indent=2))
         return 1
@@ -1274,8 +1319,7 @@ def main() -> int:
         save_plan(plan_dir, updated)
         (plan_dir / "PLAN.html").write_text(render_html(updated, plan_dir))
         refresh_views(plan_dir, updated)
-        done = data.get("applied_responses") or []
-        print(json.dumps({"ok": True, "applied": sum(row.get("id") not in done for row in answers["responses"]), "by": answers["by"],
+        print(json.dumps({"ok": True, "applied": len(updated["applied_responses"]) - len(data.get("applied_responses") or []), "by": answers["by"],
                           "state": effective_state(updated)}, indent=2))
         return 0
     event_args = {k: v for k, v in vars(args).items() if k not in ("dir", "command")}

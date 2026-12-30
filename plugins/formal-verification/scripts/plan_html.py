@@ -14,6 +14,7 @@ import textwrap
 
 import plan as core
 import plan_inputs
+import plan_shape
 import plan_steps
 
 NODE_W, LINE_H, GAP_X, GAP_Y = 190, 17, 78, 26
@@ -22,7 +23,7 @@ FILLS = {"input": "in", "step": "st", "output": "ou", "external": "ex", "trusted
 
 
 def esc(value) -> str:
-    return html.escape(str(value if value is not None else ""), quote=True)
+    return html.escape(plan_shape.visible(str(value if value is not None else "")), quote=True)
 
 
 # --- diagrams ---------------------------------------------------------------
@@ -245,7 +246,8 @@ svg .sok{fill:var(--ok)}svg .swarn{fill:var(--warn)}svg a.go:hover .node,svg a.g
 JS = r"""
 (function(){
 "use strict";
-var data=JSON.parse(document.getElementById("plan-data").textContent),key="plan:"+data.name+":"+data.plan_sha256;
+/* "plan2": a page without answer ids saved under "plan", and what it saved may already be applied. */
+var data=JSON.parse(document.getElementById("plan-data").textContent),key="plan2:"+data.name+":"+data.plan_sha256;
 var state={by:"",role:"",d:{},c:{},t:{},ids:{},approve:false};
 try{state=Object.assign(state,JSON.parse(localStorage.getItem(key)||"{}"));}catch(e){}
 function $(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
@@ -280,7 +282,7 @@ function rows(){
 function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch(e){}}
 /* An answer keeps one id however often it is exported; "apply" records it, so it counts once. */
 function ident(r){
-  var k=JSON.stringify(r);
+  var k=JSON.stringify([state.by.trim(),state.role.trim(),r]);
   return state.ids[k]||(state.ids[k]=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)),function(b){return (256+b).toString(16).slice(1);}).join(""));
 }
 function forget(r){
@@ -292,9 +294,12 @@ function forget(r){
   else if(r.event==="approve")state.approve=false;
 }
 function drop(){
-  rows().out.forEach(function(r){
-    var k=JSON.stringify(r);
-    if(data.applied.indexOf(state.ids[k])>=0){forget(r);delete state.ids[k];}
+  var now=rows().out.map(function(r){return JSON.stringify(r);});
+  Object.keys(state.ids).forEach(function(k){
+    if(data.applied.indexOf(state.ids[k])<0)return;
+    var r=JSON.parse(k)[2];
+    if(now.indexOf(JSON.stringify(r))>=0)forget(r);
+    delete state.ids[k];
   });
 }
 function draw(){
