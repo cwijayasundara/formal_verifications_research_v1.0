@@ -215,7 +215,7 @@ CSS = """
 --warn:#f0b26b;--bad:#f2a19b;--in:#20304a;--st:#262b30;--ou:#1f3a2a;--ex:#43282a;--tr:#41341f}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
 main{max-width:1240px;margin:0 auto;padding:32px 20px 180px}h1{margin:0 0 4px;font-size:28px}h2{margin:40px 0 12px;font-size:20px}
-h3{margin:0 0 6px;font-size:17px}a{color:var(--accent)}.soft{color:var(--soft)}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;
+.said{white-space:pre-wrap}h3{margin:0 0 6px;font-size:17px}a{color:var(--accent)}.soft{color:var(--soft)}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;
 padding:1px 10px;font-size:13px;font-weight:400}.pill.approved,.pill.settled{color:var(--ok);border-color:currentColor}.pill.draft,.pill.open,.pill.reopened{color:var(--bad);
 border-color:currentColor}.pill.ready{color:var(--warn);border-color:currentColor}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}.scroll{overflow-x:auto}
@@ -246,7 +246,7 @@ JS = r"""
 (function(){
 "use strict";
 var data=JSON.parse(document.getElementById("plan-data").textContent),key="plan:"+data.name+":"+data.plan_sha256;
-var state={by:"",role:"",d:{},c:{},t:{},approve:false};
+var state={by:"",role:"",d:{},c:{},t:{},ids:{},approve:false};
 try{state=Object.assign(state,JSON.parse(localStorage.getItem(key)||"{}"));}catch(e){}
 function $(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function dec(id){return state.d[id]||(state.d[id]={});}
@@ -277,8 +277,28 @@ function rows(){
   if(state.role.trim().toLowerCase()==="agent")bad.push("an agent cannot answer");
   return {out:out,bad:bad};
 }
+function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch(e){}}
+/* An answer keeps one id however often it is exported; "apply" records it, so it counts once. */
+function ident(r){
+  var k=JSON.stringify(r);
+  return state.ids[k]||(state.ids[k]=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)),function(b){return (256+b).toString(16).slice(1);}).join(""));
+}
+function forget(r){
+  if(r.event==="take"){delete dec(r.decision).stance;delete dec(r.decision).note;}
+  else if(r.event==="settle"){delete dec(r.decision).option;delete dec(r.decision).why;}
+  else if(r.event==="sign-trust")delete state.t[r.trust];
+  else if(r.event==="comment")delete state.c[r.anchor];
+  else if(r.event==="resolve-comment")delete state.c["resolve:"+r.comment];
+  else if(r.event==="approve")state.approve=false;
+}
+function drop(){
+  rows().out.forEach(function(r){
+    var k=JSON.stringify(r);
+    if(data.applied.indexOf(state.ids[k])>=0){forget(r);delete state.ids[k];}
+  });
+}
 function draw(){
-  try{localStorage.setItem(key,JSON.stringify(state));}catch(e){}
+  save();
   $("[data-trust]").forEach(function(b){b.setAttribute("aria-pressed",String(tru(b.dataset.trust).stance===b.dataset.sign));});
   $("[data-stance]").forEach(function(b){b.setAttribute("aria-pressed",String(dec(b.dataset.decision).stance===b.dataset.stance));});
   $("[data-note]").forEach(function(t){t.hidden=!dec(t.dataset.note).stance;});
@@ -289,8 +309,10 @@ function draw(){
   $("[data-export]").forEach(function(b){b.disabled=!r.out.length||r.bad.length>0;});
 }
 function text(){
+  var out=rows().out.map(function(r){return Object.assign({id:ident(r)},r);});
+  save();
   return JSON.stringify({schema:"plan-responses/v1",plan:data.name,plan_sha256:data.plan_sha256,by:state.by.trim(),
-    role:state.role.trim(),responses:rows().out},null,2)+"\n";
+    role:state.role.trim(),responses:out},null,2)+"\n";
 }
 document.addEventListener("input",function(e){
   var t=e.target,ds=t.dataset;
@@ -328,7 +350,7 @@ function fill(){
   $("[data-resolve]").forEach(function(t){t.checked=!!state.c["resolve:"+t.dataset.resolve];});
   $("[data-option]").forEach(function(t){t.checked=dec(t.dataset.decision).option===t.value;});
 }
-fill();draw();
+drop();fill();draw();
 })();
 """
 
@@ -401,6 +423,27 @@ def _trust(plan: dict, t: dict) -> str:
             + _comments(plan, f"trust:{t['id']}") + "</section>")
 
 
+def _build_keys(r: dict) -> str:
+    """What a build plan adds to a requirement. A value of the wrong shape is shown as it is."""
+    def said(value) -> str:
+        return esc(", ".join(core._fmt(v) for v in value) if isinstance(value, list) else core._fmt(value))
+
+    out = [f"{title}: {said(r[key])}" for key, title in (("risk", "Risk"), ("checks", "Checks")) if key in r]
+    examples = r.get("examples", [])
+    for e in examples if isinstance(examples, list) else [examples]:
+        out.append("Example: " + (esc("; ".join(f"{k} {core._fmt(e.get(k))}" for k in ("given", "when", "then")))
+                                  if isinstance(e, dict) else said(e)))
+    state = r.get("stateful")
+    if isinstance(state, dict):
+        out += [f"{esc(str(k).capitalize())}: {said(v)}" for k, v in state.items()]
+    elif "stateful" in r:
+        out.append(f"Stateful: {said(state)}")
+    for key, title in (("ui", "Has a user interface"), ("existing", "Already there: its tests may pass before the build")):
+        if r.get(key):
+            out.append(title if r[key] is True else f"{title}: {said(r[key])}")
+    return "".join(f"<p>{line}</p>" for line in out)
+
+
 def render(plan: dict, status: dict | None = None) -> str:
     """status comes from plan_steps.load_status; without it no requirement counts as checked."""
     status = status or {"note": "No verdict was read for this page.", "rows": {}}
@@ -420,7 +463,8 @@ def render(plan: dict, status: dict | None = None) -> str:
     diagrams += [g for g in plan.get("diagrams") or [] if isinstance(g, dict)]
     data = json.dumps({"name": name, "plan_sha256": core.plan_hash(plan),
                        "decisions": [{"id": d.get("id"), "status": d.get("status")} for d in live],
-                       "trust": [t["id"] for t in core.trust_items(plan)]},
+                       "trust": [t["id"] for t in core.trust_items(plan)],
+                       "applied": plan.get("applied_responses") or []},
                       sort_keys=True).replace("<", chr(92) + "u003c")   # keeps "</script>" out of the data block
     digest = base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode()
     who = (f"approved by {esc(approved[-1].get('by'))} (role {esc(approved[-1].get('role'))}) on {esc(approved[-1].get('on'))}"
@@ -433,6 +477,8 @@ def render(plan: dict, status: dict | None = None) -> str:
         f'{len(live) - len(open_ds)} of {len(live)} decisions settled.</p>',
         f"<p>{esc(plan.get('intent'))}</p>",
     ]
+    if "request" in plan:
+        out.append(f'<h2>Request</h2><p class="said">{esc(plan["request"])}</p>')
     if findings:
         out.append('<section class="card"><h3>Fix before approval</h3><ul>' + "".join(f"<li>{esc(f)}</li>" for f in findings) + "</ul></section>")
     for number, g in enumerate(diagrams):
@@ -454,6 +500,7 @@ def render(plan: dict, status: dict | None = None) -> str:
         out.append(f'<section class="card" id="req-{esc(r.get("id"))}"><h3>{esc(r.get("id"))} <span class="pill">plan: {esc(r.get("disposition"))}</span> '
                    f'{plan_steps.pill(status["rows"].get(str(r.get("id")), plan_steps.UNCHECKED))}{crit}</h3>'
                    f'<p>{esc(r.get("statement"))}</p><p class="soft">{esc(where or "no single entrypoint")}{cites}</p>'
+                   + _build_keys(r)
                    + (f'<p>Input limits: {esc(plan_inputs.describe(r["inputs"]))}</p>' if "inputs" in r else "")
                    + _comments(plan, f"requirement:{r.get('id')}") + "</section>")
     out.append("<h2>Assumed, not yet approved</h2>")

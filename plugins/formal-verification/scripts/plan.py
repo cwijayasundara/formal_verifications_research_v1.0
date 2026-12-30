@@ -73,7 +73,7 @@ def plan_hash(plan: dict) -> str:
         "trusted_inputs": plan.get("trusted_inputs"),
         "decisions": decisions,
     }
-    for key in ("scope", "diagrams"):
+    for key in ("scope", "diagrams", "profile", "request"):
         if plan.get(key):
             hashed[key] = plan[key]
     blob = json.dumps(hashed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -212,6 +212,8 @@ def validate(plan: dict) -> list[str]:
     findings += plan_steps.findings(plan)
     import plan_inputs
     findings += plan_inputs.findings(plan)
+    import plan_build
+    findings += plan_build.findings(plan)
     approvals = plan.get("approvals")
     if not isinstance(approvals, list):
         findings.append("plan: approvals must be a list")
@@ -772,18 +774,30 @@ def apply_responses(plan: dict, answers: dict, on: str) -> tuple[dict, list[str]
     import copy
     if not isinstance(answers, dict) or answers.get("schema") != "plan-responses/v1":
         return plan, ["not a plan-responses/v1 file"]
-    if answers.get("plan_sha256") != plan_hash(plan):
-        return plan, ["the plan changed after this page was opened; reopen PLAN.html and answer again"]
     rows = answers.get("responses")
     if not isinstance(rows, list) or not rows:
         return plan, ["no responses in the file"]
+    done = plan.get("applied_responses") or []
+    if all(isinstance(row, dict) and row.get("id") in done for row in rows):     # said first: applying may have changed the hash
+        return plan, ["these answers were already applied; reopen PLAN.html to answer anything new"]
+    if answers.get("plan_sha256") != plan_hash(plan):
+        return plan, ["the plan changed after this page was opened; reopen PLAN.html and answer again"]
     draft = copy.deepcopy(plan)
+    applied = set(plan.get("applied_responses") or [])         # outside the hash, so it never undoes an approval
     for i, row in enumerate(rows, 1):
+        if isinstance(row, dict) and "id" in row:
+            if not (isinstance(row["id"], str) and row["id"]):
+                return plan, [f"response {i}: id must be text; export the answers again from PLAN.html"]
+            if row["id"] in applied:
+                continue
         if not isinstance(row, dict) or row.get("event") not in RESPONSE_EVENTS:
             return plan, [f"response {i}: event must be one of {', '.join(RESPONSE_EVENTS)}"]
         refused = apply_event(draft, {**row, "by": answers.get("by"), "role": answers.get("role"), "on": on})
         if refused:
             return plan, [f"response {i} ({row['event']}): {r}" for r in refused]
+        if "id" in row:
+            applied.add(row["id"])
+            draft.setdefault("applied_responses", []).append(row["id"])
     return draft, []
 
 
@@ -1128,6 +1142,7 @@ def main() -> int:
     sub.add_parser("validate")
     bounds = sub.add_parser("boundaries", help="write boundaries.json from the input limits")
     bounds.add_argument("--check", action="store_true", help="fail if boundaries.json is missing or stale")
+    sub.add_parser("brief", help="one page to read before approving a plan")
     diff = sub.add_parser("diff")
     diff.add_argument("--since", default="approved")
     for view in ("render", "export-pdd", "html"):
@@ -1185,6 +1200,15 @@ def main() -> int:
 
     if args.command == "boundaries":
         return boundaries(plan_dir, args.check)
+
+    if args.command == "brief":
+        import plan_build
+        try:
+            print(plan_build.brief(load_plan(plan_dir), plan_dir.name), end="")
+        except PlanError as exc:
+            print(f"Not ready. {exc}")
+            return 1
+        return 0
 
     if args.command == "diff":
         print(diff_since(load_plan(plan_dir), args.since))
@@ -1250,7 +1274,8 @@ def main() -> int:
         save_plan(plan_dir, updated)
         (plan_dir / "PLAN.html").write_text(render_html(updated, plan_dir))
         refresh_views(plan_dir, updated)
-        print(json.dumps({"ok": True, "applied": len(answers["responses"]), "by": answers["by"],
+        done = data.get("applied_responses") or []
+        print(json.dumps({"ok": True, "applied": sum(row.get("id") not in done for row in answers["responses"]), "by": answers["by"],
                           "state": effective_state(updated)}, indent=2))
         return 0
     event_args = {k: v for k, v in vars(args).items() if k not in ("dir", "command")}
