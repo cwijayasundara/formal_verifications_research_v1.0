@@ -21,7 +21,7 @@ The source of truth for intent, requirements, decisions, flow and approvals is `
 }
 ```
 
-Optional keys: a decision's `recommended` (option id) and `binding` (`{"file": "src/cart.py", "symbol": "apply_coupon", "args": ["subtotal", "percent"], "result": "payable"}`, or a list with one per language), and the plan's `scope` (globs) and `diagrams`. The people who may settle and approve are listed in `verification/approvers.json`: `{"people": [{"name": "Ana", "github": "ana"}]}`.
+Optional keys: a decision's `recommended` (option id) and `binding` (`{"file": "src/cart.py", "symbol": "apply_coupon", "args": ["subtotal", "percent"], "result": "payable"}`, or a list with one per language), a diagram node's `requirements` and `trust` (lists of ids it rests on), and the plan's `scope` (globs) and `diagrams`. The people who may settle and approve are listed in `verification/approvers.json`: `{"people": [{"name": "Ana", "github": "ana"}]}`.
 
 A settled decision records `settled: {option, by, role, on, why}` with `why` of at most 300 characters; `role` is never `agent`. The plan moves `draft` → `ready` (a person runs `plan.py mark-ready`) → `approved` (a person runs `plan.py approve`); any change to the binding content reverts it to `draft`. and Schemas
 

@@ -411,9 +411,17 @@ def main() -> int:
         pr = {"reviews": json.loads(pathlib.Path(args.pr_reviews).read_text()), "head": args.pr_head, "author": args.pr_author}
     result = compute_evidence(verification_dir, root, args.base, pr, args.require_identity)
     result["name"] = args.name
+    try:
+        plan_data = plan_mod.load_plan(verification_dir)
+    except plan_mod.PlanError:
+        plan_data = None
+    result["plan_sha256"] = plan_mod.plan_hash(plan_data) if plan_data else None
     write_json(verification_dir / "VERDICT.json", result)
     (verification_dir / "VERIFICATION.md").write_text(render_markdown(args.name, result))
     (verification_dir / "REPORT.html").write_text(render_html(args.name, result))
+    page = verification_dir / "PLAN.html"
+    if plan_data and page.exists():        # its diagrams show the verdict, so keep it current
+        page.write_text(plan_mod.render_html(plan_data, verification_dir))
     print(f"overall verdict: {result['overall']}")
     for v in result["verdicts"]:
         print(f"module {v['module']}: {v['verdict']}" + (f" ({'; '.join(v['reasons'])})" if v["reasons"] else ""))

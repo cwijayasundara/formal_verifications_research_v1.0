@@ -2,6 +2,11 @@
 
 Each release gets a new number in `.claude-plugin/plugin.json`; Claude Code only offers an update when that number changes.
 
+## 1.6.0
+
+- **Clickable diagrams.** Click a step in `PLAN.html` to see its decisions, the requirements that rest on them and whether each is proven or tested. Steps with nothing linked say so. Diagram nodes can name `requirements` and `trust` ids. It works by keyboard and needs no script.
+- **Proof status in the plan page.** `proof_pack.py` refreshes an existing `PLAN.html`. When the page is generated, the status counts only if the plan and the checked files are unchanged since the verdict; otherwise it reads "out of date". Verdicts from older versions read "out of date" until `proof_pack.py` runs again.
+
 ## 1.5.0
 
 - **`formalize-quality`** and `quality.py` check Python and TypeScript for long files and functions, too many arguments, deep branching, imports across layers and import cycles. Each finding says how to fix it. `--since` fails only on what is new or worse, exceptions need a reason and stay visible, and `--history` shows trends.
