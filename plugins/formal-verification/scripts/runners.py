@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from common import run_bounded, tail  # noqa: E402
+from common import STANDARD, hidden_module, run_bounded, standard_name, tail  # noqa: E402
 
 TESTS = ("example", "property", "stateful", "integration")
 RUNNERS = {"pytest": TESTS, "unittest": TESTS, "node-test": TESTS, "cargo-test": TESTS, "playwright": (*TESTS, "browser"),
@@ -35,7 +35,7 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # Settings that make a trusted name start another program, or load other code into it.
 SETTINGS = re.compile(r"PATH|PYTHON(?:PATH|HOME)|PYTEST_PLUGINS|NODE_(?:OPTIONS|PATH)|CARGO_(?:HOME|ALIAS_\w+)|RUSTC(?:_\w+)?|JAVA_TOOL_OPTIONS|CLASSPATH")
 TLC_VALUES = {f"-{w}" for w in "aril checkpoint config coverage depth dfid dump dumpTrace fp fpbits fpmem inv invlevel lncheck loadTrace maxSetSize metadir postCondition recover seed teSpecOutDir userFile workers".split()}
-SHADOWS = (sys.stdlib_module_names - {"test"}) | {"pytest", "_pytest", "pluggy", "iniconfig", "packaging", "sitecustomize", "usercustomize"}
+SHADOWS = STANDARD | {"pytest", "_pytest", "pluggy", "iniconfig", "packaging", "sitecustomize", "usercustomize"}
 VERUS_FILTERS = re.compile(r"--(?:verify-(?:root|module|only-module|function)|no-verify|no-lifetime|no-trait-conflicts|no-erasure-check|exclude)\b")
 NOT_LOADED = re.compile(r"collection failure|(?:ModuleNotFoundError|ImportError|SyntaxError|IndentationError)\b")
 
@@ -519,7 +519,7 @@ def _own(path: pathlib.Path, root: pathlib.Path) -> bool:
     return False
 
 
-def _swapped(programs: list[str], root: pathlib.Path, env: dict, python_module: bool = False, cargo: str = "") -> str:
+def _swapped(programs: list[str], root: pathlib.Path, env: dict, python_module: bool = False, cargo: str = "", python: bool = False) -> str:
     """Why these names would not start the installed tools. Empty when they would."""
     path = env.get("PATH", "")
     for name in programs:
@@ -527,11 +527,14 @@ def _swapped(programs: list[str], root: pathlib.Path, env: dict, python_module: 
         place = places[0] if "/" in name else next((p for p in places if p.is_file() and os.access(p, os.X_OK)), None)
         if place is not None and _own(place, root):
             return f"{name} is a program inside the project, which can print any result; use the installed tool, or one in .venv, node_modules/.bin or .tools"
+    copied = env.get("FV_COPY") == str(root)         # there bare pytest also finds the project's folders first
+    if copied and python and not (python_module and standard_name(root, SHADOWS)) and hidden_module(env, SHADOWS):
+        return hidden_module(env, SHADOWS)
     if python_module:
         for folder in {root, *(root / p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p)}:
-            for p in sorted(folder.iterdir()) if folder.is_dir() and _own(folder / "x", root) else []:
-                if p.name.split(".")[0] in SHADOWS and (p.suffix in (".py", ".pyc", ".so") or (p / "__init__.py").is_file()):
-                    return f"{p.relative_to(root)} hides the module with the same name that the test runner needs; rename it"
+            p = standard_name(folder, SHADOWS) if _own(folder / "x", root) else None
+            if p:
+                return f"{p.relative_to(root)} hides the module with the same name that the test runner needs; rename it"
     for folder in (root, *root.parents) if cargo else ():
         for p in (folder / ".cargo/config.toml", folder / ".cargo/config"):
             try:
@@ -612,7 +615,7 @@ def _tool(words: list[str], root: pathlib.Path, env: dict | None = None) -> tupl
         tool, args = name, ["", *args]
     if tool is None:
         return None, ""
-    swapped = _swapped(programs, root, env, module, cargo)
+    swapped = _swapped(programs, root, env, module, cargo, tool in ("pytest", "unittest"))
     if swapped:
         return refuse(swapped)
     if tool == "verus":
@@ -743,7 +746,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     if runner == "verus":
         env["PATH"] = os.pathsep.join([*(str(p) for t in _tool_places(root) for p in sorted(t.glob("verus-*"))), env.get("PATH", "")])
     swapped = _swapped([cmd[0], *(["cargo-verus"] if cmd[:2] == ["cargo", "verus"] else [])], root, env,
-                       runner in ("pytest", "unittest"), cmd[1] if cmd[0] == "cargo" else "")
+                       runner in ("pytest", "unittest"), cmd[1] if cmd[0] == "cargo" else "", runner in ("pytest", "unittest"))
     if swapped:
         found.append(swapped)
         return result

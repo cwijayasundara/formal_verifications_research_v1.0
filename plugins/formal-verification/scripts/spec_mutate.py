@@ -65,6 +65,8 @@ def baseline(command: list[str], workspace: pathlib.Path, scratch: pathlib.Path,
     code, _, found = check(command, workspace, scratch, timeout)
     if found.get("escaped"):
         return found["tool"], found["escaped"]
+    if found["tool"] is None:                        # refused only in the copy
+        return None, found["problem"]
     if code == 0 and found["passed"] and not found["failed"] and not found["problem"]:
         return found["tool"], ""
     return found["tool"], f"the command does not pass on the unchanged code: {found['problem'] or str(found['failed']) + ' failed'}"

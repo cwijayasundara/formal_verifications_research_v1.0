@@ -33,7 +33,7 @@ import sys
 import tempfile
 
 import prove
-from common import NEXT_START, CopyError, copy_env, escaped, run_bounded, sha256_file, tail, workspace_copy, write_json
+from common import NEXT_START, CopyError, copy_env, escaped, hidden_module, run_bounded, sha256_file, tail, workspace_copy, write_json
 
 TRACER = NEXT_START + '''
 import atexit, json, os, sys, threading
@@ -143,7 +143,7 @@ def coverage(root: pathlib.Path, work: pathlib.Path, files: list[str], commands:
         for command in commands:
             code, out, err = run_bounded(["bash", "-c", command], cwd=work, env=env, timeout=timeout)
             if code != 0:
-                raise SystemExit(f"the tests must pass before their gaps can be measured: {command} exited {code}\n{tail(out + err, 1500)}")
+                raise SystemExit(f"the tests must pass before their gaps can be measured: {command} exited {code}\n{tail(out + err, 1500)}\n{hidden_module(env)}".rstrip())
         if escaped(work):
             raise SystemExit(f"cannot measure the tests: {escaped(work)}")
         for path in pathlib.Path(td).glob("py-*.json"):

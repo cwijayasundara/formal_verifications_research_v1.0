@@ -109,6 +109,48 @@ class PythonCopyTests(CopyCase):
             self.assertEqual(out.stdout, "True\n", out.stderr)
 
 
+    def test_an_environment_with_another_name_is_not_the_project(self):
+        rel = self.shop("src")
+        self.put(".gitignore", "env/\n.tox/\n")
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        for place in ("env", ".tox/py3"):
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(self.root / place)], check=True)
+            site = next((self.root / place / "lib").glob("python*/site-packages"))
+            (site / "installed.py").write_text("")
+            (site / "shop.pth").write_text(f"{self.root / 'src'}\n")
+            self.put("tests/test_shop.py", "import installed\n" + self.TEST)
+            command = f"'{self.root / place}/bin/python' -m unittest tests/test_shop.py"
+            got = test_gap.measure(self.root, [rel], [command])
+            self.assertEqual((got["files"][0]["statement_coverage"], got["survivors"]), (1.0, []), place)
+            report = verify_skill.trial(self.root, command, [rel], 1, 60, 1)
+            self.assertEqual((report["problems"], [c["status"] for c in report["changes"]]), ([], ["caught"]), place)
+        # the project's own code is still noticed when it is loaded by such an environment
+        self.put("tests/test_shop.py", f"import sys\nsys.path.insert(0, {str(self.root / 'src')!r})\n" + self.TEST)
+        self.assertIn("original project", " ".join(verify_skill.trial(self.root, command, [rel], 1, 60, 1)["problems"]))
+
+    def test_a_project_below_the_prefix_of_python_is_still_watched(self):
+        rel = self.shop("src")                       # as in /usr/src/app with Python in /usr
+        self.put("../pyvenv.cfg")
+        with common.workspace_copy(self.root) as work:
+            code = f"import sys\nsys.prefix = {str(self.root.parent)!r}\nsys.path.insert(0, {str(self.root / 'src')!r})\nimport shop\n"
+            subprocess.run([sys.executable, "-c", code], cwd=work, env=common.copy_env(self.root, work), check=True)
+            self.assertIn(rel, common.escaped(work))
+
+    def test_a_file_named_like_a_standard_module_is_explained(self):
+        rel, words = self.shop("src"), ("src/random.py", "Only the run on a copy is affected", "Rename")
+        self.put("src/random.py", "")
+        self.put("tests/check.py", "import random, sys\nrandom.randint(1, 2)\nsys.path.append('src')\nimport shop\nassert shop.fee(10) == 9\n")
+        subprocess.run([sys.executable, "tests/check.py"], cwd=self.root, check=True)              # fine in the project itself
+        with self.assertRaises(SystemExit) as raised:
+            test_gap.measure(self.root, [rel], ["python3 tests/check.py"])
+        report = verify_skill.trial(self.root, "python3 tests/check.py", [rel], 1, 60, 1)
+        got = self.mutate(rel, "n - 1", "n + 1", sys.executable, "-m", "unittest", "tests/test_shop.py")
+        self.assertEqual(got["status"], "unviable")
+        for said in (str(raised.exception), " ".join(report["problems"]), got["reason"]):
+            for word in words:
+                self.assertIn(word, said)
+
+
 class NodeCopyTests(CopyCase):
     def package(self, target, link="node_modules/dep"):
         self.put(f"{target}/index.js", "module.exports = 1;\n")
@@ -125,6 +167,11 @@ class NodeCopyTests(CopyCase):
             self.package("packages/dep", link)
             self.assertEqual(self.mutate("packages/dep/index.js", "= 1", "= 2", "node", "--test", "a.test.js")["status"], "killed", link)
             self.assertTrue((self.root / link).is_symlink())
+
+    def test_a_link_that_is_broken_in_the_project_too_is_ignored(self):
+        self.package("packages/dep")
+        (self.root / "node_modules/gone").symlink_to("../packages/gone")
+        self.assertEqual(self.mutate("packages/dep/index.js", "= 1", "= 2", "node", "--test", "a.test.js")["status"], "killed")
 
     def test_a_package_that_is_not_in_the_copy_is_refused(self):
         self.package("plugins/dep")

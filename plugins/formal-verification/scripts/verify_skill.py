@@ -18,7 +18,7 @@ import sys
 import time
 
 import test_gap
-from common import CopyError, copy_env, escaped, run_bounded, sha256_file, tail, workspace_copy
+from common import CopyError, copy_env, escaped, hidden_module, run_bounded, sha256_file, tail, workspace_copy
 
 SECTIONS = ("Feature map", "Fast check", "Full checks", "When a check fails", "Flaky tests")
 
@@ -59,7 +59,7 @@ def trial(root: pathlib.Path, command: str, files: list[str], runs: int, limit: 
             report["runs"].append({"exit_code": code, "seconds": took})
             if code != 0:
                 why = f"took longer than {limit:.0f} s" if code == 124 else f"exited {code}"
-                report["problems"].append(f"run {i + 1} {why}: {tail(out + err, 600)}")
+                report["problems"].append(f"run {i + 1} {why}: {tail(out + err, 600)}\n{hidden_module(copy_env(root, work))}".rstrip())
                 break
         edited = sorted(p.relative_to(work).as_posix() for p, h in before.items() if not p.exists() or sha256_file(p) != h)
         if escaped(work):
