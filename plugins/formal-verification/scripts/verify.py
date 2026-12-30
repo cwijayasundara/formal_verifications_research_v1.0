@@ -56,6 +56,8 @@ BUILT = {"__pycache__", "target", "dist", "build", "out", "coverage", "htmlcov",
 OWN = r"PLAN\.json|LOCK\.json|RESULT\.(?:json|md)|app-test(?:/.*)?|evidence(?:/.*)?"
 KEPT = re.compile(rf"verification/(?:(?:approvers|gate|quality|reviews)\.json|[^/]+/(?:{OWN}|checks\.json|(?:PLAN|REPORT)\.html|(?:boundaries|DECISIONS|VERDICT|plan-responses|assessment|preflight|oracles"
                   r"|trust-config|mutation-plan|proof-hints|approved_equivalents)\.json|(?:INTENT|INTENT_ARTIFACT|PREFLIGHT|ASSESSMENT|ORACLES|SPEC|SPEC_REVIEWS|VERIFICATION|RECEIPT)\.md|plans/.*))", re.S)
+CASES = re.compile(r"verification/[^/]+/(?:boundaries|oracles)\.json")      # kept by the plugin, but made for tests to read
+INSIDE = re.compile(r"""(?:^|[/\\'"`])verification[/\\'"`]""", re.M)          # a path below verification/, not the word in a sentence
 # Prints a TypeScript file without its types.
 BARE = "process.stdout.write(require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync(process.argv[1], 'utf8')))"
 QUICK_PASSED = 3                                     # not 0, which means VERIFIED
@@ -160,8 +162,9 @@ def locked_files(root: pathlib.Path, name: str, checks: list[dict]) -> set[str]:
     """What the lock covers. A new file here also counts as a change.
 
     A helper or test data can change what a test means, so everything in a folder of tests is covered. PLAN.json is not:
-    the lock names the plan by its hash, which stays the same when somebody only adds a comment. Data beside the plan is
-    covered when a test names it, or names the folder verification, where it could look for files.
+    the lock names the plan by its hash, which stays the same when somebody only adds a comment. All data beside the plan
+    is covered, except what the plugin keeps there. Other files below verification/ are covered when a test names them, or
+    has a path into that folder, where it could look for files.
     """
     files, out = listed(root), {f"verification/{name}/checks.json"}
     out |= {f for f in files if CONFIG.fullmatch(f) or any(under(f, d) for d in test_folders(root, checks))}
@@ -170,20 +173,32 @@ def locked_files(root: pathlib.Path, name: str, checks: list[dict]) -> set[str]:
             out |= set() if (root / path).is_dir() else {path}
             if check["runner"] == "tlc":             # the model may use its neighbours, and an unnamed .cfg
                 out |= {f for f in files if f.endswith(SPECS) and pathlib.PurePosixPath(f).parent == pathlib.PurePosixPath(path).parent}
-    said = "\n".join((root / f).read_text(errors="replace") for f in sorted(out) if not re.fullmatch(r"verification/[^/]+/checks\.json", f) and (root / f).is_file())
-    out |= {f for f in files if f.startswith("verification/") and not re.fullmatch(rf"verification/[^/]+/(?:{OWN}|checks\.json)", f, re.S)
-            and (reads(said, f) or "verification" in said and not KEPT.fullmatch(f))}
+    said = "\n".join(without_comments(root, f) for f in sorted(out) if not re.fullmatch(r"verification/[^/]+/checks\.json", f) and (root / f).is_file())
+    for f in (f for f in files if f.startswith("verification/") and not re.fullmatch(rf"verification/[^/]+/(?:{OWN}|checks\.json)", f, re.S)):
+        data = not KEPT.fullmatch(f) or CASES.fullmatch(f)
+        if reads(said, f) or data and (INSIDE.search(said) or under(f, f"verification/{name}") and f.endswith(DATA)):
+            out.add(f)
     return out
+
+
+def without_comments(root: pathlib.Path, f: str) -> str:
+    """The text of a file. Of a program only the code, because a comment reads no file."""
+    text = (root / f).read_text(errors="replace")
+    if not f.endswith(runners.SOURCES):
+        return text
+    tests, around = code_parts(f, text)
+    return "\n".join([around, *(code for _, code in tests)]) or text
 
 
 def own_files_read(root: pathlib.Path, files: set[str]) -> list[str]:
     """Tests that read what the plugin writes. Such a file changes without a lock, so it cannot say what is right."""
     out = []
     for f in sorted(f for f in files if f.endswith(runners.SOURCES) and (root / f).is_file()):
-        tests, around = code_parts(f, (root / f).read_text(errors="replace"))
-        code = "\n".join([around, *(c for _, c in tests)])
-        names = [n for n in ("PLAN.json", "LOCK.json", "RESULT.json", "RESULT.md") if reads(code, n) and ("verification" in code or not any(pathlib.PurePosixPath(g).name == n for g in files))]
-        names += [n for n in ("app-test", "evidence") if "verification" in code and re.search(rf"[/'\"]{n}[/'\"]", code)]
+        code = without_comments(root, f)
+        if not INSIDE.search(code):                  # an app may write a RESULT.json of its own
+            continue
+        names = [n for n in ("PLAN.json", "LOCK.json", "RESULT.json", "RESULT.md") if reads(code, n)]
+        names += [n for n in ("app-test", "evidence") if re.search(rf"[/'\"]{n}[/'\"]", code)]
         out += [f"{f} reads {', '.join(names)}, which the plugin writes and no lock covers. In the test, work out the expected values from the plan by hand, or keep them in the folder of the tests"] if names else []
     return out
 
@@ -621,7 +636,7 @@ def unshown(reqs: list[dict], checks: list[dict], root: pathlib.Path, locked: se
             if g in locked and g != f and not g.endswith(DATA) and os.path.splitext(g)[0] in near:
                 inner, around = code_parts(g, (root / g).read_text(errors="replace"))
                 shared += "\n".join(["", around, *(code for _, code in inner)])
-            elif g.endswith(DATA) and (g in locked and not KEPT.fullmatch(g) or not g.startswith("verification/")) and reads(whole, g):
+            elif g.endswith(DATA) and (g in locked and (not KEPT.fullmatch(g) or CASES.fullmatch(g)) or not g.startswith("verification/")) and reads(whole, g):
                 shared += "\n" + (root / g).read_text(errors="replace")
         parts[f] = (tests, shared)
     for r in (r for r in reqs if set(r["checks"]) & set(runners.TESTS)):
@@ -1143,12 +1158,12 @@ def compare(root: pathlib.Path, name: str, plan: dict, lock: dict, power: Streng
     """What the tests of earlier locks notice and today's do not: "lost" catches, what is "wrong", "unsure" and "notes".
     "look" says the same as "wrong" and "unsure" in words that stay the same from run to run, for a person to accept."""
     history, look = every_lock(root)
-    pick, more, notes = lean.earlier(history, lock, name, plan, lambda *which: plan_of(root, *which))
+    pick, more, notes = lean.earlier(history, lock, name, plan, lambda *which: plan_of(root, *which), {p.parent.name for p in (root / "verification").glob("*/LOCK.json")})
     look += more
     lost, wrong, unsure = [], [], [f"{x}. A person must read it" for x in look]
 
-    def doubt(text: str, detail: str = "") -> None:
-        look.append(text)
+    def doubt(text: str, detail: str = "", taken_out: list[str] = []) -> None:
+        look.append("\n".join([text, *taken_out]))
         unsure.append(f"{text}{detail and f' ({detail})'}. A person must read the reason")
     left, over = power.missed() if pick else ([], {})
     caught = [c for c in power.tried if c["state"] == "caught"]
@@ -1159,10 +1174,15 @@ def compare(root: pathlib.Path, name: str, plan: dict, lock: dict, power: Streng
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             doubt(f"{who} could not be compared with today's: {exc}; {why}")
             continue
+
+        def today(rel):                              # the folder of the plan may have another name now
+            path = root / rel.replace(f"verification/{folder}/", f"verification/{name}/", 1)
+            return path.read_text(errors="replace") if path.is_file() else None
         if tests.failing:
-            doubt(f"{who} include {len(tests.failing)} that did not pass both times on today's code, so what they noticed is not compared: {', '.join(tests.failing)}; {why}")
-        for check, problem in tests.broken:
-            doubt(f"{who} could not all run on today's code, so check {check} is not fully compared; {why}", problem)
+            doubt(f"{who} include {len(tests.failing)} that did not pass both times on today's code, so what they noticed is not compared: {', '.join(t for t, _ in tests.failing)}; {why}",
+                  taken_out=lean.taken_out(tests.files, today, tests.failing, commit))
+        for check, problem, files in tests.broken:
+            doubt(f"{who} could not all run on today's code, so check {check} is not fully compared; {why}", problem, lean.taken_out(tests.files, today, [("", f) for f in files], commit))
         noticed, stuck = [], []
         for c in left:
             state = tests.attempt(c)
@@ -1297,7 +1317,7 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
                 code_sha = approve.accept_hash(lock_path(root, name).read_bytes(), found["look"])
                 by = approve.accepted(code_sha) if found["look"] and pr is None else None
                 if by:
-                    out["notes"] += [f"{by.get('by')} accepted this on {str(by.get('at'))[:10]}: {x}" for x in found["look"]]
+                    out["notes"] += [f"{by.get('by')} accepted this on {str(by.get('at'))[:10]}: {x.splitlines()[0]}" for x in found["look"]]
                 else:
                     failures += found["wrong"]
                     out["unsure"] += found["unsure"]
@@ -1326,6 +1346,12 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
     return out
 
 
+def _point(text: str) -> list[str]:
+    """One point of the list to accept, with the lines that were taken out of the tests below it as they were."""
+    first, *rest = text.split("\n")
+    return [f"- {_line(first)}", *(["", *(f"      {x}" for x in rest), ""] if rest else [])]
+
+
 def _line(value) -> str:
     return " ".join(str(value).split())
 
@@ -1341,8 +1367,8 @@ def summary(result: dict) -> str:
         if result[key]:
             out += [f"## {title}", "", *(f"- {_line(x)}" for x in result[key]), ""]
     if result["accept"]:
-        out += ["## What a person can accept", "", "The tests changed after they were locked. If each of these is right, a person can accept them:", "",
-                *(f"- {_line(x)}" for x in result["accept"]["list"]), "", f"Type `/{approve.ACCEPT} {result['name']} {result['accept']['code']}`, then run this check again. "
+        out += ["## What a person can accept", "", "The tests changed after they were locked. If each of these is right, a person can accept them. Below an old test that is not compared stand the lines that were taken out of it (-), and what stands there now (+):", "",
+                *(row for x in result["accept"]["list"] for row in _point(x)), "", f"Type `/{approve.ACCEPT} {result['name']} {result['accept']['code']}`, then run this check again. "
                 "It covers only this list, and ends when the lock or the list changes. No agent can type it.", ""]
     if result["requirements"]:
         rows = [[r["id"], _line(r["statement"]), ", ".join(f"{k} ({n})" if n else f"{k} (none)" for k, n in r["kinds"].items()), r["tests"]] for r in result["requirements"]]

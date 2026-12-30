@@ -605,10 +605,51 @@ class TrickTests(Case):
             self.write(f"verification/demo/{rel}", "x")
         self.verdict("VERIFIED")
 
-    def test_unknown_data_beside_the_plan_is_not_certain(self):
+    def test_data_beside_the_plan_is_locked_without_being_named(self):
+        cases = "[[0, 500], [4999, 500], [5000, 0], [5001, 0]]"
+        for where, rel in (("sorted((ROOT / 'verification/demo').glob('bound*.json'))", "boundaries.json"), ("sorted(ROOT.rglob('ca*s.json'))", "cases.json"),
+                           ("sorted(ROOT.rglob('or*s.json'))", "oracles.json")):
+            with self.subTest(rel):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.beside_the_plan(where)
+                self.write(f"verification/demo/{rel}", cases)
+                self.lock()
+                self.write("src/shipping.py", RIGHT)
+                self.verdict("VERIFIED")
+                self.write("src/shipping.py", WRONG)
+                self.write(f"verification/demo/{rel}", cases.replace("[5000, 0]", "[5000, 500]"))
+                self.verdict("NOT VERIFIED", f"verification/demo/{rel} changed after the tests were locked")
+
+    def test_new_data_beside_the_plan_needs_a_new_lock(self):
         self.built()
         self.write("verification/demo/rates.json", "[1]")
-        self.verdict("PARTLY VERIFIED", "verification/demo/rates.json changed, and no approved requirement lists it")
+        self.verdict("NOT VERIFIED", "verification/demo/rates.json was added after the tests were locked")
+
+    def test_unknown_data_of_another_plan_is_not_certain(self):
+        self.built()
+        self.write("verification/other/rates.json", "[1]")
+        self.verdict("PARTLY VERIFIED", "verification/other/rates.json changed, and no approved requirement lists it")
+
+    def test_the_word_verification_is_no_path(self):
+        for rel, text in (("test_mail.py", "# email verification\ndef note():\n    return 'needs verification'\n"), ("mail.ts", "// verification/other/notes.json\nexport const a = 'email verification';\n")):
+            with self.subTest(rel):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                self.start(files={f"tests/{rel}": text})
+                self.write("tests/test_shipping.py", STRONG)
+                self.write("verification/other/patches/a.md", "one\n")
+                self.lock()
+                self.assertFalse([f for f in json.loads((self.pdir / "LOCK.json").read_text())["files"] if "other" in f])
+                self.write("src/shipping.py", RIGHT)
+                self.write("verification/other/patches/a.md", "two\n")
+                self.verdict("VERIFIED")
+
+    def test_an_app_may_write_its_own_result_file(self):
+        self.start()
+        own = "    def test_R1_x(self):\n        import pathlib, tempfile\n        with tempfile.TemporaryDirectory() as d:\n            p = pathlib.Path(d, 'RESULT.json')\n            p.write_text('1')\n            self.assertEqual(p.read_text(), '1')\n"
+        self.write("tests/test_shipping.py", STRONG + own)
+        self.lock()
 
     def test_a_python_path_from_outside(self):
         self.built(code=WRONG)

@@ -264,6 +264,19 @@ class AnyoneTests(GuardCase):
         self.assertIn("formalize-accept", self.why("CronCreate", cron="* * * * *", prompt=typed))
         self.assertEqual(self.bash("cat commands/formalize-accept.md | head -5"), "")
 
+    def test_a_second_session_is_told_only_what_can_be_seen(self):
+        for command in ("claude -p < prompt.txt", "cat prompt.txt | claude -p", "claude -p \"$(cat prompt.txt)\"", "claude -p \"$PROMPT\"", "claude -p", "claude", "claude -p \x60cat prompt.txt\x60",
+                        "X=$(cat p.txt); claude -p \"$X\"", "read -r X < p.txt; claude -p \"$X\"", "/usr/local/bin/claude -p < p.txt", "npx @anthropic-ai/claude-code -p < p.txt", "npx -y claude -p < p.txt",
+                        "cat p.txt | xargs claude -p", "xargs -a p.txt claude -p", "xargs -I {} claude -p {} < p.txt", "cat p.txt | (cd src && claude -p)", "{ claude -p; } < p.txt", "claude -p <<EOF\nhello\nEOF", "claude -p <<< \"$X\"",
+                        "cat p.txt | sh -c 'claude -p'", "sh -c 'claude -p \"$1\"' _ \"$X\"", "tmux new-session -d -s x claude", "tmux new-session -d 'claude --model opus'", "timeout 60 claude -p < p.txt", "env A=1 claude -p < p.txt", "nohup claude -p < p.txt &",
+                        "claude -p --append-system-prompt-file p.txt go", "claude -p --input-format stream-json go", "git diff | claude -p 'review this'"):
+            self.assertIn("second Claude session", self.bash(command), command)
+        for command in ("claude -p 'what does src/pricing.py do?'", "claude --model opus -p 'say hi' > out.txt", "claude -p 'say hi' | tee out.txt", "X='say hi'; claude -p \"$X\"", "claude --version", "claude --help", "claude mcp list",
+                        "claude plugin validate .", "which claude", "grep -rn claude README.md | head", "ls ~/.claude < /dev/null", "cat claude", "git commit -m 'start claude < file'", "echo claude | cat", "npm view @anthropic-ai/claude-code version",
+                        "timeout 5 grep -r claude", "cat a.txt | xargs grep claude", "tmux ls", "python3 -c \"print('claude')\""):
+            self.assertEqual(self.bash(command), "", command)
+        self.assertIn("Only a person", self.bash("claude -p '/formal-verification:formalize-approve demo 12345678'"))
+
     def test_no_schedule_can_approve(self):
         self.assertIn("Only a person", self.why("CronCreate", cron="* * * * *", prompt="/formal-verification:formalize-approve demo 12345678"))
         self.assertEqual(self.why("CronCreate", cron="* * * * *", prompt="/formal-verification:formalize-status demo"), "")

@@ -5,8 +5,9 @@
 
 Before a file tool runs, the guard refuses a file that belongs to someone else. In Bash it refuses to run the approval
 script, and only readers and git may name the approvals log or a lock. After every tool call it compares the locked files
-with verification/<name>/LOCK.json, and the lock with the committed one. This keeps honest work honest. It is not a shell
-sandbox: a script file can still do anything, so verify.py and CI are the real gate.
+with verification/<name>/LOCK.json, and the lock with the committed one. A second Claude session could type an approval, so
+a command that starts one must show all it is told. This closes the plain routes only and keeps honest work honest. It is
+not a shell sandbox: a script file can still do anything, so verify.py and CI are the real gate.
 """
 from __future__ import annotations
 
@@ -31,6 +32,14 @@ APPROVE = ("Only a person approves a plan. Ask them to read the brief and type "
 ACCEPT = ("Only a person accepts that locked tests changed. Show them the list that verify.py run prints, and ask them to type the command under it, "
           "/formal-verification:formalize-accept <name> <code>.")
 TYPED = re.compile(r"formalize-(approve|accept)", re.I)
+SESSION = ("This would start a second Claude session, and what it is told cannot all be seen here. Such a session could type an approval that only a person may give. "
+           "Write the whole text in quotes in the command itself, without $ or backticks, a pipe, a heredoc or an input file, or ask the person to start it.")
+CLAUDE = re.compile(r"(?:.*/)?claude(?:-code)?(?:@[\w.^~-]+)?", re.I)
+# These start no session that can be told something.
+NO_SESSION = {"mcp", "plugin", "plugins", "doctor", "update", "upgrade", "install", "auth", "agents", "setup-token", "config", "-v", "--version", "-h", "--help"}
+FETCHERS = {"npx": (), "bunx": (), "pnpx": (), "npm": ("exec", "x"), "pnpm": ("exec", "dlx"), "yarn": ("exec", "dlx"), "bun": ("x",)}       # they run a package
+TERMINALS = {"tmux", "screen", "script", "expect", "unbuffer"}         # they start a program that is typed into later
+WITH_VALUE = {"-a", "-I", "-n", "-P", "-L", "-d", "-s", "-E"}          # of xargs
 HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2(?=\n|\)|$)", re.S)
 SHELLS = {"sh", "bash", "zsh", "dash", "eval"}
 STARTERS = KEYWORDS | {"exec", "nohup", "sudo", "xargs", "builtin"}
@@ -152,10 +161,41 @@ def plain(words: list[str]) -> list[str]:
     return [words[0].casefold(), *words[1:]] if words else []
 
 
-def read(command: str, cwd: str, known: dict | None = None, depth: int = 0) -> list[dict]:
+def session(words: list[str]) -> list[str] | None:
+    """What a new Claude session is told when this command starts one, or None."""
+    rest = words
+    while rest and (rest[0].casefold() in STARTERS | {"env"} or re.fullmatch(r"\w+=.*", rest[0], re.S)) and rest[0] != "xargs":
+        rest = rest[1:]
+    if rest and os.path.basename(rest[0]).casefold() not in FETCHERS:       # bare drops npx, but not its options
+        rest = bare(rest)
+    name = os.path.basename(rest[0]).casefold() if rest else ""
+    if name == "xargs":
+        rest = rest[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[2 if rest[0] in WITH_VALUE else 1:]
+        return None if session(rest) is None else ["<"]      # it is told what xargs reads
+    if name in FETCHERS and (not FETCHERS[name] or rest[1:2] and rest[1] in FETCHERS[name]):
+        at = next((i for i, w in enumerate(rest) if i and CLAUDE.fullmatch(w)), None)
+        rest = rest[at:] if at else []
+    elif name in TERMINALS:
+        loose = [x for w in rest[1:] for x in w.split()]
+        at = next((i for i, w in enumerate(loose) if CLAUDE.fullmatch(w)), None)
+        return ["<"] if at is not None and "send-keys" not in loose else None
+    if not rest or not CLAUDE.fullmatch(rest[0]) or rest[1:2] and rest[1] in NO_SESSION:
+        return None
+    return rest[1:]
+
+
+def unseen(told: list[str]) -> bool:
+    """Whether a session could be told more than its command shows."""
+    return all(w.startswith("-") for w in told) or any(w == "<" or re.search(r"[$\x60]", w) or re.match(r"--[\w-]*file\b|--input-format\b", w) for w in told)
+
+
+def read(command: str, cwd: str, known: dict | None = None, depth: int = 0, fed: bool = False) -> list[dict]:
     """Every simple command in a line, with the folder it runs in and the files it redirects to.
 
     Also those inside sh -c, eval, $( ), backticks, and text given to a shell. A variable set in the line is filled in.
+    "fed" says that the command may read what a pipe, a heredoc or a file gives it.
     """
     parts = segments(command)
     if parts is None or depth > 4:
@@ -166,7 +206,8 @@ def read(command: str, cwd: str, known: dict | None = None, depth: int = 0) -> l
     for part in parts:
         # gate.segments keeps echo $(cmd) and echo \x60cmd\x60 as one command, so note where the inner one starts
         part["starts"] = [i + 1 for i, w in enumerate(part["words"]) if w.endswith("$")] + [i for i, w in enumerate(part["words"]) if i and w.startswith("\x60")]
-        part["words"] = [fill(w).strip("\x60") for w in part["words"]]
+        part["raw"] = [fill(w) for w in part["words"]]
+        part["words"] = [w.strip("\x60") for w in part["raw"]]
         part["targets"] = [fill(t) for t in part["targets"]]
         for word in part["words"]:
             if match := re.fullmatch(r"(\w+)=(.*)", word, re.S):
@@ -175,12 +216,13 @@ def read(command: str, cwd: str, known: dict | None = None, depth: int = 0) -> l
                 break
     bodies = [body for _, _, body in HEREDOC.findall(command)]
     texts = [w for p in parts for w in p["words"] if re.search(r"\s", w)] + bodies       # what a pipe or a heredoc could feed in
-    out = []
+    out, fed = [], fed or bool(bodies) or any("<" in p["words"] for p in parts)
     for part, folder in zip(parts, folders(parts, cwd)):
+        fed = fed or part["before"] in ("|", "|&")
         for start in (0, *part["starts"]):
             words = plain(part["words"][start:])
             named = part["words"][len(part["words"]) - len(words)] if words else ""
-            out.append({"words": words, "program": named, "folder": folder, "targets": part["targets"], "texts": texts, "bodies": bodies})
+            out.append({"words": words, "program": named, "folder": folder, "targets": part["targets"], "texts": texts, "bodies": bodies, "raw": part["raw"][start:], "fed": fed})
         words = plain(part["words"])
         inner = [a or b for w in part["words"] if re.search(r"\s", w) for a, b in re.findall(r"\$\(([^()]+)\)|\x60([^\x60]+)\x60", w)]
         if words[:1] == ["eval"]:
@@ -190,7 +232,7 @@ def read(command: str, cwd: str, known: dict | None = None, depth: int = 0) -> l
             if all(w.startswith("-") for w in words[1:]):
                 inner += texts
         for line in inner:
-            out += read(line, folder, known, depth + 1)
+            out += read(line, folder, known, depth + 1, fed)
     return out
 
 
@@ -282,8 +324,12 @@ def refuse_command(command: str, cwd: str, role: str = "") -> str:
     try:
         parts = read(command, cwd)
     except Unreadable:
+        if re.search(r"(?:^|[\s;&|(/])claude(?:-code)?\s+-", command):
+            return SESSION
         return f"This line cannot be read, and it names something agents may not touch. Write it more simply. {APPROVE}" if CODE.search(command) else ""
     spoken = typed_by_a_person(command)
+    if not spoken and any(told is not None and (part["fed"] or unseen(told)) for part in parts for told in [session(part["raw"])]):
+        return SESSION
     for part in parts:
         words, folder = part["words"], part["folder"]
         writes = [p for t in part["targets"] for p in places(t, folder)]

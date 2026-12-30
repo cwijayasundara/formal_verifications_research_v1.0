@@ -144,7 +144,7 @@ A `property` or `stateful` check needs a file that uses Hypothesis, fast-check, 
 
 - **Put property and example tests in separate files.** A file counts as property evidence when it makes up inputs, so a plain example in the same file would count as one too.
 - **Every requirement needs a test that compares a result.** A test that only stops with an error when the code is wrong does not count.
-- **A lock covers the whole `tests` folder,** because a helper can change what a test means. When a second plan adds tests there, lock the first plan again with that as the reason. Data below `verification/` is locked too when a test names the file or that folder. No test may read what the plugin writes there (`PLAN.json`, `LOCK.json`, `RESULT.*`, `app-test/`, `evidence/`): work out expected values by hand.
+- **A lock covers the whole `tests` folder,** because a helper can change what a test means. When a second plan adds tests there, lock the first plan again with that as the reason. Every data file in the plan's own folder is locked too (`.json`, `.csv`, `.txt`, `.yaml`), also `boundaries.json` and `oracles.json`, but not the plugin's other files. So write such a file before you lock. Other files below `verification/` are locked when a test names them or has a path into that folder. No test may read what the plugin writes there (`PLAN.json`, `LOCK.json`, `RESULT.*`, `app-test/`, `evidence/`): work out expected values by hand.
 
 ## Removing a test
 
@@ -156,9 +156,9 @@ Tests may change after the lock, with a reason. The full check then makes sure t
 | Everything the old tests noticed is still noticed, as when a duplicate is removed | no effect on the result |
 | An old test fails on today's code, for example because it contradicted the plan | `PARTLY VERIFIED`: that test is not compared. The other old tests are |
 | Git does not have the old tests, a `.tla` or `.cfg` file of a model changed, or some changes were not tried | `PARTLY VERIFIED` |
-| The plan changed since | requirements that still say the same are compared, by the tests that name them. The others are only noted |
+| The plan changed since | requirements that still say the same are compared, by the tests that name them. The others are only noted, also when the plan folder was renamed |
 
-**When the change was right,** for example because the old test was wrong or checked something the plan never asked for, a person can accept it. The result ends its list with a command such as `/formal-verification:formalize-accept seats 1a2b3c4d`. The person reads the list and types the command; no agent can. The next run shows each point as a note with the person's name and the date, and the result can be `VERIFIED` again. This is also the way back after a squash merge. It covers only that list: a new lock or another point on the list needs a new one. CI does not see it.
+**When the change was right,** for example because the old test was wrong or checked something the plan never asked for, a person can accept it. The result ends its list with a command such as `/formal-verification:formalize-accept seats 1a2b3c4d`. For each old test that is not compared, the list shows the lines that were removed or changed in it, and those in its helpers and data, so a check that was dropped along with a correction is seen. The person reads the list and types the command; no agent can. The next run shows each point as a note with the person's name and the date, and the result can be `VERIFIED` again. This is also the way back after a squash merge. It covers only that list: a new lock or another point on the list needs a new one. CI does not see it.
 
 - **Commit right after each lock.** A lock that was replaced before it was committed cannot be compared any more. If the first lock was never committed and its file was deleted, nothing shows that it existed. Merging with squash also drops the earlier locks from the history.
 - **A test that names no requirement of the plan** is noted. Put the requirement's id in its name, or remove it.

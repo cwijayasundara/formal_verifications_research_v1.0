@@ -267,6 +267,73 @@ class RelockTests(test_verify.Case):
         self.again(STRONG + "\n", "a line")
         self.verdict("PARTLY VERIFIED", "## What a person can accept")
 
+    def test_the_list_shows_what_was_taken_out_of_an_old_test(self):
+        code = "def shipping_fee(total):\n    if total > 90000:\n        return 9\n    return 0 if total >= 5000 else 500\n"
+        def tests(cases, extra=""):
+            return f"import unittest\nfrom shipping import shipping_fee\n{extra}class Fee(unittest.TestCase):\n    def test_R1_fees(self):\n        for total, fee in (\n{cases}        ):\n            self.assertEqual(shipping_fee(total), fee)\n" \
+                   "    def test_R1_other(self): self.assertEqual(shipping_fee(1), 500)\n"
+        good = "            (0, 500), (4999, 500), (5001, 0),\n"
+        good += "            (90001, 9),\n"
+        self.built(tests(good + "            (5000, 500),\n            (90000, 0), (89999, 0),\n", "BIG = 7\n"), code, files=APPROVERS)
+        self.again(tests(good + "            (5000, 0),\n"), "50 itself ships free")
+        self.verdict("PARTLY VERIFIED", "50 itself ships free", "test_shipping.Fee.test_R1_fees (tests/test_shipping.py):", "\n      -             (5000, 500),\n", "\n      -             (90000, 0), (89999, 0),\n",
+                     "\n      +             (5000, 0),\n", "tests/test_shipping.py, outside its tests:", "\n      - BIG = 7\n")
+        self.assertNotIn("(4999, 500)", self.out)
+        point = self.result["accept"]["list"][0]
+        self.assertIn("(90000, 0), (89999, 0)", point)
+        self.accept()
+        self.verdict("VERIFIED", "Ana accepted this on 20")
+        self.assertNotIn("(90000, 0)", self.out)
+
+    def test_the_list_shows_an_old_test_that_is_gone_and_data_that_changed(self):
+        cases = "[[0, 500],\n [4999, 500],\n [5000, 500],\n [90000, 0]]\n"
+        test = "import json, unittest\nfrom shipping import shipping_fee\nclass T(unittest.TestCase):\n    def test_R1_%s(self):\n        self.assertEqual(shipping_fee(6000), 0)\n" \
+               "        for t, f in json.load(open('verification/demo/cases.json')): self.assertEqual(shipping_fee(t), f)\n"
+        self.start()
+        self.write("verification/demo/cases.json", cases)
+        self.write("tests/test_shipping.py", test % "a")
+        self.lock()
+        self.write("src/shipping.py", RIGHT)
+        self.write("verification/demo/cases.json", "[[0, 500],\n [4999, 500],\n [5000, 0]]\n")
+        self.again(test % "b", "50 itself ships free")
+        self.verdict("PARTLY VERIFIED", "\n      -     def test_R1_a(self):\n", "\n      -         self.assertEqual(shipping_fee(6000), 0)\n", "verification/demo/cases.json:", "\n      -  [90000, 0]]\n")
+
+    def test_the_lines_of_a_test_in_typescript(self):
+        old = "import test from 'node:test';\ntest('@R1 a', () => {\n  eq(fee(1), 2);\n  eq(fee(9), 3);\n});\ntest('@R1 b', () => {\n  eq(fee(5), 5);\n});\n"
+        new = "import test from 'node:test';\ntest('@R1 a', () => {\n  eq(fee(1), 1);\n});\n"
+        said = lean.taken_out({"t.test.ts": old.encode()}, {"t.test.ts": new}.get, [("@R1 a", "t.test.ts")], "c0")
+        self.assertEqual(said, ["@R1 a (t.test.ts):", "-   eq(fee(1), 2);", "-   eq(fee(9), 3);", "+   eq(fee(1), 1);"])
+        whole = lean.taken_out({"t.test.ts": old.encode()}, {"t.test.ts": new}.get, [("a name made while it runs", "t.test.ts")], "c0")
+        self.assertIn("-   eq(fee(5), 5);", whole)
+
+    def test_a_long_or_odd_change_stays_readable(self):
+        old = "def test_R1_a():\n" + "".join(f"    assert f({i}) == {i}\n" for i in range(200)) + "    assert '\x1b[2J'\n"
+        said = lean.taken_out({"t.py": old.encode()}, {"t.py": ""}.get, [("t::test_R1_a", "t.py")], "c0")
+        self.assertEqual(len(said), 1 + lean.SHOWN + 1)
+        self.assertIn("git diff c0 -- t.py", said[-1])
+        wide = lean.taken_out({"c.json": b"[" + b"[1, 2], " * 200 + b"]"}, {"c.json": "[]"}.get, [("", "c.json")], "c0")
+        self.assertTrue(len(wide[1]) < 600 and "git diff c0 -- c.json" in wide[-1], wide)
+        self.assertNotIn("\x1b", "".join(lean.taken_out({"t.py": b"def test_a():\n    '\x1b[2J'\n"}, {}.get, [("t::test_a", "t.py")], "c0")))
+        self.assertEqual(lean.taken_out({"t.py": b"def test_a(): pass\n"}, {"t.py": "def test_a(): pass\n"}.get, [("t::test_a", "t.py")], "c0"), ["t::test_a (t.py): the same as today"])
+
+    def test_a_renamed_plan_folder_with_a_changed_requirement_is_noted(self):
+        self.built()
+        self.commit()
+        data = core.load_plan(self.pdir)
+        data["requirements"][0]["statement"] += "."
+        core.save_plan(self.pdir, data)
+        self.approve()
+        self.renamed(LESS + "    def test_R1_five(self): self.assertEqual(shipping_fee(5000), 0)\n")
+        self.verdict("VERIFIED", "locked in verification/demo", "not compared with today's")
+
+    def test_a_plan_that_is_still_there_is_not_noted(self):
+        old = {"plan_sha256": "q", "files": {"tests/a.py": "1"}, "locks": [{"at": "then", "reason": "first lock"}]}
+        new = {"plan_sha256": "p", "files": {"tests/b.py": "1"}, "locks": [{"at": "now", "reason": "first lock"}]}
+        for here, n in (({"other"}, 0), (set(), 1)):
+            for plan in (None, {"requirements": []}):
+                pick, look, notes = lean.earlier([("c", "other", old), ("d", "other", {**old, "files": {}})], new, "demo", {"requirements": [{"id": "R1"}]}, lambda *_: plan, here)
+                self.assertEqual((pick, look, len(notes)), ([], [], n))
+
     def test_an_accepted_loss_does_not_cover_the_next_one(self):
         code = "def shipping_fee(total):\n    if total > 90000:\n        return 7\n    if total > 70000:\n        return 9\n    return 0 if total >= 5000 else 500\n"
         whole = STRONG.replace("(5001, 0))", "(5001, 0), (70000, 0), (70001, 9), (90000, 9), (90001, 7))")
