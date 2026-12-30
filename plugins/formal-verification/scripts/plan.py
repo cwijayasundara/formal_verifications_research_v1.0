@@ -210,6 +210,8 @@ def validate(plan: dict) -> list[str]:
     findings += _diagram_findings(plan)
     import plan_steps
     findings += plan_steps.findings(plan)
+    import plan_inputs
+    findings += plan_inputs.findings(plan)
     approvals = plan.get("approvals")
     if not isinstance(approvals, list):
         findings.append("plan: approvals must be a list")
@@ -1035,6 +1037,36 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
     return {"failures": failures, "partial": partial, "summary": summary}
 
 
+# --- boundary cases ---------------------------------------------------------
+
+def boundaries(plan_dir: pathlib.Path, check: bool) -> int:
+    """Write boundaries.json from the input limits, or with check, compare it with what would be written."""
+    import plan_inputs
+    path = plan_dir / "boundaries.json"
+    try:
+        data = load_plan(plan_dir)
+    except PlanError as exc:
+        print(json.dumps({"ok": False, "refusals": [str(exc)]}, indent=2))
+        return 1
+    findings = validate(data)
+    if findings:
+        print(json.dumps({"ok": False, "refusals": findings}, indent=2))
+        return 1
+    content = plan_inputs.cases(data)
+    expected = (json.dumps(content, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    # a plan with no inputs needs no file, but one left from earlier inputs has to be emptied
+    needed = bool(content["requirements"]) or path.exists()
+    if check:
+        if needed and (not path.exists() or path.read_bytes() != expected):
+            state = "stale" if path.exists() else "missing"
+            print(json.dumps({"ok": False, "refusals": [f"boundaries.json is {state}: {path}"]}, indent=2))
+            return 1
+    elif needed:
+        path.write_bytes(expected)
+    print(json.dumps({"ok": True, "requirements": len(content["requirements"])}))
+    return 0
+
+
 # --- CLI (validate / gate) -------------------------------------------------
 
 def refresh_views(plan_dir: pathlib.Path, data: dict) -> None:
@@ -1065,6 +1097,8 @@ def main() -> int:
         return sp
 
     sub.add_parser("validate")
+    bounds = sub.add_parser("boundaries", help="write boundaries.json from the input limits")
+    bounds.add_argument("--check", action="store_true", help="fail if boundaries.json is missing or stale")
     diff = sub.add_parser("diff")
     diff.add_argument("--since", default="approved")
     for view in ("render", "export-pdd", "html"):
@@ -1115,8 +1149,13 @@ def main() -> int:
             print(json.dumps({"ok": False, "findings": [str(exc)]}, indent=2))
             return 1
         findings = validate(data)
-        print(json.dumps({"ok": not findings, "findings": findings, "state": effective_state(data)}, indent=2))
+        import plan_inputs
+        print(json.dumps({"ok": not findings, "findings": findings, "warnings": plan_inputs.warnings(data),
+                          "state": effective_state(data)}, indent=2))
         return 0 if not findings else 1
+
+    if args.command == "boundaries":
+        return boundaries(plan_dir, args.check)
 
     if args.command == "diff":
         print(diff_since(load_plan(plan_dir), args.since))

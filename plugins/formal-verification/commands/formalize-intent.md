@@ -18,6 +18,7 @@ Write `verification/$name/PLAN.json` (`schema: "plan/v1"`, validated by `plan.py
 
 - **Intent** in plain language.
 - **Requirements:** stable IDs (`R1`, `R2`, …), statement, `critical`, disposition (`prove`, `test`, `trust`, `not_applicable`), `entrypoint` (`file` and `symbol`; the function the proof covers as itself), `files` the requirement governs, the decisions it depends on, and the evidence that will back it.
+- **Input limits:** on each requirement whose function takes integers, declare `inputs` for that function: `{"<name>": {"min": int, "max": int, "at": [int]}}`, each key optional. `min` and `max` are the accepted range; put in `at` every threshold the function compares against (for example `{"total_after_discount_cents": {"min": 0, "at": [5000]}}`). `plan.py validate` warns about a `prove` requirement without them.
 - **Decisions** (`DC-<AREA>-N`): the question, why it matters, and 2–3 options. **Every option carries at least one worked example**: concrete `input` and `output` values (for example `{subtotal: 101, percent: 10} → {payable: 90}`). Two options that give the same output for the same input are indistinguishable; `plan.py validate` reports them. Every decision has `status: "open"` and an `opened` history event carrying the question.
 - **Flow:** nodes (`input`, `step`, `output`, `external`, `trusted`) and edges, taken from the code you read. Each decision anchors to the node it governs. In `PLAN.html` a reader clicks a step to see its decisions, the requirements that cite them and their proof status. Give a node `requirements` or `trust` (lists of ids) when the requirements or trusted inputs behind it are not found through its decisions; ids that do not exist fail `validate`.
 - For a Python or TypeScript entrypoint, give each decision a `binding`: `{"file", "symbol", "args": [input keys in call order], "result": output key}`, or a list of them, one per language. It ties the worked examples to the real function, so they are run and proved.
@@ -32,9 +33,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" valid
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" render
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" export-pdd
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" html
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan.py" --dir "verification/$name" boundaries
 ```
 
-`render` writes `INTENT_ARTIFACT.md` and `DECISIONS.json`; `export-pdd` writes `plans/<name>.md` in the PDD Kit plan shape; `html` writes `PLAN.html`, the offline flow map with the decision cards. Do not edit these views by hand.
+`render` writes `INTENT_ARTIFACT.md` and `DECISIONS.json`; `export-pdd` writes `plans/<name>.md` in the PDD Kit plan shape; `html` writes `PLAN.html`, the offline flow map with the decision cards. `boundaries` writes `boundaries.json`, the accepted and refused cases that follow from the input limits, for tests to read; `boundaries --check` fails when it is missing or out of date. Do not edit these views or that file by hand.
 
 ## 3 — Ask the person to settle
 
