@@ -33,6 +33,37 @@ test("auth and pricing paths trigger both items sorted by id", () => {
   assert.ok(authIndex < pricingIndex, "expected deterministic id sort");
 });
 
+function triggeredIds(file) {
+  const res = run(["--json", file]);
+  assert.equal(res.status, 0, res.stderr);
+  return JSON.parse(res.stdout).map((item) => item.id);
+}
+
+test("test files and legacy files trigger TEST-2", () => {
+  const files = [
+    "reference/tests/differential.rs",
+    "reference/python/tests/test_pricing_properties.py",
+    "reference/scenarios/order_payment/test_local.py",
+    "reference/scripts/sensors.test.py",
+    "reference/ts/test/pricing.property.test.ts",
+    "reference/polyglot/tests/cart.test.ts",
+    "src/cart.spec.ts",
+    "src/cart_test.py",
+    "reference/src/pricing_legacy.rs",
+    "reference/python/prooflab/pricing_legacy.py",
+    "reference/ts/src/pricingLegacy.ts",
+  ];
+  for (const file of files) {
+    assert.ok(triggeredIds(file).includes("TEST-2"), `expected TEST-2 for ${file}`);
+  }
+});
+
+test("production and documentation files do not trigger TEST-2", () => {
+  for (const file of ["reference/src/pricing.rs", "reference/ts/src/pricing.ts", "README.md"]) {
+    assert.ok(!triggeredIds(file).includes("TEST-2"), `unexpected TEST-2 for ${file}`);
+  }
+});
+
 test("--json returns items with id, check, origin", () => {
   const res = run(["--json", "reference/src/pricing.rs"]);
   assert.equal(res.status, 0, res.stderr);

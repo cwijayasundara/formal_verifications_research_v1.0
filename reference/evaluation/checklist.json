@@ -61,6 +61,12 @@
       "origin": "Implementation plan Phase 0 flaky-test policy"
     },
     {
+      "id": "TEST-2",
+      "trigger": ["**/tests/**", "**/test/**", "**/test_*.py", "**/*_test.*", "**/*.test.*", "**/*.spec.*", "**/*legacy*", "**/*Legacy*"],
+      "check": "Does each oracle share no code with its subject, does each mock say what it leaves out, and does each removed test show that no catch was lost?",
+      "origin": "Empirical and browser evidence design 1.5 test-quality rules"
+    },
+    {
       "id": "MUT-1",
       "trigger": ["reference/src/**", "reference/verification/**"],
       "check": "When behavior changes, are code and spec mutation scores still recorded with survivors visible?",

@@ -233,6 +233,26 @@ class PluginStructureTests(unittest.TestCase):
         self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.6.0")
         self.assertIn("## 1.2.0", (PLUGIN / "CHANGELOG.md").read_text())
 
+    def test_oracle_instructions_carry_the_five_test_quality_rules(self):
+        rules = (
+            "1. Test behaviour a caller or user can see, not internals or exact markup.",
+            "2. An oracle must not call the code it checks. A restated formula is allowed, but needs hand-worked examples beside it.",
+            "3. Mock only what you do not control, and say what the mock leaves out.",
+            "4. Test only what the plan lists.",
+            "5. Remove a test only with proof that nothing is lost.",
+        )
+        for path in ("commands/formalize-oracles.md", "agents/empirical-oracle-engineer.md"):
+            text = (PLUGIN / path).read_text()
+            self.assertIn("\n## Test-quality rules\n", text, path)
+            section = text.split("\n## Test-quality rules\n", 1)[1].split("\n## ", 1)[0]
+            for rule in rules:
+                self.assertIn(f"\n{rule}\n", section, path)
+            self.assertIn("legacy pricing oracle", section, path)
+            self.assertIn("test_gap.py", section, path)
+            self.assertIn("--baseline", section, path)
+        command = (PLUGIN / "commands/formalize-oracles.md").read_text()
+        self.assertIn("The reference must share no code with the subject.", command)
+
 
 if __name__ == "__main__":
     unittest.main()
