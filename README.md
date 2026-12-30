@@ -52,7 +52,7 @@ See [`AUTHORS.md`](AUTHORS.md) for details.
 
 Run everything from the repository root.
 
-> **Open item (2026-12-30):** the pricing plan waits for the author's approval. Until then `plan-pilot.test.py` fails on purpose, and `ci-local.sh` stops there.
+> **Plan approval (2026-12-30):** the author approved the pricing plan again after its input limits were added. If the plan changes later, `plan-pilot.test.py` fails and `ci-local.sh` stops there until a person approves it again.
 
 ### Prerequisites
 

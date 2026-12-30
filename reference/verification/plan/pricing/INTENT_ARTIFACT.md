@@ -127,11 +127,13 @@ None.
 
 ## Trusted inputs
 
-- caller-supplied subtotal and percent text (not signed off)
+- caller-supplied subtotal and percent text (accepted by Chaminda Wijayasundara)
 
 ## Approval
 
 - ready by **Chaminda Wijayasundara** (role author) on 2026-12-29, plan `plan_sha256` `b1c48131b22a`
 - approved by **Chaminda Wijayasundara** (role author) on 2026-12-29, plan `plan_sha256` `b1c48131b22a`
+- ready by **Chaminda Wijayasundara** (role author) on 2026-12-30, plan `plan_sha256` `9fc50fa0c5ae`
+- approved by **Chaminda Wijayasundara** (role author) on 2026-12-30, plan `plan_sha256` `9fc50fa0c5ae`
 
-Current state: **draft**
+Current state: **approved**

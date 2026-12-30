@@ -383,8 +383,8 @@ Verus still reports 14 verified, 0 errors.
 
 ### Open items for the author
 
-- **Approve the pricing plan again.** The input limits changed what the approval covers, so the plan is a draft. Until then `python3 reference/scripts/plan-pilot.test.py` fails on purpose. That also stops `ci-local.sh` and one CI job, so approve the plan before the fourth command.
-- **Sign off the new trusted function,** `parse_subtotal_cents`.
+- **Done 2026-12-30:** the author approved the pricing plan with its input limits, and signed off the new trusted function, `parse_subtotal_cents`. Claude recorded both on the author's instruction.
+- **Still to do:** the held-out runs and a full `ci-local.sh` run.
 
 ## Local CI aggregation
 

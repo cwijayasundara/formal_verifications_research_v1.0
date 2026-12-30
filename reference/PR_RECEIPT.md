@@ -12,7 +12,7 @@
 | Shipping bisection (`fee == 0` iff discounted total >= 5000) | **Proven** | `verification/spots/pricing_spots.rs` + TLA-style boundary tests | Concrete SPOTs at 4999/5000/5001 |
 | Auth token state machine terminal-state safety and role immutability | **Proven** | `verification/tla/AuthToken.tla`, TLC invariants | Finite model, bounded time/TTL; model check = exhaustive within bounds |
 | Model-to-code conformance for auth transitions | **Tested** | `tests/trace_replay.rs` over TLA+-generated traces | Traces from TLC state graph, depth 4 |
-| Trusted text parsing boundary | **Tested** | `tests/trusted_boundary.rs` | `decode_rule`, `parse_coupon_percent`, `parse_subtotal_cents` wrappers; the author's sign-off for `parse_subtotal_cents` is open |
+| Trusted text parsing boundary | **Tested** | `tests/trusted_boundary.rs` | `decode_rule`, `parse_coupon_percent`, `parse_subtotal_cents` wrappers; the author signed off `parse_subtotal_cents` on 2026-12-30 |
 | Caller-supplied clock value | **Trusted** | Explicit `now` parameter in `src/auth.rs` | Persistence/clock source is outside the state machine |
 | UI latency and rendering | **Not applicable** | — | Outside functional spec |
 
