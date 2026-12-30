@@ -1,4 +1,4 @@
-Status: ready to prove
+Status: draft
 
 # Pricing Specification
 

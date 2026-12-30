@@ -128,4 +128,4 @@ None.
 - ready by **Chaminda Wijayasundara** (role author) on 2026-12-29, plan `plan_sha256` `b1c48131b22a`
 - approved by **Chaminda Wijayasundara** (role author) on 2026-12-29, plan `plan_sha256` `b1c48131b22a`
 
-Current state: **approved**
+Current state: **draft**

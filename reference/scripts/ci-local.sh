@@ -21,6 +21,7 @@ step bash reference/scripts/verify-ts.sh
 step bash prover/scripts/verify-prover.sh
 step python3 -m unittest discover -s plugins/formal-verification/scripts/tests
 step python3 plugins/formal-verification/tests/test_plugin.py
+step python3 plugins/formal-verification/scripts/plan.py --dir reference/verification/plan/pricing boundaries --check
 step python3 reference/scripts/plan-pilot.test.py
 step python3 reference/scripts/coverage-matrix.test.py
 step bash reference/scripts/polyglot-check.sh

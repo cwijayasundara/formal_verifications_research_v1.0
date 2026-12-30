@@ -1,0 +1,256 @@
+{
+  "schema": "boundaries/v1",
+  "plan": "pricing",
+  "requirements": [
+    {
+      "id": "R1",
+      "symbol": "apply_coupon",
+      "accept": [
+        {
+          "subtotal_cents": 0,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 1,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 1,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 1,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 1,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 99999999999,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 99999999999,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 99999999999,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 99999999999,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 100000000000,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 100000000000,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 100000000000,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 100000000000,
+          "percent": 100
+        }
+      ],
+      "refuse": [
+        {
+          "subtotal_cents": -1,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 100000000001,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": -1
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": 101
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "symbol": "shipping_fee",
+      "accept": [
+        {
+          "total_after_discount_cents": 0
+        },
+        {
+          "total_after_discount_cents": 1
+        },
+        {
+          "total_after_discount_cents": 4999
+        },
+        {
+          "total_after_discount_cents": 5000
+        },
+        {
+          "total_after_discount_cents": 5001
+        }
+      ],
+      "refuse": [
+        {
+          "total_after_discount_cents": -1
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "symbol": "order_total",
+      "accept": [
+        {
+          "subtotal_cents": 0,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 1,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 1,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 1,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 1,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 4999,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 4999,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 4999,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 4999,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 5000,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 5000,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 5000,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 5000,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 5001,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 5001,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 5001,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 5001,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 99999999999,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 99999999999,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 99999999999,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 99999999999,
+          "percent": 100
+        },
+        {
+          "subtotal_cents": 100000000000,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 100000000000,
+          "percent": 1
+        },
+        {
+          "subtotal_cents": 100000000000,
+          "percent": 99
+        },
+        {
+          "subtotal_cents": 100000000000,
+          "percent": 100
+        }
+      ],
+      "refuse": [
+        {
+          "subtotal_cents": -1,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 100000000001,
+          "percent": 0
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": -1
+        },
+        {
+          "subtotal_cents": 0,
+          "percent": 101
+        }
+      ]
+    }
+  ]
+}

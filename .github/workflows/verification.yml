@@ -93,6 +93,7 @@ jobs:
         run: |
           python3 -m unittest discover -s plugins/formal-verification/scripts/tests
           python3 plugins/formal-verification/tests/test_plugin.py
+          python3 plugins/formal-verification/scripts/plan.py --dir reference/verification/plan/pricing boundaries --check
           python3 reference/scripts/plan-pilot.test.py
           python3 reference/scripts/coverage-matrix.test.py
       - name: Install pinned Python and TypeScript verifiers
