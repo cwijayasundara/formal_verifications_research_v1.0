@@ -6,6 +6,7 @@ from prooflab.boundary import (
     encode_rule,
     normalize_coupon_code,
     parse_coupon_percent,
+    parse_u64,
 )
 
 
@@ -36,6 +37,10 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(parse_coupon_percent(" 25 % "), 25)
         for bad in ["", "101", "abc", "-1", "1.5", "%", "1%%", "1_0"]:
             self.assertIsNone(parse_coupon_percent(bad), f"input {bad!r}")
+
+    def test_a_trailing_newline_is_refused_like_in_rust(self):
+        self.assertIsNone(parse_u64("5\n"))
+        self.assertIsNone(decode_rule("1:2\n"))
 
     def test_encode_decode_round_trip(self):
         for rule in [PriceRule(0, 0), PriceRule(5000, 500), PriceRule(0, 2**64 - 1)]:

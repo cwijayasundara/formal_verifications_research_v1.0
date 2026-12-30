@@ -13,6 +13,8 @@ from prooflab.boundary import (
 from prooflab.rng import SplitMix64
 
 ALPHABET = list("0123456789:%")
+# Letters, whitespace and non-ASCII, so the normalizer's trim and upper-casing are exercised.
+TEXT_ALPHABET = list("azmAZM09-_% \t\néß")
 
 
 @dataclass
@@ -92,7 +94,7 @@ def shrink(input_text: str) -> str:
 
 
 def generate(rng: SplitMix64) -> str:
-    mode = rng.below(10)
+    mode = rng.below(12)
     if mode < 6:
         length = rng.below(25)
         return "".join(ALPHABET[rng.below(len(ALPHABET))] for _ in range(length))
@@ -101,7 +103,16 @@ def generate(rng: SplitMix64) -> str:
     if mode == 8:
         suffix = "%" if rng.below(2) == 0 else ""
         return f"{rng.below(120)}{suffix}"
-    return f"{rng.next_u64()}:{rng.below(5000)}:{rng.below(500)}"
+    if mode == 9:
+        return f"{rng.next_u64()}:{rng.below(5000)}:{rng.below(500)}"
+    length = rng.below(25)
+    return "".join(TEXT_ALPHABET[rng.below(len(TEXT_ALPHABET))] for _ in range(length))
+
+
+def sample_inputs(seed: int, count: int) -> list[str]:
+    """The first `count` inputs the fuzzer generates for `seed`."""
+    rng = SplitMix64(seed)
+    return [generate(rng) for _ in range(count)]
 
 
 def run_boundary_fuzz(seed: int, iterations: int) -> FuzzReport:

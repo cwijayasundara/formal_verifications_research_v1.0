@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 
 U64_MAX = (1 << 64) - 1
-_U64_RE = re.compile(r"^\+?[0-9]+$")
+_U64_RE = re.compile(r"\+?[0-9]+")
 
 
 @dataclass
@@ -18,7 +18,7 @@ class PriceRule:
 
 
 def parse_u64(raw: str) -> int | None:
-    if not _U64_RE.match(raw):
+    if not _U64_RE.fullmatch(raw):
         return None
     value = int(raw)
     if value > U64_MAX:
