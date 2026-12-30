@@ -500,7 +500,10 @@ class BriefTests(test_approve.ApproveCase):
 
     def test_the_brief_says_which_result_is_the_best_possible(self):
         self.assertIn("Best possible result: VERIFIED", plan_build.brief(build()))
-        for r, why in ((requirement(checks=["example", "browser"], ui=True), "browser tests would notice a broken page"), (requirement(files=["src/a.py", "src/a.js"]), "src/a.js"),
+        self.assertIn("Best possible result: VERIFIED", plan_build.brief(build(requirement(checks=["browser"], ui=True, files=["src/a.html", "src/a.js"]))))
+        for r, why in ((requirement(checks=["browser"], ui=True, files=["src/a.html", "src/a.css"]), "src/a.css"), (requirement(checks=["browser"], ui=True, files=["src/a.vue"]), "src/a.vue"),
+                       (requirement(checks=["browser"], ui=True, files=["src/a.svelte"]), "src/a.svelte"), (requirement(files=["src/a.html"]), "src/a.html"),
+                       (requirement(files=["src/a.py", "src/a.js"]), "src/a.js"),
                        (requirement(checks=["model"]), "checks the design, not this code")):
             text = plan_build.brief(build(r))
             self.assertIn("Best possible result: PARTLY VERIFIED", text)

@@ -19,6 +19,7 @@ STATEFUL_LISTS = ("actors", "actions", "invariants")
 EXAMPLE = ("given", "when", "then")
 TESTS = ("example", "property", "stateful", "integration")
 MEASURED = (".py", ".ts")
+PAGES = (".html", ".js")                             # measured with the browser tests of a requirement with "ui": true
 SPECS = (".tla", ".cfg")
 # These can change which tests run, or what they load.
 CONFIG = re.compile(r"(?:.*/)?(?:conftest\.py|\.?pytest\.(?:ini|toml)|pyproject\.toml|setup\.cfg|tox\.ini|package\.json|tsconfig[^/]*\.json"
@@ -104,14 +105,13 @@ def capped(plan: dict) -> list[str]:
     """Why the best possible result of this plan is PARTLY VERIFIED. Empty when it can be VERIFIED."""
     out = []
     for r in plan["requirements"]:
-        if r.get("ui") is True:
-            out.append(f"{r['id']}: nothing measures yet whether the browser tests would notice a broken page")
-        elif not set(r["checks"]) & {*TESTS, "proof"}:
+        if r.get("ui") is not True and not set(r["checks"]) & {*TESTS, "proof"}:
             out.append(f"{r['id']}: strength not measured, because only a browser check covers it" if "browser" in r["checks"] else
                        f"{r['id']}: the model checks the design, not this code. Add a test that names {r['id']}")
     files = dict.fromkeys(f for r in plan["requirements"] for f in r.get("files") or [])
-    return out + [f"{f}: test strength cannot be measured for this kind of file, only for Python and TypeScript" for f in files
-                  if not f.endswith((*MEASURED, *SPECS)) and not CONFIG.fullmatch(f) and (f.endswith(".txt") or not DOCUMENT.fullmatch(f))]
+    paged = {f for r in plan["requirements"] if r.get("ui") is True for f in r.get("files") or [] if f.endswith(PAGES)}
+    return out + [f"{f}: test strength cannot be measured for this kind of file, only for Python and TypeScript" + (', and for a page of a requirement with "ui": true' if f.endswith(PAGES) else "")
+                  for f in files if f not in paged and not f.endswith((*MEASURED, *SPECS)) and not CONFIG.fullmatch(f) and (f.endswith(".txt") or not DOCUMENT.fullmatch(f))]
 
 
 # --- the values of the examples ----------------------------------------------
@@ -251,7 +251,7 @@ def brief(plan: dict, name: str | None = None) -> str:
     if why:
         out += ["Not ready. Fix these, then read the brief again:", ""] + [f"- {_line(w)}" for w in why]
     else:
-        best = capped(plan) + [f'{r["id"]} reads like a page, and nothing measures yet whether tests would notice a broken page. If it is one, add "ui": true' for r in plan["requirements"]
+        best = capped(plan) + [f'{r["id"]} reads like a page, and only a requirement with "ui": true is checked for tests that notice a broken page. If it is one, add "ui": true' for r in plan["requirements"]
                                if r.get("ui") is not True and PAGE.search(" ".join([r["statement"], *(said(e) for e in r["examples"])]))]
         out += [f"Best possible result: {'PARTLY VERIFIED, because:' if best else 'VERIFIED, when every check passes.'}", "", *(f"- {_line(b)}" for b in best), *([""] if best else [])]
         out += ["If this is what you want, type:", "",

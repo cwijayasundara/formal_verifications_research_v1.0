@@ -24,7 +24,7 @@ If the plan leaves a result open or contradicts itself, stop and report the ques
 - **Property tests** make up many inputs and check a rule that holds for all of them. Use Hypothesis or fast-check if installed, otherwise a seeded `random.Random(7)`.
 - **Stateful tests** run long random series of the plan's actions by at least two of its actors, and check every invariant after each action. Print the series when it fails.
 - **Models** have the plan's actors, actions, invariants and bounds. State the bounds in the file.
-- **Browser tests** find things by their visible text or label and check what the page shows.
+- **Browser tests** find things by their visible text or label and check with `expect` what the page shows. The final check takes buttons, fields, attributes such as `disabled`, texts and scripts out of the page, one at a time, at most 12 for each page file, and only a failed `expect` counts as noticed. So check each control the plan names with `expect` before you use it (it is visible, has its label, is enabled or disabled), and check the text after each action. A test that only opens the page or only clicks shows nothing.
 - **Start servers inside the test process** and on a free port, so the check can see which lines ran. Browser tests are the exception.
 - **Make every run the same.** Control the clock and the random seed. A skip, a retry or a fixed wait hides a problem, so use none.
 

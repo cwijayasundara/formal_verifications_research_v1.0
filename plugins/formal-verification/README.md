@@ -40,7 +40,7 @@ Open the project, or an empty folder, and type:
 | Check | `verify.py` | Runs every check again in clean copies, and counts how many small changes to the code the tests notice. At most 3 rounds of fixes, then a person is asked. |
 | Use | `app-tester` | Uses the running app knowing only the plan, and reports problems. |
 
-The result is `verification/<name>/RESULT.md` with one of three verdicts. **VERIFIED:** every planned check passed on these files, the tests notice at least 80% of the small changes, and a person typed the approval. **PARTLY VERIFIED:** nothing failed, but something is not certain, such as code in a language whose test strength cannot be measured (only Python and TypeScript can). **NOT VERIFIED:** something failed, is missing, or changed after it was approved or locked.
+The result is `verification/<name>/RESULT.md` with one of three verdicts. **VERIFIED:** every planned check passed on these files, the tests notice at least 80% of the small changes, and a person typed the approval. **PARTLY VERIFIED:** nothing failed, but something is not certain, such as code in a language whose test strength cannot be measured (only Python, TypeScript and the pages of a requirement marked as a user interface can). **NOT VERIFIED:** something failed, is missing, or changed after it was approved or locked.
 
 **What this does not promise.** Tests show what was tried, not everything. Only a requirement with a proof check is proved. An agent with a shell can forge local files, so the local verdict keeps honest work honest; the same check in CI, with a person's GitHub review, is the real gate.
 
