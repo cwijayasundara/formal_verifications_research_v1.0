@@ -13,6 +13,7 @@ import pathlib
 
 import plan as core
 import plan_inputs
+import plan_shape
 
 UNCHECKED, STALE, UNCONFIRMED = "not checked yet", "out of date", "not confirmed"
 GOOD = ("proven", "tested")
@@ -20,7 +21,7 @@ KNOWN = (*GOOD, "trusted", "not applicable")
 
 
 def esc(value) -> str:
-    return html.escape(str(value if value is not None else ""), quote=True)
+    return html.escape(plan_shape.visible(str(value if value is not None else "")), quote=True)
 
 
 def _read(path: pathlib.Path):
@@ -86,6 +87,11 @@ def _summary(rows: list[str]) -> str:
     return ", ".join(parts + ([f"{rest} other"] if rest else []))
 
 
+def _links(value) -> list[str]:
+    """The ids a node names. findings() reports anything else, and the page is still drawn."""
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
 def steps(plan: dict, diagram: dict, number: int, status: dict) -> dict:
     """Per node id: what it rests on. A node with nothing linked appears only on the flow map, as a visible gap."""
     is_flow = diagram.get("id") == "flow"
@@ -95,10 +101,10 @@ def steps(plan: dict, diagram: dict, number: int, status: dict) -> dict:
     out = {}
     for k, node in enumerate(n for n in diagram.get("nodes") or [] if isinstance(n, dict)):
         here = [d for d in live if is_flow and (d.get("anchor") or {}).get("node") == node.get("id")]
-        named = node.get("requirements")
+        named = _links(node.get("requirements"))
         dids = {d.get("id") for d in here}
         linked = [r for r in reqs if (r.get("id") in named if named else dids & set(r.get("decisions") or []))]
-        trusted = [trust[t] for t in node.get("trust") or [] if t in trust]
+        trusted = [trust[t] for t in _links(node.get("trust")) if t in trust]
         if not (is_flow or linked or trusted):
             continue
         words = [status["rows"].get(str(r.get("id")), UNCHECKED) for r in linked]

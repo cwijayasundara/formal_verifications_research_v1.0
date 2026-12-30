@@ -196,10 +196,14 @@ def prove_python(tools: Tools, root: pathlib.Path, rel: str, timeout: float) -> 
 
 # --- TypeScript -------------------------------------------------------------
 
+# A slash starts a regular expression only after a sign that cannot end a value; elsewhere it divides.
+LITERALS = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`"
+                      r"|(?:(?<=[(,=:\[!&|?{;+>])|(?<=\breturn))\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*", re.S)
+
+
 def code_mask(text: str) -> str:
-    """Same length as text, with comments, strings, templates and regex-free literals blanked."""
-    pattern = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`", re.S)
-    return pattern.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    """Same length as text, with comments, strings, templates and regular expressions blanked."""
+    return LITERALS.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
 
 
 def ts_body(text: str, name: str) -> tuple[int, int] | None:
@@ -698,8 +702,9 @@ def main() -> int:
         subprocess.run([sys.executable, str(HERE / "capture_evidence.py"), "--root", str(root), "--kind", "oracles",
                         "--timeout", str(args.timeout), "--out", str(ev / "oracles.json"), *[x for rel in sorted(plan_mod._listed(plan)) for x in ("--track", rel)],
                         "--", *shlex.split(command)], check=True)
-        if read_json(ev / "oracles.json", {}).get("exit_code") != 0:
-            break                                    # keep the failing run as the evidence
+        last = read_json(ev / "oracles.json", {})
+        if last.get("exit_code") != 0 or last.get("problem"):
+            break                                    # keep the failing run, or one that tested nothing, as the evidence
     oracles = read_json(ev / "oracles.json", {}) or {}
     config = vdir / "trust-config.json"
     extra = [p for rel in results if (p := str(pathlib.PurePosixPath(rel).with_suffix(".dfy"))) and (root / p).exists()]

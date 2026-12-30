@@ -59,6 +59,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/capture_evidence.py" \
   --track "<source file>" -- <test command...>
 ```
 
+Give the test runner itself after `--` (`pytest`, `python3 -m unittest`, `node --test`, `cargo test` or `playwright test`), not a shell or script around it. A run with no tests, or where every test is skipped, does not count.
+
 If the command fails, the evidence records the failure; do not edit the JSON to improve it. Write `verification/$name/ORACLES.md` summarizing: commands run, property classes, differential allowlist, boundary cases, canary result, and known gaps. Do not claim a property is proved by tests; it is **Tested**.
 
 ## 5 — Finish

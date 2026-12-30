@@ -11,7 +11,11 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import md_table, read_json, sha256_file, write_json  # noqa: E402
 import plan as plan_mod  # noqa: E402
+from runners import RUNNERS, TEST_RUNNERS, recognise  # noqa: E402
 
+OLDER = "captured by an older version; run it again"
+TOOLS = {"proof": {t for t, kinds in RUNNERS.items() if "proof" in kinds}, "model_check": {"tlc"},
+         "trace_replay": TEST_RUNNERS, "oracles": TEST_RUNNERS}        # evidence kind -> the tools that can give it
 VALID_STATUS = {"proven", "tested", "trusted", "not_applicable"}
 
 
@@ -19,10 +23,30 @@ def normalize_status(value: str) -> str:
     return str(value or "").strip().lower().replace(" ", "_").replace("-", "_")
 
 
+def check_tool(kind: str, data: dict) -> list[str]:
+    """Evidence counts only when a known tool ran and reported that something passed."""
+    command, functions = data.get("command"), data.get("functions")
+    if "tool" in data:
+        tool, counts, problem = data["tool"], data.get("counts"), data.get("problem")
+    elif kind.startswith("proof.") and command and command[0] == "prove.py" and isinstance(functions, list):
+        tool, passed = "prove", sum(f.get("status") in ("proved", "confirmed") for f in functions)         # it reads its verifiers itself
+        counts, problem = {"passed": passed}, "" if passed else "no function was proved"
+    else:
+        return [f"{kind} evidence was {OLDER}"]
+    if tool is None:
+        return [f"{kind} evidence: {problem or recognise(command, '', 0)['problem']}"]
+    if str(tool) not in TOOLS[kind.split(".")[0]]:
+        return [f"{kind} evidence: {tool} cannot give {kind} evidence; use {' or '.join(sorted(TOOLS[kind.split('.')[0]]))}"]
+    counts = counts if isinstance(counts, dict) else {}
+    if counts.get("failed"):
+        return [f"{kind} evidence: {tool} reported {counts['failed']} failed"]
+    return [f"{kind} evidence: {problem or 'nothing passed'}"] if problem or not counts.get("passed") else []
+
+
 def check_formal_file(kind: str, data: dict | None) -> list[str]:
     if not isinstance(data, dict):
         return [f"{kind} evidence missing"]
-    problems = []
+    problems = check_tool(kind, data)
     if data.get("exit_code", 1) != 0:
         problems.append(f"{kind} command exited {data.get('exit_code')}")
     if kind.split(".")[0] == "proof" and data.get("errors", 0) not in (0, None):
@@ -32,6 +56,12 @@ def check_formal_file(kind: str, data: dict | None) -> list[str]:
     if kind == "trace_replay" and data.get("divergences", 0) not in (0, None):
         problems.append(f"trace replay reported {data.get('divergences')} divergences")
     return problems
+
+
+def passing_evidence(formal_files: dict) -> list[str]:
+    """The formal evidence that counts. Trace replay ties the code to a model, so it counts only beside a model check that passed."""
+    passing = [k for k, data in formal_files.items() if isinstance(data, dict) and not check_formal_file(k, data)]
+    return passing if "model_check" in passing else [k for k in passing if k != "trace_replay"]
 
 
 def unbound_examples(plan: dict | None) -> list[str]:
@@ -61,11 +91,13 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
     for path in sorted(evidence.glob("proof.*.json")):          # one per language, written by prove.py
         formal_files[path.stem] = read_json(path)
     formal_present = [k for k, v in formal_files.items() if isinstance(v, dict)]
-    passing_formal = [k for k in formal_present if not check_formal_file(k, formal_files[k])]
+    passing_formal = passing_evidence(formal_files)
     if not formal_present:
         failures.append("no formal evidence (proof.json, model_check.json, or trace_replay.json)")
     for kind in formal_present:
         failures.extend(check_formal_file(kind, formal_files[kind]))
+    if formal_present and not passing_formal and isinstance(replay, dict):
+        failures.append("trace replay counts only beside a passing model check; run the model check too")
 
     # Freshness: any recorded source hash must still match the working tree.
     checked_hashes: dict[str, str] = {}
@@ -120,6 +152,17 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
         failures.append("spec mutation evidence missing (evidence/spec_mutation.json)")
     else:
         summary = mutation.get("summary", {})
+        killed, older = 0, False
+        for m in mutation.get("mutants", []):
+            by_prove = str(m.get("id")).startswith("PM-")            # written by prove.py, which reads its verifiers itself
+            if "tool" in m and str(m["tool"]) not in RUNNERS:
+                failures.append(f"spec mutation {m.get('id')}: {m.get('reason') or 'no known tool checked it'}")
+            elif "tool" not in m and not by_prove and m.get("status") in ("killed", "survived"):
+                older = True
+            elif m.get("status") == "killed":
+                killed += 1
+        if older:
+            failures.append(f"spec mutation evidence was {OLDER}")
         survivors = [
             m.get("id") for m in mutation.get("mutants", []) if m.get("status") == "survived"
         ]
@@ -141,7 +184,7 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
                     failures.append(f"spec mutant survived without human approval: {sid}")
         mutation_summary = {
             "total": summary.get("total", len(mutation.get("mutants", []))),
-            "killed": summary.get("killed", 0),
+            "killed": killed,
             "survived": summary.get("survived", len(survivors)),
             "unviable": summary.get("unviable", 0),
         }
@@ -183,6 +226,8 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
 
     # "Tested" needs a captured passing test run on the current source, not a typed status.
     oracles = read_json(evidence / "oracles.json")
+    if isinstance(oracles, dict):
+        failures.extend(check_tool("oracles", oracles))
     if any(normalize_status(r.get("status")) == "tested" for r in requirements if isinstance(r, dict)) \
             if isinstance(requirements, list) else False:
         if not isinstance(oracles, dict):
@@ -256,7 +301,9 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
 
     order = {"NOT PROVEN": 0, "PARTLY PROVEN": 1, "PROVEN": 2}
     overall = min((v["verdict"] for v in verdicts), key=lambda x: order[x])
-    return {"overall": overall, "verdicts": verdicts}
+    tools = [f"{kind}: {data['tool']} ran from {data.get('tool_path') or 'an unrecorded place'}"
+             for kind, data in {**formal_files, "oracles": oracles}.items() if isinstance(data, dict) and data.get("tool")]
+    return {"overall": overall, "verdicts": verdicts, "tools": tools}
 
 
 def render_html(name: str, result: dict) -> str:
@@ -268,6 +315,7 @@ def render_html(name: str, result: dict) -> str:
         color = {"PROVEN": "#15803d", "PARTLY PROVEN": "#b45309", "NOT PROVEN": "#b91c1c"}[v["verdict"]]
         bg = {"PROVEN": "#dcfce7", "PARTLY PROVEN": "#fef3c7", "NOT PROVEN": "#fee2e2"}[v["verdict"]]
         reasons = "".join(f"<li>{esc(r)}</li>" for r in v["reasons"]) or "<li>All gates clean.</li>"
+        reasons += "".join(f"<li>{esc(t)}</li>" for t in result.get("tools") or [])
         req_rows = "".join(
             "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
                 esc(r.get("id", "")),
@@ -299,7 +347,7 @@ def render_html(name: str, result: dict) -> str:
         f'<section class="card"><h2>Plan</h2><p>State: <strong>{esc(plan0.get("state") or "missing")}</strong>'
         + (f'; approved by {esc(plan0["approver"])} on {esc(plan0["approved_on"])}</p>' if plan0.get("approver") else "</p>")
         + f'<p>Requirements traced: {esc(plan0.get("traced", 0))}/{esc(plan0.get("requirements", 0))} · '
-          f'Independent review: {esc(", ".join(plan0.get("review_families") or []) or "none")} · '
+          f'Independent review: {esc(plan0.get("review") or "none")} · '
           f'Open decisions: {esc(", ".join(plan0.get("open_decisions") or []) or "none")}</p></section>'
     )
     return f"""<!DOCTYPE html>
@@ -360,11 +408,12 @@ def render_markdown(name: str, result: dict) -> str:
             f"- Plan: {v.get('plan', {}).get('state') or 'missing'}"
             + (f", approved by {v['plan']['approver']} on {v['plan']['approved_on']}" if v.get("plan", {}).get("approver") else "")
             + (f", open decisions: {', '.join(v['plan']['open_decisions'])}" if v.get("plan", {}).get("open_decisions") else "")
-            + (f", reviewed by {', '.join(v['plan']['review_families'])}" if v.get("plan", {}).get("review_families") else ""),
+            + f", independent review: {v.get('plan', {}).get('review') or 'none'}",
             "",
             "### Reasons",
             "",
             *( [f"- {r}" for r in v["reasons"]] or ["- All gates clean."] ),
+            *(f"- {t}" for t in result.get("tools") or []),
             "",
             "### Requirements",
             "",
@@ -378,7 +427,7 @@ def render_markdown(name: str, result: dict) -> str:
         "## Plan", "",
         f"- State: {result['verdicts'][0].get('plan', {}).get('state') or 'missing'}",
         f"- Requirements traced: {result['verdicts'][0].get('plan', {}).get('traced', 0)}/{result['verdicts'][0].get('plan', {}).get('requirements', 0)}",
-        f"- Independent review: {', '.join(result['verdicts'][0].get('plan', {}).get('review_families') or []) or 'none'}",
+        f"- Independent review: {result['verdicts'][0].get('plan', {}).get('review') or 'none'}",
         "",
         "## Next step",
         "",

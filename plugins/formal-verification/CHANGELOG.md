@@ -2,6 +2,16 @@
 
 Each release gets a new number in `.claude-plugin/plugin.json`; Claude Code only offers an update when that number changes.
 
+## 2.0.0
+
+- **`formalize-build` builds a feature from a plan you approve.** Claude asks about every question that changes the behaviour. After your approval one agent writes the tests from the plan alone, a second writes the code, and a third uses the running app knowing only the plan. `formalize` sends requests for something new there, and `formalize-status` shows where a build is.
+- **Plans for a build** (`"profile": "build"`) state for each requirement its risk, its kinds of checks and examples. Anything with several users or with time names its actors, actions, invariants and bounds. `plan.py brief` prints the page to read before approving.
+- **`verify.py`** locks the tests before the code exists, after seeing them fail, and later runs every check again in clean copies. It says VERIFIED, PARTLY VERIFIED or NOT VERIFIED. Tests that notice fewer than 80% of small code changes are not enough.
+- **Only a person approves.** You type `/formal-verification:formalize-approve <name> <code>` with the code from the brief, and a hook records it. `guard.py` keeps each agent to its own files and reports a locked test that changed. It is not a shell sandbox: CI is the real gate.
+- **Evidence comes from real tool output.** A command that checked nothing, such as `true`, a run without tests or a run with only skipped tests, is NOT PROVEN.
+- **Fixed.** Tests on a copy of the project could load the original code and miss a change. A time limit now stops every child process.
+- **Breaking.** PROVEN needs the approver's GitHub review, and an approval that nobody typed caps the verdict at PARTLY PROVEN. Trace replay counts only beside a passing model check. A TLC model needs an invariant or a property. Tools whose output the plugin cannot read no longer count. Python 3.12 or later is needed.
+
 ## 1.7.0
 
 - **Input limits in the plan.** A requirement can declare `inputs`: the minimum, maximum and thresholds of each integer input. `plan.py boundaries` writes `boundaries.json` with every limit, every threshold and their neighbours, and marks the values that must be refused. Tests in every language can read it. `--check` fails when the file is missing or out of date. More than 1000 cases for one requirement is an error, never a silent sample. `validate` warns about a `prove` requirement without limits.

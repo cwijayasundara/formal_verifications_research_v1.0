@@ -131,6 +131,11 @@ class GapTests(Base):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("not loaded by the tests", proc.stdout)
 
+    def test_a_digit_in_a_regular_expression_is_not_a_number(self):
+        text = "export function f(a: string): number {\n  const x = 8 / 2 / 1;\n  if (/^[0-9/]{3}\\/1$/i.test(a)) return 4;\n  return a.replace( /7/g, '').length;\n}\n"
+        mutated = {text[c[0]:c[1]] for c in test_gap.changes(text, "a.ts", set(range(1, 9)), 40)}
+        self.assertEqual(mutated & set("0123456789"), set("8214"))
+
     def test_functions_only_a_contract_uses_are_left_out(self):
         text = "@Pure\ndef total(n):\n    return n + 1\n\ndef f(n):\n    Ensures(Result() == total(n))\n    return n + 1\n"
         self.assertEqual(test_gap.spec_only(text), {"total"})

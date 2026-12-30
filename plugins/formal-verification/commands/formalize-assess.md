@@ -30,9 +30,10 @@ For each of the top three candidates, state in one sentence:
 1. What failure would hurt most if this module were subtly wrong (money, access, data loss, stuck state)?
 2. What oracle can check it: a property test, a differential/legacy comparison, a TLA+ model, or an in-place contract?
 3. Which backend fits the language and toolchain present (`${CLAUDE_PLUGIN_ROOT}/references/toolchains.md`):
-   - Rust → Verus (in-place) or Kani (bounded); TLA+ for protocol state.
-   - TypeScript → LemmaScript (tech preview) or TLA+/Quint for state machines.
-   - C/C# → Pulse; Java → Dafny or TLA+; Python/Go → property/differential tests plus an explicit trusted boundary, or isolate a pure core in Verus/Dafny/Lean.
+   - Rust → Verus (in-place) or Kani\* (bounded); TLA+ for protocol state.
+   - TypeScript → LemmaScript through `prove.py` (tech preview), or TLA+ (or Quint\*) for state machines.
+   - C/C# → Pulse\*; Java → Dafny\* or TLA+; Python → Nagini through `prove.py`; Go → property/differential tests plus an explicit trusted boundary, or isolate a pure core in Verus (or Dafny\*, Lean\*).
+   - \* The plugin cannot read this tool's output yet, so its evidence does not count. Say so when you recommend it.
 4. What the human must decide (scope slice, boundary values, whether legacy quirks are intended).
 
 If a tool is missing, still name the recommended backend and say it is not installed here; the empirical layer does not wait for it.

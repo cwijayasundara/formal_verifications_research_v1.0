@@ -1,7 +1,7 @@
 {
   "name": "formal-verification",
-  "version": "1.7.0",
-  "description": "Guided formal verification for codebases: start with /formalize, approve plain-language intent and decision cards, build empirical oracles, write a two-sided specification with SPOTs, prove or model-check it, name and test every trusted boundary, and get a script-computed verdict (PROVEN, PARTLY PROVEN, or NOT PROVEN) plus a reviewable PR receipt.",
+  "version": "2.0.0",
+  "description": "Build a feature from a plan you approve, with tests locked before the code and a script-computed verdict (VERIFIED, PARTLY VERIFIED, or NOT VERIFIED). Or verify code that exists: start with /formalize, approve plain-language intent and decision cards, build empirical oracles, write a two-sided specification with SPOTs, prove or model-check it, name and test every trusted boundary, and get a script-computed verdict (PROVEN, PARTLY PROVEN, or NOT PROVEN) plus a reviewable PR receipt.",
   "author": {
     "name": "Chaminda Wijayasundara"
   },

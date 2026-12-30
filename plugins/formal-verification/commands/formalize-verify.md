@@ -32,7 +32,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/proof_pack.py" --root "<workspace>" --nam
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/receipt.py" --root "<workspace>" --name "$name"
 ```
 
-`proof_pack.py` applies fixed rules from `${CLAUDE_PLUGIN_ROOT}/references/verdict-rules.md`: stale source hashes, failed proof commands, verifier errors, TLC violations, trace divergences, proof escapes, untested trusted boundaries, missing/empty requirements, and unapproved surviving spec mutants make a module **NOT PROVEN**; critical requirements that are only Tested/Trusted or human-accepted equivalent mutants make it **PARTLY PROVEN**. Any verification failure overrides a partial. Read `VERIFICATION.md` and report the exact reasons the script gave.
+`proof_pack.py` applies fixed rules from `${CLAUDE_PLUGIN_ROOT}/references/verdict-rules.md`: stale source hashes, commands that are no known verifier or test runner, runs that checked nothing, failed proof commands, verifier errors, TLC violations, trace divergences, proof escapes, untested trusted boundaries, missing/empty requirements, and unapproved surviving spec mutants make a module **NOT PROVEN**; critical requirements that are only Tested/Trusted or human-accepted equivalent mutants make it **PARTLY PROVEN**. Any verification failure overrides a partial. Read `VERIFICATION.md` and report the exact reasons the script gave.
 
 ## 4 — Finish
 

@@ -2,20 +2,34 @@
 """Static validation tests for the formal-verification Claude Code plugin."""
 from __future__ import annotations
 
+import itertools
 import json
 import pathlib
 import py_compile
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[1]
 REPO = PLUGIN.parents[1]
 
+sys.path.insert(0, str(PLUGIN / "scripts"))
+import guard  # noqa: E402
+import plan  # noqa: E402
+import plan_build  # noqa: E402
+import runners  # noqa: E402
+
 COMMANDS = [
     "formalize",
+    "formalize-build",
     "formalize-preflight",
     "formalize-assess",
     "formalize-intent",
+    "formalize-approve",
     "formalize-review",
     "formalize-oracles",
     "formalize-spec",
@@ -34,6 +48,9 @@ AGENTS = [
     "proof-adversary",
     "model-checker",
     "proof-auditor",
+    "plan-test-writer",
+    "plan-coder",
+    "app-tester",
 ]
 SCRIPTS = [
     "plan.py",
@@ -49,18 +66,142 @@ SCRIPTS = [
     "receipt.py",
     "status.py",
     "common.py",
+    "runners.py",
     "gate.py",
+    "approve.py",
+    "guard.py",
     "test_gap.py",
     "verify_skill.py",
     "quality.py",
     "ts_scan.py",
+    "verify.py",
+    "plan_build.py",
 ]
+BUILD = ["commands/formalize-build.md", "agents/plan-test-writer.md", "agents/plan-coder.md", "agents/app-tester.md", "references/build.md"]
+BUILD_TOOLS = {"plan-test-writer": "Read, Write, Edit, Glob, Grep, Bash", "plan-coder": "Read, Write, Edit, Glob, Grep, Bash",
+               "app-tester": "Read, Write, Bash"}
 
 
 def frontmatter(path: pathlib.Path) -> str:
     text = path.read_text()
     assert text.startswith("---\n"), f"missing frontmatter: {path}"
     return text.split("---\n", 2)[1]
+
+
+def fields(path: pathlib.Path) -> dict[str, str]:
+    """The frontmatter as simple "key: value" lines, read strictly: anything YAML would read another way is an error."""
+    out = {}
+    for line in frontmatter(path).splitlines():
+        key, colon, value = line.partition(": ")
+        assert colon and re.fullmatch(r"[a-z-]+", key) and key not in out, f"{path.name}: {line}"
+        quoted = re.fullmatch(r'"[^"\\]*"', value)
+        assert value.strip() == value != "" and (quoted or not re.search(r": | #|:$", value) and value[0] not in "[]{}&*!|>'\"%@`#,?-"), f"{path.name}: {line}"
+        out[key] = value.strip('"')
+    return out
+
+
+def script_lines(text: str) -> list[tuple[str, list[str]]]:
+    """(script, the words after it) for each script of this plugin that the Markdown's code runs or names."""
+    fences = re.findall(r"^```\w*\n(.*?)^```", text, re.M | re.S)
+    prose = re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)
+    lines = [line for fence in fences for line in fence.replace("\\\n", " ").splitlines()] + re.findall(r"`([^`\n]+)`", prose)
+    out = []
+    for line in lines:
+        try:
+            words = shlex.split(line)
+        except ValueError:                           # an apostrophe in prose
+            words = line.split()
+        for i, word in enumerate(words):
+            name = word.rsplit("/", 1)[-1]
+            if re.fullmatch(r"\w+\.py", name) and ("CLAUDE_PLUGIN_ROOT" in word or (PLUGIN / "scripts" / name).is_file()):
+                out.append((name, list(itertools.takewhile(lambda w: w not in ("&&", ";", "|"), words[i + 1:]))))
+    return out
+
+
+def usage(script: str, *words: str) -> str:
+    return subprocess.run([sys.executable, str(PLUGIN / "scripts" / script), *words, "--help"], capture_output=True, text=True, timeout=60).stdout
+
+
+class BuildPathTests(unittest.TestCase):
+    def test_every_new_file_has_valid_frontmatter(self):
+        self.assertEqual(set(fields(PLUGIN / BUILD[0])), {"description", "argument-hint", "arguments"})
+        for path in (*BUILD[1:4], "commands/formalize.md", "commands/formalize-status.md", "commands/formalize-approve.md"):
+            fields(PLUGIN / path)
+
+    def test_agents_have_only_the_tools_they_need_and_names_the_guard_knows(self):
+        for name, tools in BUILD_TOOLS.items():
+            got = fields(PLUGIN / f"agents/{name}.md")
+            self.assertEqual((got["name"], got["tools"]), (name, tools))
+            self.assertEqual(set(got), {"name", "description", "tools"})         # a plugin agent cannot carry hooks or permissionMode
+            self.assertIn(f"formal-verification:{name}", (PLUGIN / BUILD[0]).read_text())
+            for file in ("src/a.py", "tests/test_a.py", "verification/demo/checks.json", "verification/demo/app-test/REPORT.md"):
+                event = {"hook_event_name": "PreToolUse", "tool_name": "Write", "agent_type": f"formal-verification:{name}",
+                         "tool_input": {"file_path": file}, "cwd": tempfile.gettempdir()}
+                mine = {"plan-test-writer": ("tests/", "checks.json"), "plan-coder": ("src/",), "app-tester": ("app-test/",)}[name]
+                self.assertEqual(guard.decide(event) is None, any(m in file for m in mine), (name, file))
+        self.assertEqual(guard.TESTER, "plan-test-writer")
+
+    def test_every_script_and_flag_in_the_build_files_exists(self):
+        seen = set()
+        for path in (*BUILD, "commands/formalize.md", "commands/formalize-status.md"):
+            text = (PLUGIN / path).read_text()
+            for script, words in script_lines(text):
+                self.assertTrue((PLUGIN / "scripts" / script).is_file(), f"{path}: {script}")
+                if not words:
+                    continue
+                top = usage(script)
+                choices = re.search(r"\{([\w,-]+)\}", top)
+                subs = [w for w in words if choices and w in choices[1].split(",")]
+                self.assertTrue(subs or not choices or "--help" in words, f"{path}: {script} {' '.join(words)} names no command")
+                known = set(re.findall(r"--[\w-]+", top + (usage(script, *(("--dir", "x") if script == "plan.py" else ()), subs[0]) if subs else "")))
+                for flag in (w.strip("[]").split("=")[0] for w in words if w.strip("[]").startswith("--")):
+                    self.assertIn(flag, known, f"{path}: {script} {' '.join(words)}")
+                    seen.add((script, *subs[:1], flag))
+            for file in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+)", text):
+                self.assertTrue((PLUGIN / file).is_file(), f"{path}: {file}")
+        for wanted in (("verify.py", "lock", "--reason"), ("verify.py", "run", "--quick"), ("plan.py", "brief", "--dir"), ("plan.py", "settle", "--why")):
+            self.assertIn(wanted, seen)
+
+    def test_claude_cannot_start_the_approval(self):
+        self.assertEqual(fields(PLUGIN / "commands/formalize-approve.md")["disable-model-invocation"], "true")
+        for path in BUILD:
+            for script, words in script_lines((PLUGIN / path).read_text()):
+                self.assertNotEqual(script, "approve.py", path)
+                self.assertFalse(script == "plan.py" and {"approve", "mark-ready"} & set(words), path)
+        for line in ("python3 scripts/approve.py hook", f'python3 "{PLUGIN}/scripts/plan.py" --dir verification/x approve --by A --role author',
+                     'claude -p "/formal-verification:formalize-approve x 12345678"'):
+            self.assertTrue(guard.refuse_command(line, tempfile.gettempdir()), line)
+        self.assertIn("/formal-verification:formalize-build $name", (PLUGIN / "commands/formalize-approve.md").read_text())
+
+    def test_the_examples_in_the_reference_are_valid(self):
+        blocks = [json.loads(b) for b in re.findall(r"^```json\n(.*?)^```", (PLUGIN / "references/build.md").read_text(), re.M | re.S)]
+        plans, lists = ([b for b in blocks if b.get("schema") == s] for s in ("plan/v1", "checks/v1"))
+        self.assertEqual((len(plans), len(lists), len(blocks)), (1, 1, 2))
+        self.assertEqual(plan.validate(plans[0]), [])
+        self.assertEqual(plan_build.blocking(plans[0])[0].split()[0], "DC-CUTOFF-1")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp).resolve()
+            for file in (p for c in lists[0]["checks"] for p in c["paths"]):
+                (root / file).parent.mkdir(parents=True, exist_ok=True)
+                (root / file).write_text("INVARIANT Safe\n" if file.endswith(".cfg") else "import random\nr = random.Random(7)\n")
+            for check in lists[0]["checks"]:
+                self.assertEqual(runners.problems(check, root), [], check["id"])
+                for file in check["paths"]:
+                    self.assertTrue(guard.is_test(pathlib.PurePosixPath(file).parts), file)      # or plan-test-writer could not write it
+        needed = {k for r in plans[0]["requirements"] for k in r["checks"]}
+        self.assertEqual(needed, {k for c in lists[0]["checks"] for k in c["kinds"]})
+
+    def test_the_messages_the_build_waits_for_are_the_ones_the_scripts_print(self):
+        text = (PLUGIN / BUILD[0]).read_text()
+        for word in ("`VERIFIED`", "`PARTLY VERIFIED`", "`NOT VERIFIED`", "3 rounds", "at most four", "AskUserQuestion", "source_commit"):
+            self.assertIn(word, text)
+        coder = (PLUGIN / "agents/plan-coder.md").read_text()
+        self.assertIn("exits 3", coder)
+        self.assertIn("QUICK_PASSED = 3 ", (PLUGIN / "scripts/verify.py").read_text())
+
+    def test_the_front_door_and_status_know_the_build(self):
+        for name in ("formalize", "formalize-status", "formalize-approve"):
+            self.assertIn("formalize-build", (PLUGIN / f"commands/{name}.md").read_text(), name)
 
 
 class PluginStructureTests(unittest.TestCase):
@@ -103,16 +244,18 @@ class PluginStructureTests(unittest.TestCase):
         self.assertTrue(skill.startswith("---\n"))
         self.assertIn("name: formal-verification", skill)
         self.assertIn("description:", skill)
-        for ref in ("methodology.md", "toolchains.md", "verdict-rules.md", "templates.md"):
+        for ref in ("methodology.md", "toolchains.md", "verdict-rules.md", "templates.md", "build.md"):
             path = PLUGIN / "references" / ref
             self.assertTrue(path.exists() and len(path.read_text()) > 300, ref)
 
-    def test_hooks_call_the_gate_and_start_in_observe_mode(self):
+    def test_hooks_call_the_gate_the_guard_and_the_approval(self):
         hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]
-        self.assertEqual(set(hooks), {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"})
-        for entries in hooks.values():
-            for hook in entries[0]["hooks"]:
-                self.assertEqual(hook["args"], ["${CLAUDE_PLUGIN_ROOT}/scripts/gate.py", "hook"])
+        self.assertEqual(set(hooks), {"SessionStart", "UserPromptExpansion", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"})
+        expected = {"UserPromptExpansion": ["approve"], "PreToolUse": ["gate", "guard"], "PostToolUse": ["gate", "guard"],
+                    "PostToolUseFailure": ["gate", "guard"]}
+        for event, entries in hooks.items():
+            self.assertEqual([hook["args"] for entry in entries for hook in entry["hooks"]],
+                             [[f"${{CLAUDE_PLUGIN_ROOT}}/scripts/{name}.py", "hook"] for name in expected.get(event, ["gate"])], event)
         options = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["userConfig"]
         self.assertEqual(options["commit_gate"]["default"], "observe")
         self.assertIs(options["check_on_finish"]["default"], False)
@@ -181,7 +324,8 @@ class PluginStructureTests(unittest.TestCase):
             ]))
             digest = hashlib.sha256(source.read_bytes()).hexdigest()
             (ws / "verification/demo/evidence/proof.json").write_text(json.dumps({
-                "kind": "proof", "command": ["true"], "exit_code": 0, "errors": 0,
+                "kind": "proof", "command": ["cargo", "verus", "verify"], "exit_code": 0, "errors": 0,
+                "tool": "verus", "counts": {"passed": 1, "failed": 0, "skipped": 0},
                 "source_hashes": {"src/pricing.rs": digest},
             }))
             (ws / "verification/demo/evidence/trust.json").write_text(json.dumps({
@@ -189,7 +333,7 @@ class PluginStructureTests(unittest.TestCase):
                 "verified_sources": [{"path": "src/pricing.rs", "current_sha256": digest}],
             }))
             (ws / "verification/demo/evidence/spec_mutation.json").write_text(json.dumps({
-                "mutants": [{"id": "M1", "status": "killed"}],
+                "mutants": [{"id": "M1", "status": "killed", "tool": "verus"}],
                 "summary": {"total": 1, "killed": 1, "survived": 0, "unviable": 0, "timeout": 0},
             }))
             (ws / "verification/demo/PLAN.json").write_text(json.dumps({
@@ -206,9 +350,13 @@ class PluginStructureTests(unittest.TestCase):
                        "--verdict", "approve", "--by", "claude", "--role", "agent")
             script("plan.py", "--dir", str(ws / "verification/demo"), "mark-ready", "--by", "Ana", "--role", "author")
             script("plan.py", "--dir", str(ws / "verification/demo"), "approve", "--by", "Ana", "--role", "author")
+            verdict = lambda: json.loads((ws / "verification/demo/VERDICT.json").read_text())["overall"]  # noqa: E731
             self.assertEqual(script("proof_pack.py", "--root", str(ws), "--name", "demo").returncode, 0)
-            verdict = json.loads((ws / "verification/demo/VERDICT.json").read_text())
-            self.assertEqual(verdict["overall"], "PROVEN")
+            self.assertEqual(verdict(), "PARTLY PROVEN")      # typed reviewers and a command-line approval prove nothing
+            (ws / "verification/reviews.json").write_text(json.dumps([{"user": {"login": "ana", "type": "User"}, "state": "APPROVED", "commit_id": "c1"}]))
+            self.assertEqual(script("proof_pack.py", "--root", str(ws), "--name", "demo", "--pr-reviews", str(ws / "verification/reviews.json"),
+                                    "--pr-head", "c1", "--pr-author", "bot").returncode, 0)
+            self.assertEqual(verdict(), "PROVEN")
             self.assertEqual(script("receipt.py", "--root", str(ws), "--name", "demo").returncode, 0)
             self.assertIn("PROVEN", (ws / "verification/demo/RECEIPT.md").read_text())
             status = script("status.py", "--root", str(ws), "--name", "demo")
@@ -230,7 +378,8 @@ class PluginStructureTests(unittest.TestCase):
         self.assertIn("never", decide)
         self.assertIn("Gobra", (PLUGIN / "references" / "toolchains.md").read_text())
         self.assertIn("Which layers each requirement needs", (PLUGIN / "references" / "methodology.md").read_text())
-        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.7.0")
+        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "2.0.0")
+        self.assertIn("## 2.0.0", (PLUGIN / "CHANGELOG.md").read_text())
         self.assertIn("## 1.2.0", (PLUGIN / "CHANGELOG.md").read_text())
 
     def test_oracle_instructions_carry_the_five_test_quality_rules(self):

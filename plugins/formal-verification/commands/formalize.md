@@ -1,17 +1,17 @@
 ---
-description: Start here — say what you want proved, get the road and the exact first command
-argument-hint: [name] [--path <path>]
+description: Start here — say what you want built or proved, get the road and the exact first command
+argument-hint: "[name] [what to build | --path <path>]"
 arguments: name
 ---
 
-You are the front door of a guided formal verification. Ask little, explain in plain words, and always end on one exact command to run next. Do not edit source code or write proof files here; the only file this command writes is `verification/$name/INTENT.md`.
+You are the front door to building new code from an approved plan and to verifying code that exists. Ask little, explain in plain words, and always end on one exact command to run next. Do not edit source code or write proof files here; the only file this command writes is `verification/$name/INTENT.md`. When the request goes to the build path, that command's own rules apply instead.
 
 ## 1 — Find where things stand
 
+- **Something to build?** If the person asks for a feature or an app, if the workspace has no code yet, or if `verification/$name/PLAN.json` has `"profile": "build"`, this is a build. Without a request, ask what to build. Then read `${CLAUDE_PLUGIN_ROOT}/commands/formalize-build.md` and carry it out as if they had typed `/formal-verification:formalize-build <name> <request>`. The rest of this page is for code that exists.
 - If `$name` was given, use it. Otherwise look for `verification/`: one directory means use it; several means ask which (pop-up); none means ask for a short name (letters, digits, `-`, `_`).
 - If `verification/$name/INTENT.md` already exists, this is a return visit: report what exists in five lines and run the next command's guidance (`/formal-verification:formalize-status $name`). Stop there.
-- The code to verify is the current workspace, or the path after `--path <path>` in `$ARGUMENTS`. Say in one line what you found there (languages, build files, risky-looking modules). If the workspace is empty, say so and stop.
-
+- The code to verify is the current workspace, or the path after `--path <path>` in `$ARGUMENTS`. Say in one line what you found there (languages, build files, risky-looking modules).
 ## 2 — Ask what they want (two short pop-ups at most)
 
 Use the AskUserQuestion tool, never chat text; without it (a headless run) pick defaults and record them as open items. A pop-up allows at most four options, and the person can type their own answer.

@@ -110,11 +110,9 @@ class ScriptTests(unittest.TestCase):
         work = self.root / "workspace"
         work.mkdir()
         (work / "a.txt").write_text("x>=y\n")
-        command = [
-            sys.executable,
-            "-c",
-            "import sys; sys.exit(0 if open('a.txt').read()=='x>=y\\n' else 1)",
-        ]
+        (work / "test_a.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+                                        "        self.assertEqual(open('a.txt').read(), 'x>=y\\n')\n")
+        command = [sys.executable, "-m", "unittest", "test_a"]
         plan = {
             "command": command,
             "mutants": [
@@ -222,7 +220,8 @@ class ScriptTests(unittest.TestCase):
         self._write_plan(self._fixture_plan(source_commit=baseline) if plan_ok else None)
         ev = self.root / "verification/demo/evidence"
         ev.mkdir(parents=True, exist_ok=True)
-        (ev / "oracles.json").write_text(json.dumps({"kind": "oracles", "exit_code": 0,
+        (ev / "oracles.json").write_text(json.dumps({"kind": "oracles", "exit_code": 0, "tool": "cargo-test",
+                                                    "counts": {"passed": 3, "failed": 0, "skipped": 0},
                                                     "source_hashes": {"src/boundary.rs": sha(src / "boundary.rs")}}))
         requirements = [
             {"id": "R1", "module": "pricing", "statement": "Coupon formula", "critical": True, "status": critical_status, "evidence": "Verus"},
@@ -232,12 +231,12 @@ class ScriptTests(unittest.TestCase):
         ]
         (ev / "requirements.json").write_text(json.dumps(requirements))
         (ev / "proof.json").write_text(json.dumps({
-            "kind": "proof", "command": "cargo verus verify", "exit_code": 0,
-            "verified": 14, "errors": 0, "source_hashes": {"src/pricing.rs": sha(source)},
+            "kind": "proof", "command": ["cargo", "verus", "verify"], "exit_code": 0,
+            "tool": "verus", "counts": {"passed": 14, "failed": 0, "skipped": 0}, "verified": 14, "errors": 0, "source_hashes": {"src/pricing.rs": sha(source)},
         }))
-        mutants = [{"id": "M1", "status": "killed", "killer": "proof", "description": "clause flip"}]
+        mutants = [{"id": "M1", "status": "killed", "killer": "proof", "tool": "verus", "description": "clause flip"}]
         if survivor:
-            mutants.append({"id": "M2", "status": "survived", "killer": "none", "description": "weak clause"})
+            mutants.append({"id": "M2", "status": "survived", "killer": "none", "tool": "verus", "description": "weak clause"})
         (ev / "spec_mutation.json").write_text(json.dumps({
             "mutants": mutants,
             "summary": {
@@ -260,7 +259,7 @@ class ScriptTests(unittest.TestCase):
 
     def test_proof_pack_computes_verdicts_and_reports(self):
         self._write_proof_fixture()
-        res = run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        res = run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         verdict = json.loads((self.root / "verification/demo/VERDICT.json").read_text())
         self.assertEqual(verdict["overall"], "PROVEN")
         self.assertEqual(verdict["verdicts"][0]["module"], "pricing")
@@ -275,37 +274,70 @@ class ScriptTests(unittest.TestCase):
         reqs = json.loads((ev / "requirements.json").read_text())
         reqs[0]["status"] = "tested"
         (ev / "requirements.json").write_text(json.dumps(reqs))
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "PARTLY PROVEN")
         # stale source hash -> NOT PROVEN
         reqs[0]["status"] = "proven"
         (ev / "requirements.json").write_text(json.dumps(reqs))
         (self.root / "src/pricing.rs").write_text("pub fn changed() {}\n")
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "NOT PROVEN")
         # restore fixture, failed trust gate -> NOT PROVEN
         self.tmp.cleanup()
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name)
         self._write_proof_fixture(trust_ok=False)
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "NOT PROVEN")
         # unapproved survivor -> NOT PROVEN; approved equivalent -> PARTLY PROVEN
         self.tmp.cleanup()
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name)
         ev = self._write_proof_fixture(survivor=True)
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "NOT PROVEN")
         (self.root / "verification/demo/approved_equivalents.json").write_text(json.dumps([
             {"id": "M2", "approved_by": "Chaminda", "reviewer_model_family": "different-family", "reason": "observer-equivalent"}
         ]))
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         self.assertEqual(json.loads((self.root / "verification/demo/VERDICT.json").read_text())["overall"], "PARTLY PROVEN")
+
+    def test_the_program_that_ran_is_recorded_and_shown(self):
+        folder = self.root / "fake"
+        folder.mkdir()
+        for name in ("cargo", "cargo-verus"):
+            (folder / name).write_text("#!/bin/sh\necho 'verification results:: 3 verified, 0 errors'\n")
+            (folder / name).chmod(0o755)
+        project = self.root / "p"
+        project.mkdir()
+        out = project / "proof.json"
+        res = subprocess.run([sys.executable, str(SCRIPTS / "capture_evidence.py"), "--root", str(project), "--kind", "proof", "--out", str(out), "--", "cargo", "verus", "verify"],
+                             capture_output=True, text=True, env={**os.environ, "PATH": f"{folder}:{os.environ['PATH']}"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("fake/cargo-verus", json.loads(out.read_text())["tool_path"])
+        ev = self._write_proof_fixture()
+        proof = json.loads((ev / "proof.json").read_text())
+        (ev / "proof.json").write_text(json.dumps({**proof, "tool_path": "/tmp/fake/cargo-verus"}))
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
+        run("receipt.py", "--root", str(self.root), "--name", "demo", check=True)
+        for name in ("VERIFICATION.md", "REPORT.html", "RECEIPT.md"):
+            text = (self.root / "verification/demo" / name).read_text()
+            self.assertIn("proof: verus ran from /tmp/fake/cargo-verus", text, name)
+            self.assertIn("oracles: cargo-test ran from an unrecorded place", text, name)
+
+    def test_where_a_model_checker_and_a_prover_were_found(self):
+        import runners
+        (self.root / ".tools/polyglot").mkdir(parents=True)
+        (self.root / ".tools/tla2tools.jar").write_text("x")
+        project = self.root / "p"
+        project.mkdir()
+        top = str(self.root.resolve())
+        self.assertIn(f"{top}/.tools/tla2tools.jar", runners.tool_path(["java", "-cp", "../.tools/tla2tools.jar", "tlc2.TLC"], project))
+        self.assertIn(f"{top}/.tools/polyglot", runners.tool_path([sys.executable, "/x/prove.py", "--name", "demo"], project))
 
     def test_receipt_generation_and_validation(self):
         self._write_proof_fixture()
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         run("receipt.py", "--root", str(self.root), "--name", "demo", check=True)
         receipt = self.root / "verification/demo/RECEIPT.md"
         self.assertTrue(receipt.exists())
@@ -329,9 +361,6 @@ class ScriptTests(unittest.TestCase):
         res = run("status.py", "--root", str(self.root), "--name", "demo", check=True)
         self.assertIn("/formal-verification:formalize-assess demo", res.stdout)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 # ---------------------------------------------------------------------------
@@ -405,6 +434,13 @@ def git_baseline(root: pathlib.Path) -> str:
 def write_approvers(root: pathlib.Path) -> None:
     (root / "verification").mkdir(parents=True, exist_ok=True)
     (root / "verification/approvers.json").write_text(json.dumps({"people": [{"name": "Ana", "github": "ana"}]}))
+
+
+def attested(root: pathlib.Path) -> list[str]:
+    """proof_pack.py arguments that say Ana's own GitHub account approved the pull request."""
+    path = root / "verification/pr-reviews.json"
+    path.write_text(json.dumps([{"user": {"login": "ana", "type": "User"}, "state": "APPROVED", "commit_id": "c1"}]))
+    return ["--pr-reviews", str(path), "--pr-head", "c1", "--pr-author", "bot"]
 
 
 def stamp_reviews(data: dict) -> dict:
@@ -523,14 +559,16 @@ class PlanValidateTests(unittest.TestCase):
         requirements = [{"id": "R1", "module": "pricing", "statement": "Coupon leaves the discounted total.", "critical": True, "status": "proven"}]
         formal = [{"kind": "proof", "exit_code": 0, "errors": 0,
                    "source_hashes": {"src/pricing.rs": sha(src / "pricing.rs")}}]
-        res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
+        ana = [{"user": {"login": "ana", "type": "User"}, "state": "APPROVED", "commit_id": "c1"}]
+        res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None,
+                                  pr={"reviews": ana, "head": "c1", "author": "bot"})
         self.assertEqual(res["failures"], [])
         self.assertEqual(res["partial"], [])
         self.assertEqual(res["summary"]["state"], "approved")
         self.assertEqual(res["summary"]["review_families"], ["family-a", "family-b"])
 
         res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
-        # open decision on a requirement -> PARTLY PROVEN; single review family -> PARTLY PROVEN
+        # open decision on a requirement -> PARTLY PROVEN; no review by a person -> PARTLY PROVEN
         p = self.plan.load_plan(plan_dir)
         p["decisions"][0]["status"] = "open"
         p["decisions"][0]["settled"] = None
@@ -542,9 +580,7 @@ class PlanValidateTests(unittest.TestCase):
         self.assertEqual(res["failures"], [])
         self.assertTrue(any("DC-1" in s for s in res["partial"]), res["partial"])
 
-        p = self.plan.load_plan(plan_dir)
-        p["readiness"]["reviews"] = p["readiness"]["reviews"][:1]
-        res = self.plan.plan_gate(p, [], requirements, formal, self.root, None)
+        res = self.plan.plan_gate(self.plan.load_plan(plan_dir), [], requirements, formal, self.root, None)
         self.assertTrue(any("review" in s for s in res["partial"]), res["partial"])
 
     def test_gate_failures(self):
@@ -583,6 +619,7 @@ class PlanValidateTests(unittest.TestCase):
         ok = run("plan.py", "--dir", str(plan_dir), "validate")
         self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
         self.assertTrue(json.loads(ok.stdout)["ok"])
+        self.assertEqual(json.loads(ok.stdout)["plan_sha256"], plan.plan_hash(plan.load_plan(plan_dir)))
         p = json.loads((plan_dir / "PLAN.json").read_text())
         p["decisions"][0]["settled"]["role"] = "agent"
         (plan_dir / "PLAN.json").write_text(json.dumps(p))
@@ -830,8 +867,8 @@ class PlanGateTests(unittest.TestCase):
             self._approve(data)
         plan.save_plan(self._pdir(), data)
 
-    def _verdict(self) -> str:
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+    def _verdict(self, *args) -> str:
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *(args or attested(self.root)), check=True)
         return json.loads((self._pdir() / "VERDICT.json").read_text())["overall"]
 
     def _fresh_fixture(self, **kw):
@@ -910,9 +947,8 @@ class PlanGateTests(unittest.TestCase):
         self.assertEqual(self._verdict(), "PARTLY PROVEN")
         self.assertTrue(any("DC-1" in r and "assumed" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
 
-    def test_single_review_family_is_partly_proven(self):
-        self._mutate(lambda d: d["readiness"].update(reviews=d["readiness"]["reviews"][:1]))
-        self.assertEqual(self._verdict(), "PARTLY PROVEN")
+    def test_reviews_that_are_only_typed_text_are_partly_proven(self):
+        self.assertEqual(self._verdict("--fail-under", "PARTLY"), "PARTLY PROVEN")       # no pull request review
         self.assertTrue(any("review" in r for r in json.loads((self._pdir() / "VERDICT.json").read_text())["verdicts"][0]["reasons"]))
 
     def test_plan_edit_after_capture_is_stale_evidence(self):
@@ -942,7 +978,7 @@ class TrustSignoffTests(unittest.TestCase):
                    "--note", note, "--by", by, "--role", role)
 
     def _gate(self):
-        run("proof_pack.py", "--root", str(self.root), "--name", "demo", check=True)
+        run("proof_pack.py", "--root", str(self.root), "--name", "demo", *attested(self.root), check=True)
         v = json.loads((self._pdir() / "VERDICT.json").read_text())
         return v["overall"], json.dumps(v)
 
@@ -1064,3 +1100,6 @@ class PlanSourceCommitTests(unittest.TestCase):
 def sha_src(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
+
+if __name__ == "__main__":
+    unittest.main()

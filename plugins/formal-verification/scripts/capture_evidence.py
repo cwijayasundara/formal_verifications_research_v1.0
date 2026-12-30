@@ -10,7 +10,8 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from common import run_bounded, sha256_file, tail, write_json  # noqa: E402
+from common import sha256_file, tail, write_json  # noqa: E402
+from runners import recognise, run_command, tool_path  # noqa: E402
 
 KINDS = ["oracles", "proof", "model_check", "trace_replay", "mutation"]
 
@@ -67,12 +68,13 @@ def main() -> int:
     stderr = ""
     note = args.note
     try:
-        exit_code, stdout, stderr = run_bounded(command, cwd=root, timeout=args.timeout)
+        exit_code, stdout, stderr, found = run_command(command, root, args.timeout)
         if exit_code == 124 and "TIMEOUT after" in stderr:
             note = (note + " timeout").strip()
-    except FileNotFoundError as exc:
+    except OSError as exc:
         exit_code = 127
         stderr = str(exc)
+        found = recognise(command, stderr, exit_code, root)
     duration = round(time.monotonic() - started, 3)
 
     data = {
@@ -81,6 +83,10 @@ def main() -> int:
         "root": ".",                                  # evidence is often published: keep local paths out
         "exit_code": exit_code,
         "duration_sec": duration,
+        "tool": found["tool"],
+        "tool_path": tool_path(command, root),
+        "counts": {k: found[k] for k in ("passed", "failed", "skipped")},
+        "problem": found["problem"],
         "stdout_tail": tail(stdout.replace(str(root), ".")),
         "stderr_tail": tail(stderr.replace(str(root), ".")),
         "source_hashes": source_hashes,
@@ -88,7 +94,7 @@ def main() -> int:
         "note": note,
     }
     write_json(out, data)
-    print(f"captured {args.kind} -> {out} (exit {exit_code}, {duration}s)")
+    print(f"captured {args.kind} -> {out} (exit {exit_code}, {duration}s)" + (f"; it proves nothing: {found['problem']}" if found["problem"] else ""))
     return 0
 
 
