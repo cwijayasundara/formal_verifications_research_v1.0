@@ -1,0 +1,48 @@
+{
+  "include": [
+    "python/prooflab/*",
+    "ts/src/*",
+    "polyglot/src/*"
+  ],
+  "limits": {
+    "max-file-lines": 200,
+    "max-function-lines": 120,
+    "max-args": 6,
+    "max-cyclomatic": 35
+  },
+  "layers": [
+    {
+      "name": "core-no-simulation",
+      "from": [
+        "python/prooflab/auth.py",
+        "python/prooflab/boundary.py",
+        "python/prooflab/pricing.py",
+        "python/prooflab/pricing_legacy.py",
+        "python/prooflab/rng.py",
+        "ts/src/auth.ts",
+        "ts/src/boundary.ts",
+        "ts/src/pricing.ts",
+        "ts/src/pricingLegacy.ts",
+        "ts/src/rng.ts"
+      ],
+      "forbid": [
+        "python/prooflab/dst*",
+        "python/prooflab/fuzz*",
+        "ts/src/dst*",
+        "ts/src/fuzz*"
+      ],
+      "why": "Core modules hold the rules. Simulation, fuzzing and command-line code may import them, never the other way round."
+    },
+    {
+      "name": "cart-no-boundary",
+      "from": [
+        "polyglot/src/cart.py",
+        "polyglot/src/cart.ts"
+      ],
+      "forbid": [
+        "polyglot/src/boundary.*"
+      ],
+      "why": "The proved cart code must not depend on the unproved input checks."
+    }
+  ]
+}

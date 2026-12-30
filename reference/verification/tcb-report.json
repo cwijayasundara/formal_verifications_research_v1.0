@@ -55,15 +55,15 @@
       ],
       "trustedItems": 2,
       "trustedLoc": 29,
-      "sourceLoc": 616,
-      "trustedRatio": 0.047078
+      "sourceLoc": 598,
+      "trustedRatio": 0.048495
     }
   },
   "totals": {
     "trustedItems": 6,
     "trustedLoc": 81,
-    "sourceLoc": 1815,
-    "trustedRatio": 0.044628
+    "sourceLoc": 1797,
+    "trustedRatio": 0.045075
   },
   "items": [
     {

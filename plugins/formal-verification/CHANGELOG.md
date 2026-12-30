@@ -2,6 +2,11 @@
 
 Each release gets a new number in `.claude-plugin/plugin.json`; Claude Code only offers an update when that number changes.
 
+## 1.5.0
+
+- **`formalize-quality`** and `quality.py` check Python and TypeScript for long files and functions, too many arguments, deep branching, imports across layers and import cycles. Each finding says how to fix it. `--since` fails only on what is new or worse, exceptions need a reason and stay visible, and `--history` shows trends.
+- `test_gap.py` records which test command measured each file.
+
 ## 1.4.0
 
 - **One card for each trusted input.** `PLAN.html` shows every assumption separately, and a person accepts or rejects each one (`plan.py sign-trust`, or `apply`). A missing sign-off or a rejection caps the verdict at PARTLY PROVEN. A sign-off counts only for the wording it was given for, and does not change the plan's approval.

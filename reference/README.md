@@ -25,8 +25,8 @@ bash reference/scripts/verify-py.sh                                # Python pari
 bash reference/scripts/verify-ts.sh                                # TypeScript parity harness (npm ci first run)
 node reference/scripts/tcb-audit.mjs --check                       # multi-language TCB report check
 bash reference/scripts/cross-language-dst.sh                       # identical DST hashes across Rust/Python/TS
-python3 reference/scripts/sensors.test.py                         # maintainability sensor tests (11 tests)
-python3 reference/scripts/sensors.py run --json                    # lint thresholds + dependency rules (clean baseline)
+python3 reference/scripts/sensors.test.py                         # maintainability sensor tests (8 tests)
+python3 reference/scripts/sensors.py run --json                    # size, complexity, layer and cycle limits (clean baseline)
 python3 reference/scripts/sensors.py gap --json                    # measured coverage gap (data from scripts/test-gap.sh)
 python3 reference/scripts/sensors.py mutation-report               # query cargo-mutants outcomes
 bash reference/scripts/ci-local.sh                                 # full local CI mirror

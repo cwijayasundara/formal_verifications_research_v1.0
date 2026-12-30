@@ -106,7 +106,7 @@ Removed example tests strictly superseded by the Verus contracts + SPOTs: `coupo
 ### Maintainability sensors (demo; added 2026-12-22)
 
 Commands:
-- `python3 reference/scripts/sensors.test.py` → **11/11 passed**
+- `python3 reference/scripts/sensors.test.py` → **8/8 passed** (the limit, layer and history rules are now tested in the plugin: `scripts/tests/test_quality.py`, 29 tests)
 - `python3 reference/scripts/sensors.py run --json` → exit 0
 - `python3 reference/scripts/sensors.py gap --json` → report only, on the measured data below
 - `python3 reference/scripts/sensors.py mutation-report` → reads actual cargo-mutants `outcomes.json`
@@ -114,16 +114,18 @@ Commands:
 
 | Sensor check | Result |
 | --- | --- |
-| Lint thresholds (`reference/python/prooflab/*.py`) | **pass**, 0 findings, 0 suppressions; thresholds 200 file lines / 120 function lines / 6 args / 35 cyclomatic (current max: 183 / 110 / 4 / 30) |
-| Dependency/layer rule `core-no-simulation` | **pass**, 0 findings; core modules (`auth`, `boundary`, `pricing`, `pricing_legacy`, `rng`) do not import `prooflab.dst`/`fuzz`/CLIs |
-| Coverage gap (measured 2026-12-29) | **flagged 4/6**, 12 of 144 changes unnoticed; see "Coverage gap" below |
+| Size and complexity limits (23 Python and TypeScript files: ProofLab core and the cart pilot) | **pass**, 0 findings, 0 exceptions; limits 200 file lines / 120 function lines / 6 args / 35 branches (current max: 190 / 110 / 5 / 30) |
+| Layer rules `core-no-simulation` and `cart-no-boundary`, and import cycles | **pass**, 0 findings, in both languages |
+| Coverage gap (measured 2026-12-29) | **flagged 0/6**, 0 of 144 changes unnoticed (first run: 4/6 and 12); see "Coverage gap" below |
 | Coverage gap rules (synthetic fixture, now only for the sensor's own tests) | **flagged 1/3**: `src/mappers.ts` (statement 1.0, branch 0.75, 13/13 survivors) flagged; `src/routes.ts` (1.0, 0/8) and `src/legacy.ts` (0.4, 3/5) not flagged |
 | Cargo-mutants report (actual outcomes) | `tested=19 caught=18 missed=0 timeout=0 unviable=1`; `src/auth.rs` only; `src/pricing.rs: 0 mutants generated` (Verus macro blind spot) |
-| Sensor history/trends demo (temp history, two clean baseline runs) | run 1 `delta=none`, run 2 `delta=same`; both sensors `failures=0` → `never failed: candidate to prune` (baseline has no seeded sensor violations yet) |
+| Sensor history/trends demo (temp history) | two clean runs recorded and read back; no lasting history is kept |
 
-Sensor tests cover: baseline pass; each lint threshold with guidance; reasoned suppression visible in output; invalid suppression (`max-args` without `-- reason`) still fails with a `suppress-reason` finding; forbidden dependency import; gap flagging rules; cargo-mutants outcome categories, missed hotspots, zero-mutant files, and missing outcomes exit 1; history delta `none`/`worse`/`better` and trend flags (`never failed` / `frequently failing`).
+Extending the checks to TypeScript found two limits broken in `ts/src/dst.ts` (206 file lines, a 129-line `runSeed`). The function was split; old and new versions gave identical reports on 3,000 seeds of 150 steps.
 
-Honest scope: lint and dependency sensors analyze `reference/python/prooflab/*.py` only; the coverage-mutation gap input is a synthetic demonstration fixture modeled on the sensors article, not a ProofLab measurement; no LLM/inferential modularity review was executed; there is no durable multi-run real sensor history (two temp runs plus fixture history test the mechanics); suppressions and threshold changes are reviewable exceptions, not silent passes.
+How far to trust the TypeScript scanner: on 892 TypeScript files (this repository and installed packages, 10,773 functions), it was compared with a full JavaScript parser. Both flagged the same 278 argument and complexity findings (limits 6 and 15), with none on one side only. In 53 files the function lists differed, nearly all by one-line function types. Another 116 files were skipped because the parser could not read them.
+
+Honest scope: the limits cover 23 small files; `.tsx`, JavaScript and path aliases are not read. No AI review of design or coupling was run, and there is no lasting sensor history. Exceptions and raised limits are visible and should be reviewed.
 
 ## Phase 2 — Selective PDD-style formal verification
 
@@ -222,8 +224,8 @@ Targets are the `TRUSTED` boundary parsers (`decode_rule`, `parse_coupon_percent
 
 | Harness | Command | Result |
 | --- | --- | --- |
-| Python | `bash reference/scripts/verify-py.sh` | **21 tests pass**; Hypothesis 4 properties × 200 derandomized examples = **800 generated cases**; TLA+ trace replay **95 traces / 332 steps / 0 divergences**; DST sweep (200×100) and boundary fuzz (2,000) clean |
-| TypeScript | `bash reference/scripts/verify-ts.sh` | `tsc --noEmit` clean; **21 tests pass**; fast-check 4 properties × 200 runs (seed 42) = **800 runs**; TLA+ trace replay **95 traces / 332 steps / 0 divergences**; DST sweep (200×100) and boundary fuzz (2,000) clean |
+| Python | `bash reference/scripts/verify-py.sh` | **26 tests pass**; Hypothesis 4 properties × 200 derandomized examples = **800 generated cases**; TLA+ trace replay **95 traces / 332 steps / 0 divergences**; DST sweep (200×100) and boundary fuzz (2,000) clean |
+| TypeScript | `bash reference/scripts/verify-ts.sh` | `tsc --noEmit` clean; **26 tests pass**; fast-check 4 properties × 200 runs (seed 42) = **800 runs**; TLA+ trace replay **95 traces / 332 steps / 0 divergences**; DST sweep (200×100) and boundary fuzz (2,000) clean |
 
 In-place proofs: Python has no PDD in-place backend; TypeScript's LemmaScript is a tech preview and not installed. Both harnesses are empirical + trusted-boundary + TLA+ trace replay, and mirror the contract formula proved in Rust/Verus.
 
@@ -237,8 +239,8 @@ Commands:
 | --- | --- | --- | --- | --- |
 | Rust | 2 | 29 | 708 | 0.04096 |
 | Python | 2 | 23 | 491 | 0.046843 |
-| TypeScript | 2 | 29 | 616 | 0.047078 |
-| **Total** | **6** | **81** | **1,815** | **0.044628** |
+| TypeScript | 2 | 29 | 598 | 0.048495 |
+| **Total** | **6** | **81** | **1,797** | **0.045075** |
 
 Definitions and per-item details live in `reference/verification/tcb-report.json`. One snapshot exists; the quarterly process (`--write` + commit) records the trend.
 
@@ -284,19 +286,21 @@ Command: `bash reference/scripts/polyglot-check.sh` (Nagini 1.3.1; LemmaScript 0
 
 ## Coverage gap (2026-12-29)
 
-Command: `bash reference/scripts/test-gap.sh` (about 50 s; writes `reference/evaluation/coverage-gap.json`). It runs the Python and TypeScript suites once for line coverage, then once per small code change. It is not in CI, and a person starts it, because it repeats the full suites.
+Command: `bash reference/scripts/test-gap.sh` (about 20 s; writes `reference/evaluation/coverage-gap.json`). For each file it runs the nearest tests once for line coverage, then once per small code change: the Python suite for the Python files, and the one matching test file for each TypeScript file. It is not in CI.
 
-| File | Lines run | Changes unnoticed |
-| --- | --- | --- |
-| `python/prooflab/pricing.py` | 95% | 0 of 23 |
-| `python/prooflab/auth.py` | 97% | **4 of 26** |
-| `python/prooflab/boundary.py` | 100% | **1 of 19** |
-| `ts/src/pricing.ts` | 92% | **3 of 28** |
-| `ts/src/auth.ts` | 97% | **4 of 30** |
-| `ts/src/boundary.ts` | 100% | 0 of 18 |
+| File | Lines run | Changes unnoticed, first run | Changes unnoticed, tests added |
+| --- | --- | --- | --- |
+| `python/prooflab/pricing.py` | 100% | 0 of 23 | 0 of 23 |
+| `python/prooflab/auth.py` | 98% | 4 of 26 | 0 of 26 |
+| `python/prooflab/boundary.py` | 100% | 1 of 19 | 0 of 19 |
+| `ts/src/pricing.ts` | 100% | 3 of 28 | 0 of 28 |
+| `ts/src/auth.ts` | 98% | 4 of 30 | 0 of 30 |
+| `ts/src/boundary.ts` | 100% | 0 of 18 | 0 of 18 |
+| **Total** | | **12 of 144** | **0 of 144** |
 
-- **What the tests miss:** in both languages, a token whose expiry is exactly the largest allowed number, which error a second revoke gives, and expiring a token that is not due. Python also misses the letter `z` in a coupon code; TypeScript misses a subtotal of 0 and a negative or fractional total.
-- **Not fixed yet:** the tests are unchanged, so this is the state as found.
+- **What the first run found:** in both languages, no test covered a token whose expiry is exactly the largest allowed number, which error a second revoke gives, or expiring a token that is not due. Python also missed the letter `z` in a coupon code; TypeScript missed a subtotal of 0 and a negative or fractional total.
+- **Fixed the same day:** five tests in each language now cover these. The code was already right in every case; only the tests were missing.
+- **A stricter second run:** the first run used every test in the suite for each TypeScript change. The second uses only the matching test file, so other tests cannot hide a gap.
 - **Limits:** line coverage only, no branch coverage. Changes are to comparisons, arithmetic, and/or, and whole numbers, on lines the tests run.
 
 ## Local CI aggregation
@@ -314,5 +318,5 @@ Runs stamp tests, `verify.sh`, Python/TypeScript harnesses, DST replay/sweep, bo
 - **Verus TCB and toolchain.** Trust in Verus, Z3, Rust/rustc, `vstd`, and the pinned toolchain is assumed; the manifest only guards against edits to the verified source after verification.
 - **cargo-mutants macro blind spot.** `cargo-mutants` produced no mutants for `src/pricing.rs` because of the `verus!` macro; spec mutation and seeded defects cover that module. The one auth mutant that did not compile was classified unviable.
 - **Observe mode only.** The stamp gate ran in tests in all modes; the PR/commit gate is configured in `observe` mode in CI as required by Observe-Before-Enforce. Org-level exit gates in `docs/implementation-plan.md` are not claimed.
-- **Maintainability sensors are a narrow demo.** Lint/dependency checks cover Python `reference/python/prooflab/*.py` only; the coverage gap covers six Python and TypeScript files; no LLM inferential modularity/coupling review was run; and no durable real sensor-state history exists yet. Sensor suppressions and threshold raises are visible exceptions and should be treated as review entry points.
+- **Maintainability sensors are a narrow demo.** Limits and layer rules cover 23 small Python and TypeScript files; the coverage gap covers six Python and TypeScript files; no LLM inferential modularity/coupling review was run; and no durable real sensor-state history exists yet. Sensor suppressions and threshold raises are visible exceptions and should be treated as review entry points.
 - **Phase 3 is a demo, not production hardening.** DST runs against an in-repo token-service simulation built on the auth state machine, and fuzzing is a deterministic seeded in-repo fuzzer for the boundary parsers — no production distributed/storage service, no nightly toolchain/`cargo-fuzz` or hosted 24/7 OSS-Fuzz deployment, and no Rattle/AnTT experiments. The nightly workflow is configured but was not run on a schedule from this local environment. The Python/TypeScript ports in `reference/python` and `reference/ts` have no in-place proofs; their formal artifact is TLA+ trace replay plus mirrored verified-core contracts. In-place proofs exist only for the `reference/polyglot` pilot. TCB tracking has one snapshot, so the trend gate needs future audits.

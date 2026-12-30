@@ -228,7 +228,7 @@ def measure(root: pathlib.Path, files: list[str], commands: list[str], limit: in
             tried = list(pool.map(lambda c: try_change(root, rel, c, commands, timeout), changes(text, rel, ran, limit)))
             count = {s: sum(t["status"] == s for t in tried) for s in ("caught", "timeout", "survived", "unviable")}
             survivors += [t for t in tried if t["status"] == "survived"]
-            rows.append({"file": rel, "statement_coverage": None if share is None else round(share, 4), "branch_coverage": None,
+            rows.append({"file": rel, "commands": commands, "statement_coverage": None if share is None else round(share, 4), "branch_coverage": None,
                          "lines_not_run": missed, "mutants_total": len(tried) - count["unviable"], "mutants_survived": count["survived"],
                          "mutants_timeout": count["timeout"], "mutants_unviable": count["unviable"],
                          "gap": share is not None and share >= min_coverage and count["survived"] > 0})

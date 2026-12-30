@@ -25,6 +25,7 @@ COMMANDS = [
     "formalize-decide",
     "formalize-gate",
     "formalize-verify-skill",
+    "formalize-quality",
 ]
 AGENTS = [
     "intent-elicitor",
@@ -51,6 +52,8 @@ SCRIPTS = [
     "gate.py",
     "test_gap.py",
     "verify_skill.py",
+    "quality.py",
+    "ts_scan.py",
 ]
 
 
@@ -83,7 +86,7 @@ class PluginStructureTests(unittest.TestCase):
             self.assertIn("argument-hint:", fm, name)
             text = (PLUGIN / "commands" / f"{name}.md").read_text()
             self.assertNotIn("VERIFICATION.json", text)
-            if name not in ("formalize", "formalize-gate", "formalize-verify-skill"):
+            if name not in ("formalize", "formalize-gate", "formalize-verify-skill", "formalize-quality"):
                 self.assertIn("$name", text, name)
 
     def test_agents_exist_with_frontmatter(self):
@@ -227,7 +230,7 @@ class PluginStructureTests(unittest.TestCase):
         self.assertIn("never", decide)
         self.assertIn("Gobra", (PLUGIN / "references" / "toolchains.md").read_text())
         self.assertIn("Which layers each requirement needs", (PLUGIN / "references" / "methodology.md").read_text())
-        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.4.0")
+        self.assertEqual(json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"], "1.5.0")
         self.assertIn("## 1.2.0", (PLUGIN / "CHANGELOG.md").read_text())
 
 
