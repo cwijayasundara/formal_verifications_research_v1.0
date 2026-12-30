@@ -98,20 +98,22 @@ class EvalLayersTests(unittest.TestCase):
             self.assertIn(defect["module"], ("pricing", "auth"))
 
     def test_summarize_counts_each_layer(self):
-        def row(viable=True, v1=False, boundaries=False, examples=False, formal=False):
+        def row(viable=True, v1=False, boundaries=False, examples=False, formal=False, timeouts=0):
             return {"viable": viable, "v1_detected": v1, "boundaries_detected": boundaries,
-                    "examples_detected": examples, "formal_detected": formal, "v2_detected": v1 or formal}
+                    "examples_detected": examples, "formal_detected": formal, "v2_detected": v1 or formal,
+                    "timeouts": timeouts}
 
         summary = self.mod.summarize([
-            row(v1=True, boundaries=True),
+            row(v1=True, boundaries=True, timeouts=2),
             row(boundaries=True),
             row(examples=True, formal=True),
             row(),
-            row(viable=False),
+            row(viable=False, timeouts=1),
         ])
         self.assertEqual(summary, {
             "total": 4, "viable": 4, "unviable": 1, "v1": 1, "boundaries": 2, "empirical": 2,
             "v1_with_examples": 2, "formal": 1, "v2": 2, "v2_missed": 2,
+            "timeouts": 3,
         })
 
     def test_results_recorded_before_viable_and_boundaries_existed_still_read(self):
@@ -122,7 +124,7 @@ class EvalLayersTests(unittest.TestCase):
         ]
         summary = self.mod.summarize(old)
         for key, count in {"total": 3, "viable": 3, "v1": 1, "boundaries": 0, "empirical": 1,
-                           "v1_with_examples": 2, "formal": 1, "v2": 2, "v2_missed": 1}.items():
+                           "v1_with_examples": 2, "formal": 1, "v2": 2, "v2_missed": 1, "timeouts": 0}.items():
             self.assertEqual(summary[key], count, key)
 
     def test_a_command_that_never_ends_is_stopped_and_counts_as_failed(self):
@@ -130,7 +132,9 @@ class EvalLayersTests(unittest.TestCase):
         loop = f"'{sys.executable}' -c 'while True: pass'; true"
         started = time.monotonic()
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertNotEqual(self.mod.run_cmd(["sh", "-c", loop], pathlib.Path(tmp), pathlib.Path(tmp), 0.5), 0)
+            code = self.mod.run_cmd(["sh", "-c", loop], pathlib.Path(tmp), pathlib.Path(tmp), 0.5)
+        self.assertEqual(code, self.mod.TIMED_OUT)
+        self.assertNotEqual(code, 0)
         self.assertLess(time.monotonic() - started, 20)
 
 
@@ -174,7 +178,7 @@ class SeparateDefectFileTests(unittest.TestCase):
 
     def test_counts_only_with_real_cargo(self):
         code, text = self.run_main("--counts-only")
-        self.assertIn("2 viable, 1 unviable, 1 errors", text)
+        self.assertIn("2 viable, 1 unviable, 1 errors, 0 timeouts", text)
         self.assertIn("1/2 detected by v1 empirical", text)
         self.assertIn("1/2 by the plan's boundary cases", text)
         self.assertIn("2/2 by either", text)
@@ -214,6 +218,32 @@ class SeparateDefectFileTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertEqual(set(seen), {LIB})
 
+    def test_a_timeout_makes_the_score_unreliable(self):
+        def slow(name):
+            def cargo(cmd, cwd, target):
+                if name in cmd and (cwd / "src/lib.rs").read_text() != LIB:
+                    return self.mod.TIMED_OUT
+                return fake_cargo(cmd, cwd, target)
+            return cargo
+
+        for name, counts in (("property", "1 viable, 0 unviable"), ("build", "0 viable, 1 unviable")):
+            for extra in (["--counts-only"], []):
+                with self.subTest(name, extra=extra):
+                    self.mod.run_cmd = slow(name)
+                    code, text = self.run_main(*extra, defects=[CAUGHT_BY_V1])
+                    self.assertIn(f"{counts}, 0 errors, 1 timeouts", text)
+                    self.assertIn("score not reliable: 1 timeouts", text)
+                    self.assertEqual(code, 1)
+                    if extra:
+                        self.assert_nothing_shown(text)
+
+    def test_a_clean_suite_that_times_out_says_so(self):
+        self.mod.run_cmd = lambda cmd, cwd, target: self.mod.TIMED_OUT if "boundaries" in cmd else 0
+        code, text = self.run_main("--counts-only")
+        self.assertIn("the unchanged crate fails: boundaries (timed out after 300 s)", text)
+        self.assertNotIn("v1 (timed out", text)
+        self.assertNotEqual(code, 0)
+
     def test_an_exception_shows_no_defect(self):
         def cargo(cmd, cwd, target):
             if (cwd / "src/lib.rs").read_text() != LIB:
@@ -250,7 +280,7 @@ class SeparateDefectFileTests(unittest.TestCase):
         for name in (str(outside), "../outside.rs"):
             with self.subTest(name):
                 code, text = self.run_main("--counts-only", defects=[dict(CAUGHT_BY_V1, file=name)])
-                self.assertIn("0 viable, 0 unviable, 1 errors", text)
+                self.assertIn("0 viable, 0 unviable, 1 errors, 0 timeouts", text)
                 self.assertEqual(outside.read_text(), "n * 2")
 
     def test_a_temporary_directory_inside_the_repository_is_refused(self):

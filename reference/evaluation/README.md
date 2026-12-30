@@ -19,9 +19,9 @@ Run: `python3 reference/scripts/eval-layers.py --stage all`
 - **`--crate DIR`** scores another checkout's `reference` folder.
 - **`--counts-only`** prints counts and nothing about any single defect. A defect that cannot be applied is counted as an error.
 
-None of these three writes `layer-results.json`. With `--defects` or `--counts-only`, exit code 0 means the scoring finished without errors. It does not mean every defect was caught.
+None of these three writes `layer-results.json`. With `--defects` or `--counts-only`, exit code 0 means the scoring finished without errors and without timeouts. It does not mean every defect was caught.
 
-The unchanged crate is now tested first. If one of its suites fails, the run stops, because a broken suite would seem to catch everything. A test run is stopped after 300 seconds and counts as failed, so a defect that causes an endless loop counts as caught.
+The unchanged crate is now tested first. If one of its suites fails, the run stops, because a broken suite would seem to catch everything. A command is stopped after 300 seconds. The summary gives the number of these timeouts. With any timeout the run ends with "score not reliable", because a slow machine can look like a catch, or like a defect that does not compile. With `--defects` or `--counts-only` the exit code is then 1. A defect that causes an endless loop also ends this way.
 
 A held-out defect set lives outside this repository. Do not open it, and always use `--counts-only` with it. No score has been measured with these options yet (see `../RESULTS.md`).
 

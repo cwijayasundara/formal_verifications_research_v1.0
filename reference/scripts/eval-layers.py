@@ -12,8 +12,8 @@ baseline (v1), the boundary cases generated from the plan, and the formal layer
                  defect set, use it together with --defects.
 
 With any of the three, the results file is not written. With --defects or
---counts-only, the exit code says whether the scoring finished without errors,
-not whether every defect was caught.
+--counts-only, the exit code says whether the scoring finished without errors and
+timeouts, not whether every defect was caught.
 """
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def defective_source(crate: pathlib.Path, defect: dict) -> str:
 
 
 def summarize(results: list[dict]) -> dict:
-    """Counts over the defects that compile. Older results lack viable and boundaries_detected."""
+    """Counts over the defects that compile; timeouts over all. Older results lack some of the keys."""
     viable = [r for r in results if r.get("viable", True)]
 
     def count(*keys: str) -> int:
@@ -126,6 +126,7 @@ def summarize(results: list[dict]) -> dict:
         "formal": count("formal_detected"),
         "v2": count("v2_detected"),
         "v2_missed": len(viable) - count("v2_detected"),
+        "timeouts": sum(r.get("timeouts", 0) for r in results),
     }
 
 
@@ -184,20 +185,20 @@ def formal_cmd(module: str) -> list[str]:
 
 
 def run_clean_baseline(crate: pathlib.Path, space: Workspace, stage: str) -> dict:
-    """Whether the unchanged crate passes each suite; None for a suite that is absent or not asked for."""
+    """The exit code of each suite on the unchanged crate; None for a suite that is absent or not asked for."""
     scratch = space.scratch / "_clean"
     copy_crate(crate, scratch)
 
-    def passes(cmd: list[str], target: pathlib.Path) -> bool:
-        return run_cmd(cmd, scratch, target) == 0
+    def code(cmd: list[str], target: pathlib.Path) -> int:
+        return run_cmd(cmd, scratch, target)
 
     formal = stage != "v1"
     return {
-        "v1_pass": passes(V1_ARGS, space.eval_target),
-        "boundaries_pass": passes(BOUNDARIES_ARGS, space.eval_target) if (crate / BOUNDARIES_TEST).exists() else None,
-        "examples_pass": passes(EXAMPLES_ARGS, space.eval_target),
-        "verus_pass": passes(formal_cmd("pricing"), space.verus_target) if formal else None,
-        "trace_replay_pass": passes(formal_cmd("auth"), space.eval_target) if formal else None,
+        "v1": code(V1_ARGS, space.eval_target),
+        "boundaries": code(BOUNDARIES_ARGS, space.eval_target) if (crate / BOUNDARIES_TEST).exists() else None,
+        "examples": code(EXAMPLES_ARGS, space.eval_target),
+        "verus": code(formal_cmd("pricing"), space.verus_target) if formal else None,
+        "trace_replay": code(formal_cmd("auth"), space.eval_target) if formal else None,
     }
 
 
@@ -207,8 +208,13 @@ def score_defect(
     copy_crate(crate, scratch)
     (scratch / defect["file"]).write_text(source)
 
+    timeouts = 0
+
     def fails(cmd: list[str], target: pathlib.Path) -> bool:
-        return run_cmd(cmd, scratch, target) != 0
+        nonlocal timeouts
+        code = run_cmd(cmd, scratch, target)
+        timeouts += code == TIMED_OUT
+        return code != 0
 
     viable = not fails(BUILD_ARGS, space.eval_target)
     v1 = viable and fails(V1_ARGS, space.eval_target)
@@ -225,6 +231,7 @@ def score_defect(
         "examples_detected": examples,
         "formal_detected": formal,
         "v2_detected": v1 or formal,
+        "timeouts": timeouts,
         "description": defect["description"],
         "origin": defect["origin"],
     }
@@ -234,7 +241,8 @@ def print_result(result: dict) -> None:
     print(
         f"{result['id']} | {result['module']} | viable={result['viable']} | v1={result['v1_detected']} | "
         f"boundaries={result['boundaries_detected']} | examples={result['examples_detected']} | "
-        f"formal={result['formal_detected']} | v2={result['v2_detected']} | {result['description']}",
+        f"formal={result['formal_detected']} | v2={result['v2_detected']} | timeouts={result['timeouts']} | "
+        f"{result['description']}",
         flush=True,
     )
 
@@ -244,7 +252,10 @@ def print_summary(summary: dict, clean: dict, errors: int, stage: str) -> None:
     formal = "formal layer not run" if stage == "v1" else (
         f"{summary['v2']}/{total} detected by v2 (v1+formal), {summary['v2_missed']} missed"
     )
-    print(f"defects: {total} viable, {summary['unviable']} unviable, {errors} errors")
+    print(
+        f"defects: {total} viable, {summary['unviable']} unviable, {errors} errors, "
+        f"{summary['timeouts']} timeouts"
+    )
     print(
         f"eval summary: {summary['v1']}/{total} detected by v1 empirical, "
         f"{summary['boundaries']}/{total} by the plan's boundary cases, "
@@ -252,18 +263,25 @@ def print_summary(summary: dict, clean: dict, errors: int, stage: str) -> None:
         f"{summary['v1_with_examples']}/{total} by v1 with the pruned examples restored, {formal}"
     )
     print("clean baseline: " + " ".join(f"{name}={passed}" for name, passed in clean.items()))
+    if summary["timeouts"]:
+        # A slow machine must not look like a catch, or like a defect that does not compile.
+        print(f"score not reliable: {summary['timeouts']} timeouts")
 
 
 def evaluate(args: argparse.Namespace, space: Workspace) -> int:
     defects = load_defects(args.defects or DEFECTS_JSON)
-    clean = run_clean_baseline(args.crate, space, args.stage)
-    broken = [name.removesuffix("_pass") for name, passed in clean.items() if passed is False]
+    codes = run_clean_baseline(args.crate, space, args.stage)
+    broken = [
+        name + (f" (timed out after {TIME_LIMIT} s)" if code == TIMED_OUT else "")
+        for name, code in codes.items() if code
+    ]
     if broken:
         sys.exit(
             f"the unchanged crate fails: {', '.join(broken)}. "
             "A failing suite would score as catching every defect, so nothing was scored."
         )
 
+    clean = {f"{name}_pass": None if code is None else True for name, code in codes.items()}
     results = []
     errors = 0
     for number, defect in enumerate(defects, start=1):
@@ -288,7 +306,7 @@ def evaluate(args: argparse.Namespace, space: Workspace) -> int:
             json.dumps({"summary": summary, "defects": results, "clean_baseline": clean}, indent=2) + "\n"
         )
     if args.defects or args.counts_only:
-        return 1 if errors else 0
+        return 1 if errors or summary["timeouts"] else 0
     return 0 if summary["v2_missed"] == 0 else 1
 
 

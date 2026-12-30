@@ -26,6 +26,8 @@ jobs:
           python-version: "3.15"
       - name: Fast empirical checks (fmt, clippy, tests)
         run: bash reference/scripts/verify.sh
+      - name: Seeded evaluation unit tests (starts cargo on a made-up crate)
+        run: python3 reference/scripts/eval-layers.test.py
       - name: Python and TypeScript parity harnesses
         run: |
           bash reference/scripts/verify-py.sh
