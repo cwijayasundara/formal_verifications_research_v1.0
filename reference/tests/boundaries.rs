@@ -99,16 +99,25 @@ fn values<const N: usize>(case: &Value, names: [&str; N]) -> Option<[u64; N]> {
     Some(signed.map(i64::unsigned_abs))
 }
 
+fn requirements() -> Vec<Value> {
+    let file: Value = serde_json::from_str(CASES).expect("boundaries.json is JSON");
+    file["requirements"]
+        .as_array()
+        .expect("requirements")
+        .clone()
+}
+
 /// (symbol, case) for every "accept" or "refuse" case in the file.
 fn cases(kind: &str) -> Vec<(String, Value)> {
-    let file: Value = serde_json::from_str(CASES).expect("boundaries.json is JSON");
-    let requirements = file["requirements"].as_array().expect("requirements");
-    requirements
+    requirements()
         .iter()
         .flat_map(|r| {
             let symbol = r["symbol"].as_str().expect("symbol");
             let cases = r[kind].as_array().expect("cases");
-            cases.iter().map(|c| (symbol.to_owned(), c.clone()))
+            cases
+                .iter()
+                .map(|c| (symbol.to_owned(), c.clone()))
+                .collect::<Vec<_>>()
         })
         .collect()
 }
@@ -120,6 +129,10 @@ fn accepted_cases_match_the_formula() {
         !accepted.is_empty(),
         "boundaries.json holds no accepted cases"
     );
+    for r in requirements() {
+        let accept = r["accept"].as_array().expect("cases");
+        assert!(!accept.is_empty(), "{} has no accepted cases", r["id"]);
+    }
     for (symbol, case) in accepted {
         let call = Call::from_case(&symbol, &case).expect("an accepted case is not negative");
         assert_eq!(u128::from(call.actual()), call.expected(), "{call:?}");

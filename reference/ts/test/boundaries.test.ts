@@ -7,6 +7,7 @@ import { applyCoupon, orderTotal, shippingFee } from "../src/pricing.ts";
 
 type Case = Record<string, number>;
 interface Requirement {
+  id: string;
   symbol: string;
   accept: Case[];
   refuse: Case[];
@@ -47,6 +48,9 @@ function cases(kind: "accept" | "refuse"): { entry: Known; args: number[]; label
 test("accepted cases match the formula", () => {
   const accepted = cases("accept");
   assert.ok(accepted.length > 0, "boundaries.json holds no accepted cases");
+  for (const r of requirements) {
+    assert.ok(r.accept.length > 0, `${r.id} has no accepted cases`);
+  }
   for (const { entry, args, label } of accepted) {
     assert.equal(BigInt(entry.actual(...args)), entry.formula(...args.map(BigInt)), label);
   }

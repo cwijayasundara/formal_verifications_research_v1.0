@@ -138,8 +138,8 @@ class EvalLayersTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 20)
 
 
-class SeparateDefectFileTests(unittest.TestCase):
-    """--defects, --crate and --counts-only, on the made-up crate."""
+class MadeUpCrateTests(unittest.TestCase):
+    """The made-up crate, with every path of the script pointed away from the repository."""
 
     def setUp(self):
         self.mod = load_module()
@@ -156,6 +156,57 @@ class SeparateDefectFileTests(unittest.TestCase):
         self.mod.EXAMPLES_RS.write_text("")
         self.mod.SCRATCH_ROOT = self.root / "repository-scratch"
         self.mod.RESULTS_JSON = self.root / "layer-results.json"
+
+
+def times_out_in(mod, name):
+    """The fake cargo, except that the named command times out once a defect is in place."""
+    def cargo(cmd, cwd, target):
+        if name in cmd and (cwd / "src/lib.rs").read_text() != LIB:
+            return mod.TIMED_OUT
+        return fake_cargo(cmd, cwd, target)
+    return cargo
+
+
+class DefaultModeTests(MadeUpCrateTests):
+    """No --defects, --crate or --counts-only: the known defects, and the results file."""
+
+    def setUp(self):
+        super().setUp()
+        self.mod.REFERENCE = self.crate
+        self.mod.DEFECTS_JSON = self.root / "known.json"
+        self.mod.run_cmd = fake_cargo
+
+    def run_main(self, defects):
+        self.mod.DEFECTS_JSON.write_text(json.dumps({"defects": defects}))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = self.mod.main([])
+        return code, out.getvalue()
+
+    def test_a_complete_run_writes_the_results(self):
+        code, _ = self.run_main([CAUGHT_BY_V1])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(self.mod.RESULTS_JSON.read_text())["summary"]["v2"], 1)
+
+    def test_a_timeout_fails_the_run_and_writes_nothing(self):
+        self.mod.RESULTS_JSON.write_text("earlier results")
+        for name in ("build", "property", "boundaries", "pruned_examples", "verus"):
+            with self.subTest(name):
+                self.mod.run_cmd = times_out_in(self.mod, name)
+                code, text = self.run_main([CAUGHT_BY_V1])
+                self.assertIn("score not reliable: 1 timeouts", text)
+                self.assertEqual(code, 1)
+                self.assertEqual(self.mod.RESULTS_JSON.read_text(), "earlier results")
+
+    def test_a_known_defect_that_does_not_compile_fails_the_run_and_writes_nothing(self):
+        code, text = self.run_main([CAUGHT_BY_V1, DOES_NOT_COMPILE])
+        self.assertIn("score not complete: 1 known defects do not compile", text)
+        self.assertEqual(code, 1)
+        self.assertFalse(self.mod.RESULTS_JSON.exists())
+
+
+class SeparateDefectFileTests(MadeUpCrateTests):
+    """--defects, --crate and --counts-only, on the made-up crate."""
 
     def run_main(self, *extra, defects=DEFECTS):
         path = self.root / "made-up.json"
@@ -219,17 +270,10 @@ class SeparateDefectFileTests(unittest.TestCase):
         self.assertEqual(set(seen), {LIB})
 
     def test_a_timeout_makes_the_score_unreliable(self):
-        def slow(name):
-            def cargo(cmd, cwd, target):
-                if name in cmd and (cwd / "src/lib.rs").read_text() != LIB:
-                    return self.mod.TIMED_OUT
-                return fake_cargo(cmd, cwd, target)
-            return cargo
-
         for name, counts in (("property", "1 viable, 0 unviable"), ("build", "0 viable, 1 unviable")):
             for extra in (["--counts-only"], []):
                 with self.subTest(name, extra=extra):
-                    self.mod.run_cmd = slow(name)
+                    self.mod.run_cmd = times_out_in(self.mod, name)
                     code, text = self.run_main(*extra, defects=[CAUGHT_BY_V1])
                     self.assertIn(f"{counts}, 0 errors, 1 timeouts", text)
                     self.assertIn("score not reliable: 1 timeouts", text)

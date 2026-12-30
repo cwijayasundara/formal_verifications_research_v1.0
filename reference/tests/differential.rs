@@ -78,5 +78,8 @@ fn differential_legacy_vs_new_respects_allowlist() {
 
 #[test]
 fn legacy_oracle_does_not_use_the_new_pricing_code() {
-    assert!(!include_str!("../src/pricing_legacy.rs").contains("crate::pricing::"));
+    let source = include_str!("../src/pricing_legacy.rs");
+    for path in ["crate::", "super::"] {
+        assert!(!source.contains(path), "pricing_legacy.rs uses {path}");
+    }
 }

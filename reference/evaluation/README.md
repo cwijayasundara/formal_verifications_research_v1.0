@@ -21,7 +21,7 @@ Run: `python3 reference/scripts/eval-layers.py --stage all`
 
 None of these three writes `layer-results.json`. With `--defects` or `--counts-only`, exit code 0 means the scoring finished without errors and without timeouts. It does not mean every defect was caught.
 
-The unchanged crate is now tested first. If one of its suites fails, the run stops, because a broken suite would seem to catch everything. A command is stopped after 300 seconds. The summary gives the number of these timeouts. With any timeout the run ends with "score not reliable", because a slow machine can look like a catch, or like a defect that does not compile. With `--defects` or `--counts-only` the exit code is then 1. A defect that causes an endless loop also ends this way.
+The unchanged crate is now tested first. If one of its suites fails, the run stops, because a broken suite would seem to catch everything. A command is stopped after 300 seconds. The summary gives the number of these timeouts. With any timeout the run ends with "score not reliable" and exit code 1, because a slow machine can look like a catch, or like a defect that does not compile. This holds in every mode. Without `--defects` and `--counts-only`, a known defect that does not compile also gives exit code 1. In both cases `layer-results.json` is not written. A defect that causes an endless loop also ends this way.
 
 A held-out defect set lives outside this repository. Do not open it, and always use `--counts-only` with it. No score has been measured with these options yet (see `../RESULTS.md`).
 
@@ -76,4 +76,4 @@ Command: `python3 reference/scripts/eval-reviewer.py --out reference/evaluation/
 
 ## Layer results
 
-Output is written to `layer-results.json`. Older files without `viable` and `boundaries_detected` can still be read. The harness fails if the clean baseline fails or if any defect is missed by v2; expected-to-pass v1 detection is recorded, not hidden.
+Output is written to `layer-results.json`. Older files without `viable` and `boundaries_detected` can still be read. The harness fails if the clean baseline fails, if a command times out, if a known defect does not compile, or if any defect is missed by v2; expected-to-pass v1 detection is recorded, not hidden.

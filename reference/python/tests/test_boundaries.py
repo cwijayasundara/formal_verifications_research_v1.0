@@ -32,16 +32,21 @@ KNOWN = {
 }
 
 
+def requirements():
+    return json.loads(CASES.read_text())["requirements"]
+
+
 def cases(kind):
     """(symbol, case) for every "accept" or "refuse" case in the file."""
-    requirements = json.loads(CASES.read_text())["requirements"]
-    return [(r["symbol"], case) for r in requirements for case in r[kind]]
+    return [(r["symbol"], case) for r in requirements() for case in r[kind]]
 
 
 class BoundaryCaseTests(unittest.TestCase):
     def test_accepted_cases_match_the_formula(self):
         accepted = cases("accept")
         self.assertTrue(accepted, "boundaries.json holds no accepted cases")
+        for r in requirements():
+            self.assertTrue(r["accept"], f"{r['id']} has no accepted cases")
         for symbol, case in accepted:
             function, formula = KNOWN[symbol]
             with self.subTest(symbol=symbol, **case):

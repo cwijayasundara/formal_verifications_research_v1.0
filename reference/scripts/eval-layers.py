@@ -14,6 +14,9 @@ baseline (v1), the boundary cases generated from the plan, and the formal layer
 With any of the three, the results file is not written. With --defects or
 --counts-only, the exit code says whether the scoring finished without errors and
 timeouts, not whether every defect was caught.
+
+In every mode a timeout exits 1. Without --defects and --counts-only, a defect
+that does not compile exits 1 too. The results file is not written in either case.
 """
 from __future__ import annotations
 
@@ -301,12 +304,19 @@ def evaluate(args: argparse.Namespace, space: Workspace) -> int:
 
     summary = summarize(results)
     print_summary(summary, clean, errors, args.stage)
+    counts_are_the_result = args.defects or args.counts_only
+    if errors or summary["timeouts"]:
+        return 1
+    if summary["unviable"] and not counts_are_the_result:
+        # A known defect that does not compile tests nothing, so the total would be wrong.
+        print(f"score not complete: {summary['unviable']} known defects do not compile")
+        return 1
     if not (args.no_write or args.counts_only or args.defects or args.crate != REFERENCE):
         RESULTS_JSON.write_text(
             json.dumps({"summary": summary, "defects": results, "clean_baseline": clean}, indent=2) + "\n"
         )
-    if args.defects or args.counts_only:
-        return 1 if errors or summary["timeouts"] else 0
+    if counts_are_the_result:
+        return 0
     return 0 if summary["v2_missed"] == 0 else 1
 
 
