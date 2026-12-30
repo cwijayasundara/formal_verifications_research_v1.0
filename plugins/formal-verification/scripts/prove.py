@@ -698,8 +698,9 @@ def main() -> int:
         subprocess.run([sys.executable, str(HERE / "capture_evidence.py"), "--root", str(root), "--kind", "oracles",
                         "--timeout", str(args.timeout), "--out", str(ev / "oracles.json"), *[x for rel in sorted(plan_mod._listed(plan)) for x in ("--track", rel)],
                         "--", *shlex.split(command)], check=True)
-        if read_json(ev / "oracles.json", {}).get("exit_code") != 0:
-            break                                    # keep the failing run as the evidence
+        last = read_json(ev / "oracles.json", {})
+        if last.get("exit_code") != 0 or last.get("problem"):
+            break                                    # keep the failing run, or one that tested nothing, as the evidence
     oracles = read_json(ev / "oracles.json", {}) or {}
     config = vdir / "trust-config.json"
     extra = [p for rel in results if (p := str(pathlib.PurePosixPath(rel).with_suffix(".dfy"))) and (root / p).exists()]

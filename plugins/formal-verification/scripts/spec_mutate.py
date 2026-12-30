@@ -6,12 +6,12 @@ import argparse
 import json
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from common import tail, write_json  # noqa: E402
+from common import run_bounded, tail, write_json  # noqa: E402
+from runners import recognise  # noqa: E402
 
 IGNORE = {
     ".git", "target", "node_modules", ".venv", "venv", "dist", "build",
@@ -85,25 +85,21 @@ def main() -> int:
                 continue
             target.write_text(mutated)
             try:
-                proc = subprocess.run(
-                    command,
-                    cwd=scratch,
-                    capture_output=True,
-                    text=True,
-                    timeout=args.timeout,
-                )
-                entry["exit_code"] = proc.returncode
-                entry["output_tail"] = tail((proc.stdout or "") + (proc.stderr or ""), 1200)
-                if proc.returncode == 0:
-                    entry["status"] = "survived"
-                else:
-                    entry["status"] = "killed"
-                    entry["killer"] = "verifier"
-            except subprocess.TimeoutExpired:
-                entry["status"] = "unviable"
-                entry["reason"] = "timeout"
+                code, out, err = run_bounded(command, scratch, None, args.timeout)
             except OSError as exc:
-                entry["reason"] = str(exc)
+                code, out, err = 127, "", str(exc)
+            found = recognise(command, out + err, code)
+            entry.update(tool=found["tool"], exit_code=code, output_tail=tail(out + err, 1200))
+            if found["tool"] is None:                # what it exits with says nothing about the contract
+                entry["reason"] = found["problem"]
+            elif code == 124 and "TIMEOUT after" in err:
+                entry["reason"] = "timeout"
+            elif code == 0:
+                entry["status"] = "survived"
+            elif found["failed"]:
+                entry.update(status="killed", killer="verifier")
+            else:                                    # it did not compile, or the tool is missing
+                entry["reason"] = found["problem"] or f"{found['tool']} exited {code} without reporting a failed check"
             results.append(entry)
     finally:
         if not args.keep_scratch:
@@ -121,7 +117,7 @@ def main() -> int:
     write_json(pathlib.Path(args.out), data)
 
     for r in results:
-        print(f"{r['id']} | {r['status']} | {r['killer']} | {r['description'] or r['reason']}")
+        print(f"{r['id']} | {r['status']} | {r['killer']} | {'; '.join(filter(None, (r['description'], r['reason'])))}")
     print(
         f"spec mutation: {summary['killed']}/{summary['total']} killed, "
         f"{summary['survived']} survived, {summary['unviable']} unviable"

@@ -61,5 +61,5 @@ Never add `assume`, `admit`, `sorry`, `axiom`, `external_body`, `assume_specific
 
 - Check availability with `check_preflight.py`; never install or upgrade tools silently.
 - Pin compiler/verifier versions in the project lockfile or `PREFLIGHT.md`.
-- Record the exact command and source hashes in evidence (`capture_evidence.py`).
+- Record the exact command and source hashes in evidence (`capture_evidence.py`). It reads the tool and its counts from the output; `verdict-rules.md` lists the tools it can read. Evidence from any other tool does not count.
 - If a toolchain is unavailable, still build empirical oracles; state plainly that formal claims wait.

@@ -49,6 +49,7 @@ SCRIPTS = [
     "receipt.py",
     "status.py",
     "common.py",
+    "runners.py",
     "gate.py",
     "test_gap.py",
     "verify_skill.py",
@@ -181,7 +182,8 @@ class PluginStructureTests(unittest.TestCase):
             ]))
             digest = hashlib.sha256(source.read_bytes()).hexdigest()
             (ws / "verification/demo/evidence/proof.json").write_text(json.dumps({
-                "kind": "proof", "command": ["true"], "exit_code": 0, "errors": 0,
+                "kind": "proof", "command": ["cargo", "verus", "verify"], "exit_code": 0, "errors": 0,
+                "tool": "verus", "counts": {"passed": 1, "failed": 0, "skipped": 0},
                 "source_hashes": {"src/pricing.rs": digest},
             }))
             (ws / "verification/demo/evidence/trust.json").write_text(json.dumps({
@@ -189,7 +191,7 @@ class PluginStructureTests(unittest.TestCase):
                 "verified_sources": [{"path": "src/pricing.rs", "current_sha256": digest}],
             }))
             (ws / "verification/demo/evidence/spec_mutation.json").write_text(json.dumps({
-                "mutants": [{"id": "M1", "status": "killed"}],
+                "mutants": [{"id": "M1", "status": "killed", "tool": "verus"}],
                 "summary": {"total": 1, "killed": 1, "survived": 0, "unviable": 0, "timeout": 0},
             }))
             (ws / "verification/demo/PLAN.json").write_text(json.dumps({

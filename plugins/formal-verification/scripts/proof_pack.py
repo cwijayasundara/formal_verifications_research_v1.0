@@ -11,7 +11,11 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import md_table, read_json, sha256_file, write_json  # noqa: E402
 import plan as plan_mod  # noqa: E402
+from runners import RUNNERS, TEST_RUNNERS, recognise  # noqa: E402
 
+OLDER = "captured by an older version; run it again"
+TOOLS = {"proof": {t for t, kinds in RUNNERS.items() if "proof" in kinds}, "model_check": {"tlc"},
+         "trace_replay": TEST_RUNNERS, "oracles": TEST_RUNNERS}        # evidence kind -> the tools that can give it
 VALID_STATUS = {"proven", "tested", "trusted", "not_applicable"}
 
 
@@ -19,10 +23,30 @@ def normalize_status(value: str) -> str:
     return str(value or "").strip().lower().replace(" ", "_").replace("-", "_")
 
 
+def check_tool(kind: str, data: dict) -> list[str]:
+    """Evidence counts only when a known tool ran and reported that something passed."""
+    command, functions = data.get("command"), data.get("functions")
+    if "tool" in data:
+        tool, counts, problem = data["tool"], data.get("counts"), data.get("problem")
+    elif kind.startswith("proof.") and command and command[0] == "prove.py" and isinstance(functions, list):
+        tool, problem = "prove", "no function was proved"            # prove.py reads its verifiers itself
+        counts = {"passed": sum(f.get("status") in ("proved", "confirmed") for f in functions)}
+    else:
+        return [f"{kind} evidence was {OLDER}"]
+    if tool is None:
+        return [f"{kind} evidence: {recognise(command, '', 0)['problem'] or problem}"]
+    if str(tool) not in TOOLS[kind.split(".")[0]]:
+        return [f"{kind} evidence: {tool} cannot give {kind} evidence; use {' or '.join(sorted(TOOLS[kind.split('.')[0]]))}"]
+    counts = counts if isinstance(counts, dict) else {}
+    if counts.get("failed"):
+        return [f"{kind} evidence: {tool} reported {counts['failed']} failed"]
+    return [] if counts.get("passed") else [f"{kind} evidence: {problem or 'nothing passed'}"]
+
+
 def check_formal_file(kind: str, data: dict | None) -> list[str]:
     if not isinstance(data, dict):
         return [f"{kind} evidence missing"]
-    problems = []
+    problems = check_tool(kind, data)
     if data.get("exit_code", 1) != 0:
         problems.append(f"{kind} command exited {data.get('exit_code')}")
     if kind.split(".")[0] == "proof" and data.get("errors", 0) not in (0, None):
@@ -120,6 +144,17 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
         failures.append("spec mutation evidence missing (evidence/spec_mutation.json)")
     else:
         summary = mutation.get("summary", {})
+        killed, older = 0, False
+        for m in mutation.get("mutants", []):
+            by_prove = str(m.get("id")).startswith("PM-")            # written by prove.py, which reads its verifiers itself
+            if "tool" in m and str(m["tool"]) not in RUNNERS:
+                failures.append(f"spec mutation {m.get('id')}: {m.get('reason') or 'no known tool checked it'}")
+            elif "tool" not in m and not by_prove and m.get("status") in ("killed", "survived"):
+                older = True
+            elif m.get("status") == "killed":
+                killed += 1
+        if older:
+            failures.append(f"spec mutation evidence was {OLDER}")
         survivors = [
             m.get("id") for m in mutation.get("mutants", []) if m.get("status") == "survived"
         ]
@@ -141,7 +176,7 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
                     failures.append(f"spec mutant survived without human approval: {sid}")
         mutation_summary = {
             "total": summary.get("total", len(mutation.get("mutants", []))),
-            "killed": summary.get("killed", 0),
+            "killed": killed,
             "survived": summary.get("survived", len(survivors)),
             "unviable": summary.get("unviable", 0),
         }
@@ -183,6 +218,8 @@ def compute_evidence(verification_dir: pathlib.Path, root: pathlib.Path, base: s
 
     # "Tested" needs a captured passing test run on the current source, not a typed status.
     oracles = read_json(evidence / "oracles.json")
+    if isinstance(oracles, dict):
+        failures.extend(check_tool("oracles", oracles))
     if any(normalize_status(r.get("status")) == "tested" for r in requirements if isinstance(r, dict)) \
             if isinstance(requirements, list) else False:
         if not isinstance(oracles, dict):

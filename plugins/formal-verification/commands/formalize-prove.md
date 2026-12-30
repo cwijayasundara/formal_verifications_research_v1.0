@@ -33,6 +33,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/capture_evidence.py" \
   --track "<verified source file>" -- <verifier command...>
 ```
 
+Give the tool itself after `--`, not a shell or script around it: the counts are read from its output, and a command the plugin cannot read is **NOT PROVEN** (`${CLAUDE_PLUGIN_ROOT}/references/verdict-rules.md`, "Which tools count").
+
 Use `--kind model_check` for TLC/model-checker output and `--kind trace_replay` for replay output, writing `evidence/model_check.json` and `evidence/trace_replay.json`. If a verifier writes its own JSON summary, keep it beside the evidence and copy only values the tool reported. For a model check, capture the output showing invariant violations (if any); for replay, divergences (if any).
 
 ## 3 — Trust gate (explicit trusted base)

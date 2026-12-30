@@ -41,6 +41,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_mutate.py" \
   --out "verification/$name/evidence/spec_mutation.json"
 ```
 
+The command must be a verifier or test runner the plugin can read, run directly. Anything else, such as `grep`, proves nothing and makes the module **NOT PROVEN**.
+
 Every mutant is killed, survived, or unviable; survivors are reported, never hidden. If a survivor is claimed "equivalent" (no observable behavior change), it needs a human approver and an independent reviewer from a different model family; record that only from the person in `verification/$name/approved_equivalents.json` with `id`, `approved_by`, `reviewer_model_family`, and `reason`. The model never approves its own equivalent mutant. Re-run mutation after any spec fix.
 
 ## 4 — Human approval gate

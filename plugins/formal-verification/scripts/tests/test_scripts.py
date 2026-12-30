@@ -110,11 +110,9 @@ class ScriptTests(unittest.TestCase):
         work = self.root / "workspace"
         work.mkdir()
         (work / "a.txt").write_text("x>=y\n")
-        command = [
-            sys.executable,
-            "-c",
-            "import sys; sys.exit(0 if open('a.txt').read()=='x>=y\\n' else 1)",
-        ]
+        (work / "test_a.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+                                        "        self.assertEqual(open('a.txt').read(), 'x>=y\\n')\n")
+        command = [sys.executable, "-m", "unittest", "test_a"]
         plan = {
             "command": command,
             "mutants": [
@@ -222,7 +220,8 @@ class ScriptTests(unittest.TestCase):
         self._write_plan(self._fixture_plan(source_commit=baseline) if plan_ok else None)
         ev = self.root / "verification/demo/evidence"
         ev.mkdir(parents=True, exist_ok=True)
-        (ev / "oracles.json").write_text(json.dumps({"kind": "oracles", "exit_code": 0,
+        (ev / "oracles.json").write_text(json.dumps({"kind": "oracles", "exit_code": 0, "tool": "cargo-test",
+                                                    "counts": {"passed": 3, "failed": 0, "skipped": 0},
                                                     "source_hashes": {"src/boundary.rs": sha(src / "boundary.rs")}}))
         requirements = [
             {"id": "R1", "module": "pricing", "statement": "Coupon formula", "critical": True, "status": critical_status, "evidence": "Verus"},
@@ -232,12 +231,12 @@ class ScriptTests(unittest.TestCase):
         ]
         (ev / "requirements.json").write_text(json.dumps(requirements))
         (ev / "proof.json").write_text(json.dumps({
-            "kind": "proof", "command": "cargo verus verify", "exit_code": 0,
-            "verified": 14, "errors": 0, "source_hashes": {"src/pricing.rs": sha(source)},
+            "kind": "proof", "command": ["cargo", "verus", "verify"], "exit_code": 0,
+            "tool": "verus", "counts": {"passed": 14, "failed": 0, "skipped": 0}, "verified": 14, "errors": 0, "source_hashes": {"src/pricing.rs": sha(source)},
         }))
-        mutants = [{"id": "M1", "status": "killed", "killer": "proof", "description": "clause flip"}]
+        mutants = [{"id": "M1", "status": "killed", "killer": "proof", "tool": "verus", "description": "clause flip"}]
         if survivor:
-            mutants.append({"id": "M2", "status": "survived", "killer": "none", "description": "weak clause"})
+            mutants.append({"id": "M2", "status": "survived", "killer": "none", "tool": "verus", "description": "weak clause"})
         (ev / "spec_mutation.json").write_text(json.dumps({
             "mutants": mutants,
             "summary": {
@@ -329,9 +328,6 @@ class ScriptTests(unittest.TestCase):
         res = run("status.py", "--root", str(self.root), "--name", "demo", check=True)
         self.assertIn("/formal-verification:formalize-assess demo", res.stdout)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 # ---------------------------------------------------------------------------
@@ -1064,3 +1060,6 @@ class PlanSourceCommitTests(unittest.TestCase):
 def sha_src(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
+
+if __name__ == "__main__":
+    unittest.main()

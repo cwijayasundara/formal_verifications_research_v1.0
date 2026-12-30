@@ -4,6 +4,7 @@
 
 ## Inputs
 
+- Every captured run (`proof`, `model_check`, `trace_replay`, `oracles`) carries `tool` and `counts` (`passed`, `failed`, `skipped`), which `capture_evidence.py` reads from the tool's own output. See "Which tools count" below.
 - `evidence/requirements.json`: non-empty list of `{id, module, statement, critical, status, evidence, notes}`. `status` must be `proven`, `tested`, `trusted`, or `not_applicable`.
 - `evidence/proof.json` (kind `proof`): captured verifier run with `exit_code`, optional `errors`, `source_hashes`.
 - `evidence/proof.python.json`, `evidence/proof.typescript.json`: written by `prove.py`; also carry per-function `status` and the proof's `assumptions`.
@@ -13,7 +14,7 @@
 - `evidence/model_check.json` (kind `model_check`): captured TLC/model checker run with `exit_code`, optional `violations`, `source_hashes`.
 - `evidence/trace_replay.json` (kind `trace_replay`): captured replay run with `exit_code`, optional `divergences`, `source_hashes`.
 - `evidence/trust.json`: output of `trust_gate.py` with `ok`, `escapes`, `trusted_boundaries`, `verified_sources`, `findings`.
-- `evidence/spec_mutation.json`: output of `spec_mutate.py` with `mutants` and `summary`.
+- `evidence/spec_mutation.json`: output of `spec_mutate.py` with `mutants` (each with the `tool` that checked it) and `summary`.
 - `PLAN.json`: the plan (`plan.py validate`), its approvals and independent reviews. A module without a plan is **NOT PROVEN** (plugin 1.1.0).
 - Optional `approved_equivalents.json`: list of `{id, approved_by, reviewer_model_family, reason}`. Only a person may add entries here.
 
@@ -34,6 +35,19 @@
 12. A `prove` entrypoint in Python or TypeScript has no function reported `proved` or `confirmed`.
 13. A worked example fails on the code; a settled example is not provable from the contract; or a rejected option's example is not refuted.
 14. A requirement is `tested` without a passing, current `oracles.json`; or spec mutation killed nothing.
+15. Captured evidence names no tool the plugin can read, names one that cannot give that kind of evidence, or reports a failure or nothing passed: no tests ran, every test was skipped, no function was verified, no states were checked. A mutant checked by such a command also fails.
+16. Evidence was captured by an older version, which did not record the tool. Run it again.
+
+## Which tools count
+
+| Evidence | Tools |
+| --- | --- |
+| `proof` | Verus (`cargo verus`, `verus`), `prove.py` |
+| `model_check` | TLC (`java -jar tla2tools.jar`, `java -cp ... tlc2.TLC`, `tlc`) |
+| `trace_replay`, `oracles` | `pytest`, `python3 -m unittest`, `node --test`, `cargo test`, `playwright test` |
+| spec mutation | any of these |
+
+Run the tool directly. A shell or script around it (`sh -c`, `bash run.sh`, `npm test`), `true`, `echo`, `cat` or `grep` never counts, whatever it prints. Output of other verifiers (Kani, Dafny, Quint, Apalache) cannot be read yet, so it does not count.
 
 ## PARTLY PROVEN (no NOT PROVEN failures, but any)
 
@@ -55,5 +69,6 @@ All gates are clean; every critical requirement is `proven`; non-critical requir
 ## Freshness and honesty
 
 - `capture_evidence.py` records source hashes when the command ran. Editing a verified source after capturing evidence makes the evidence stale and therefore **NOT PROVEN**.
+- An agent with a shell can still forge a local file. The local verdict keeps honest work honest; the run in CI is the real gate.
 - Zero tests executed, skipped-only suites, or hand-typed counts do not satisfy evidence. Re-run from clean with `formalize-verify`.
 - The overall verdict is the worst module verdict (`NOT PROVEN` < `PARTLY PROVEN` < `PROVEN`).

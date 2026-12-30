@@ -11,6 +11,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import run_bounded, sha256_file, tail, write_json  # noqa: E402
+from runners import recognise  # noqa: E402
 
 KINDS = ["oracles", "proof", "model_check", "trace_replay", "mutation"]
 
@@ -75,12 +76,16 @@ def main() -> int:
         stderr = str(exc)
     duration = round(time.monotonic() - started, 3)
 
+    found = recognise(command, stdout + stderr, exit_code)
     data = {
         "kind": args.kind,
         "command": command,
         "root": ".",                                  # evidence is often published: keep local paths out
         "exit_code": exit_code,
         "duration_sec": duration,
+        "tool": found["tool"],
+        "counts": {k: found[k] for k in ("passed", "failed", "skipped")},
+        "problem": found["problem"],
         "stdout_tail": tail(stdout.replace(str(root), ".")),
         "stderr_tail": tail(stderr.replace(str(root), ".")),
         "source_hashes": source_hashes,
@@ -88,7 +93,7 @@ def main() -> int:
         "note": note,
     }
     write_json(out, data)
-    print(f"captured {args.kind} -> {out} (exit {exit_code}, {duration}s)")
+    print(f"captured {args.kind} -> {out} (exit {exit_code}, {duration}s)" + (f"; it proves nothing: {found['problem']}" if found["problem"] else ""))
     return 0
 
 
