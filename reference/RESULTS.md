@@ -305,7 +305,7 @@ Command: `bash reference/scripts/test-gap.sh` (about 20 s; writes `reference/eva
 
 ## Stronger empirical tests (2026-12-30)
 
-The empirical tests changed. **Their new scores are not yet measured.** The figures above are from earlier runs and stay as they were.
+The empirical tests changed. **On 12 held-out defects they now catch 11, up from 10. On the 12 known defects they catch 10, up from 8.** The figures above are from earlier runs and stay as they were.
 
 ### What changed
 
@@ -323,9 +323,9 @@ Both were in `parse_u64`, the Python number parser. Rust was right in both cases
 - It accepted a number followed by a newline.
 - It raised an exception on numbers of more than 4300 digits, instead of refusing them.
 
-### Not yet measured
+### Measured results
 
-The author starts these runs. Before the first one: `git worktree add ../prooflab-before main`.
+The author started these runs on 2026-12-30. Before the first one: `git worktree add ../prooflab-before main`.
 
 ```bash
 python3 reference/scripts/eval-layers.py --stage v1 --counts-only --defects ~/.prooflab/holdout-defects.json --crate ../prooflab-before/reference
@@ -336,17 +336,26 @@ bash reference/scripts/ci-local.sh
 
 | Measurement | Command | Result |
 | --- | --- | --- |
-| Held-out defects, before the changes | first | not yet measured |
-| Held-out defects, after the changes | second | not yet measured |
+| Held-out defects, before the changes | first | **10/12** by either (v1 10, no boundary cases on `main`) |
+| Held-out defects, after the changes | second | **11/12** by either (v1 11, boundary cases 6) |
 | Coverage gap (both `boundary` files changed since the last run) | third | **2 of 167** changes unnoticed, in 1 of 6 files. Both are harmless, see below |
-| The 12 known defects, run again | fourth | not yet measured |
-| Seconds per CI step | fourth | not yet measured |
+| The 12 known defects, run again | fourth | **10/12** by either (v1 9, boundary cases 6); **12/12** with the formal layer. Earlier: 8/12 and 12/12 |
+| Seconds per CI step | fourth | Slowest: seeded defects 146 s, spec mutation 102 s, polyglot proofs 62 s, code mutation 38 s, plugin tests 37 s |
 
 The two unnoticed changes are in the trim loop of `ts/src/boundary.ts` (`<` to `<=` and `>` to `>=`). They matter only when both ends of the text meet, and the trimmed text is the same either way. We compared all strings of up to 6 characters over a small alphabet and found no difference. So no test can notice them. The earlier figure was 0 of 144.
 
-The first `ci-local.sh` run on 2026-12-30 stopped at `plan-pilot.test.py`, because the pricing plan was not approved. The known-defect run comes after that step, so it has no result yet.
+The first `ci-local.sh` run on 2026-12-30 stopped at `plan-pilot.test.py`, because the pricing plan was not approved. After the approval, the full run ended with `ci-local: ok`.
 
-How to read them when they arrive:
+With the pruned examples restored, v1 catches 11/12 held-out defects both before and after. All runs had 12 viable defects, 0 errors and 0 timeouts.
+
+What the results show:
+
+- **The held-out gain is one defect.** That is weak evidence, for the reasons below.
+- **The boundary cases did not add a held-out catch.** They catch 6, but v1 alone already reaches 11. The likely cause of the gain is the independent legacy oracle. The counts cannot prove that.
+- **On the known defects, both changes helped.** v1 now catches `P1`. Only the boundary cases catch `P4`.
+- **The auth tests are the gap that is left.** The empirical tests still miss `A1` and `A6`; trace replay catches both. The boundary cases test only pricing and catch 6 held-out defects, which is all of the pricing half. So the held-out defect that is still missed is an auth defect.
+
+How to read them:
 
 - **The known defects were used to design these changes.** A better score on them proves little. The held-out defects are the fair test: whoever changed the tests has not seen them.
 - **Compare "by either" with "by either".** Use that count from both runs. It is v1 or the plan's boundary cases. `main` has no boundary cases, so there it equals v1.
@@ -360,7 +369,7 @@ How to read them when they arrive:
 | --- | --- | --- | --- |
 | Rust tests | 32 | **40** | `verify.sh` |
 | Python tests | 26 | **37** | `verify-py.sh` |
-| TypeScript tests | 26 | **36** | counted in the test files; the full suite was not run |
+| TypeScript tests | 26 | **36** | `verify-ts.sh` |
 | Plugin script tests | 135 | **217** | `unittest discover`; earlier figure from the README on `main` |
 | Plugin structure tests | 10 | **11** | `test_plugin.py`; earlier figure from the README on `main` |
 | Checklist items | 12 | **13** | `checklist.json` |
@@ -384,7 +393,7 @@ Verus still reports 14 verified, 0 errors.
 ### Open items for the author
 
 - **Done 2026-12-30:** the author approved the pricing plan with its input limits, and signed off the new trusted function, `parse_subtotal_cents`. Claude recorded both on the author's instruction.
-- **Still to do:** the held-out runs and a full `ci-local.sh` run.
+- **Done 2026-12-30:** the held-out runs and a full `ci-local.sh` run.
 
 ## Local CI aggregation
 
