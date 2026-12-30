@@ -1,6 +1,8 @@
 //! Every case generated from the approved plan's input limits (boundaries.json),
 //! checked against a formula written out here rather than taken from the library.
 
+use std::any::Any;
+use std::io::Write;
 use std::panic::catch_unwind;
 
 use prooflab::pricing::{apply_coupon, order_total, shipping_fee};
@@ -55,6 +57,17 @@ impl Call {
         }
     }
 
+    /// The message of the limit assertion that must refuse this call.
+    fn refusal(self) -> &'static str {
+        match self {
+            Call::Coupon(s, _) | Call::Total(s, _) if s > 100_000_000_000 => {
+                "subtotal exceeds supported maximum"
+            }
+            Call::Coupon(_, p) | Call::Total(_, p) if p > 100 => "coupon percent must be <= 100",
+            _ => panic!("{self:?} is inside every limit the library asserts"),
+        }
+    }
+
     fn expected(self) -> u128 {
         match self {
             Call::Coupon(s, p) => payable(s, p),
@@ -62,6 +75,13 @@ impl Call {
             Call::Total(s, p) => payable(s, p) + fee(payable(s, p)),
         }
     }
+}
+
+fn panic_message(payload: &(dyn Any + Send)) -> Option<&str> {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
 }
 
 fn values<const N: usize>(case: &Value, names: [&str; N]) -> Option<[u64; N]> {
@@ -113,17 +133,24 @@ fn refused_cases_panic() {
         !refused.is_empty(),
         "boundaries.json holds no refused cases"
     );
+    let mut checked = 0;
     let mut skipped = 0;
     for (symbol, case) in refused {
-        match Call::from_case(&symbol, &case) {
-            Some(call) => assert!(
-                catch_unwind(|| call.actual()).is_err(),
-                "{call:?} was not refused"
-            ),
-            None => skipped += 1,
-        }
+        let Some(call) = Call::from_case(&symbol, &case) else {
+            skipped += 1;
+            continue;
+        };
+        let expected = call.refusal();
+        let payload = catch_unwind(|| call.actual()).expect_err("a refused case must panic");
+        assert_eq!(panic_message(payload.as_ref()), Some(expected), "{call:?}");
+        checked += 1;
     }
-    println!("skipped {skipped} refused cases with negative values, which u64 cannot hold");
+    assert!(checked > 0, "no refused case could be checked");
+    // written to stderr directly, which cargo test does not capture
+    let note = format!("boundaries: skipped {skipped} refused cases with negative values\n");
+    std::io::stderr()
+        .write_all(note.as_bytes())
+        .expect("stderr is writable");
 }
 
 #[test]
