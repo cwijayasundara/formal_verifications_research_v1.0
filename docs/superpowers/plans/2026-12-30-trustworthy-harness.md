@@ -15,7 +15,7 @@
 - All work is in `plugins/formal-verification`. Do not touch `reference/` except a file that a changed plugin interface breaks. No new tests for the sample app.
 - Standard library only. Python 3.12 or later. No network. No installs.
 - `PLAN.json` stays `plan/v1`. New keys are optional and enter `plan_hash` only when present, so existing approvals keep their hash. Every existing plugin test keeps passing unless this plan says the behaviour changes.
-- New tests: `plugins/formal-verification/scripts/tests/test_<module>.py`, `unittest`, run with `python3 <file>`. Tests that need a missing tool use a recorded sample of its real output; never skip.
+- New tests: `plugins/formal-verification/scripts/tests/test_<module>.py`, `unittest`. The full suite is `python3 -m unittest discover -s plugins/formal-verification/scripts/tests -p "test_*.py"` and then `python3 plugins/formal-verification/tests/test_plugin.py`. "Run every plugin test file" means this. (`test_scripts.py` calls `unittest.main()` halfway down, so running it directly misses most of it; Task 1 moves that call to the end.) Tests that need a missing tool use a recorded sample of its real output; never skip.
 - Fail closed: anything a script cannot read, recognise or run is a failure with a plain reason, never a pass.
 - Messages a person sees are short plain English and say what to do next.
 - Never run: `npm test`, `npm run e2e`, `npm run eval`, `verify-ts.sh`, `test-gap.sh`, `eval-layers.py`, `eval-reviewer.py`, `ci-local.sh`. Never open `~/.prooflab`.
@@ -79,7 +79,7 @@
 A test file is one with a `test`, `tests`, `e2e` or `spec` directory in its path, or named `test_*`, `*_test.*`, `*.test.*`, `*.spec.*` or `conftest.py`. Paths are resolved first, so `..` and symlinks do not get round it. Bash cannot be read fully, so after each Bash call `PostToolUse` compares locked files with the lock and returns a `block` decision naming the changed file. A denial says who owns the file and what to do. A guard error never stops other work: exit 1 with a message; `verify.py` still catches the change.
 
 - [ ] Failing tests: an agent runs `plan.py approve` (denied); Claude's own Skill call cannot start the command (frontmatter test); stale code; plan edited after approval; two invented reviewers and a CLI approval cannot reach `PROVEN`; every row of the table, with relative, `..` and symlinked paths.
-- [ ] `proof_pack.py`: an approval that is not `is_typed` and not attested by a GitHub review caps the verdict at `PARTLY PROVEN`. A review counts only when it is also a GitHub review or was recorded by `review` evidence with a transcript; otherwise reviewers are shown as "claimed" and do not count.
+- [ ] `proof_pack.py`: an approval that is not `is_typed` and not attested by a GitHub review caps the verdict at `PARTLY PROVEN`. A review recorded with `record-review` is only typed text, so it is shown as "claimed" and does not count as independent: the two-family condition is then unmet and caps the verdict at `PARTLY PROVEN`. A GitHub review that attests the approver (`review_identity`) meets it.
 - [ ] Update existing tests that relied on a plain CLI approval to write the log in a temporary `HOME`.
 - [ ] Run every plugin test file; commit.
 
@@ -88,7 +88,7 @@ A test file is one with a `test`, `tests`, `e2e` or `spec` directory in its path
 **Files:** Create `scripts/plan_build.py`, `scripts/tests/test_plan_build.py`. Modify `scripts/plan.py`, `scripts/plan_html.py`.
 
 **Interfaces, produces:** a plan with `"profile":"build"` has the rules below. Other plans are unchanged.
-- Requirement keys: `risk` (`low`, `medium`, `high`); `checks` (evidence kinds, at least one); `examples` (at least one `{"given","when","then"}`, all text); optional `stateful` `{"actors":[..],"actions":[..],"invariants":[..],"bounds":str}`; optional `ui`: true. `disposition` stays: `prove` when `checks` has `proof`, otherwise `test`.
+- Requirement keys: `risk` (`low`, `medium`, `high`); `checks` (evidence kinds, at least one); `examples` (at least one `{"given","when","then"}`, all text); optional `stateful` `{"actors":[..],"actions":[..],"invariants":[..],"bounds":str}`; optional `ui`: true; optional `existing`: true (the behaviour is already there, so its tests may pass before the build). `disposition` stays: `prove` when `checks` has `proof`, otherwise `test`.
 - `request` at the top level: the person's words, unchanged.
 - `findings(plan) -> list[str]`: missing or invalid keys; high risk without at least one of `property`, `stateful`, `model`, `proof`; `stateful` without `stateful` or `model` in `checks`, or with fewer than two actors unless `bounds` says why one is enough; `ui` without `browser`; integer `inputs` without `property` or `example`.
 - `blocking(plan) -> list[str]`: every open or reopened decision, whether or not a requirement cites it.
