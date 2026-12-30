@@ -5,8 +5,10 @@
 //! can be replayed deterministically.
 
 use crate::boundary::{
-    decode_rule, encode_rule, normalize_coupon_code, parse_coupon_percent, PriceRule,
+    decode_rule, encode_rule, normalize_coupon_code, parse_coupon_percent, parse_subtotal_cents,
+    PriceRule,
 };
+use crate::pricing::MAX_SUBTOTAL_CENTS;
 use crate::rng::SplitMix64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,9 +97,38 @@ fn check_normalize(raw: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn check_parse_subtotal_cents(raw: &str) -> Result<(), String> {
+    // Worked out digit by digit, so it shares no parser with the code under test.
+    let text = raw.trim_matches([' ', '\t', '\r', '\n']);
+    let digits = text.strip_prefix('+').unwrap_or(text);
+    let significant = digits.trim_start_matches('0');
+    // The length bound keeps the sum below from overflowing.
+    let expected = if digits.is_empty()
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+        || significant.len() > 12
+    {
+        None
+    } else {
+        Some(
+            significant
+                .bytes()
+                .fold(0u64, |v, b| v * 10 + u64::from(b - b'0')),
+        )
+        .filter(|&v| v <= MAX_SUBTOTAL_CENTS)
+    };
+    let actual = parse_subtotal_cents(raw);
+    if actual != expected {
+        return Err(format!(
+            "parse_subtotal_cents({raw:?}) = {actual:?}, expected {expected:?}"
+        ));
+    }
+    Ok(())
+}
+
 fn check_all(raw: &str) -> Result<(), String> {
     check_decode_rule(raw)?;
     check_parse_coupon_percent(raw)?;
+    check_parse_subtotal_cents(raw)?;
     check_normalize(raw)
 }
 

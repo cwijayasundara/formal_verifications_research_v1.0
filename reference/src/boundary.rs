@@ -2,6 +2,8 @@
 //! These functions sit outside the verified arithmetic core and are covered by
 //! empirical tests named in their `TRUSTED-TEST` annotations.
 
+use crate::pricing::MAX_SUBTOTAL_CENTS;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PriceRule {
     pub threshold_cents: u64,
@@ -42,6 +44,19 @@ pub fn parse_coupon_percent(raw: &str) -> Option<u64> {
     let percent = digits.parse::<u64>().ok()?;
     if percent <= 100 {
         Some(percent)
+    } else {
+        None
+    }
+}
+
+// TRUSTED: subtotal arrives as untrusted text; the boundary refuses values above the supported maximum before the verified core runs
+// TRUSTED-TEST: tests/trusted_boundary.rs::parse_subtotal_cents_accepts_only_the_supported_range
+pub fn parse_subtotal_cents(raw: &str) -> Option<u64> {
+    // Trims exactly space, tab, CR and LF: the built-in trims differ between Rust, Python and JavaScript.
+    let trimmed = raw.trim_matches([' ', '\t', '\r', '\n']);
+    let cents = trimmed.parse::<u64>().ok()?;
+    if cents <= MAX_SUBTOTAL_CENTS {
+        Some(cents)
     } else {
         None
     }

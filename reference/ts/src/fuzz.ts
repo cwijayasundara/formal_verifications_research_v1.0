@@ -3,9 +3,11 @@ import {
   encodeRule,
   normalizeCouponCode,
   parseCouponPercent,
+  parseSubtotalCents,
   parseU64,
   type PriceRule,
 } from "./boundary.ts";
+import { MAX_SUBTOTAL_CENTS } from "./pricing.ts";
 import { SplitMix64 } from "./rng.ts";
 
 const ALPHABET = "0123456789:%".split("");
@@ -85,8 +87,32 @@ function checkNormalize(raw: string): string | null {
   return null;
 }
 
+function checkParseSubtotalCents(raw: string): string | null {
+  // Worked out without parseU64, so it shares no parser with the code under test.
+  const text = /^[ \t\r\n]*([^]*?)[ \t\r\n]*$/.exec(raw)![1];
+  const digits = text.startsWith("+") ? text.slice(1) : text;
+  const significant = digits.replace(/^0+/, "");
+  let expected: bigint | null = null;
+  if (/^[0-9]+$/.test(digits) && significant.length <= 12) {
+    const value = BigInt(`0${significant}`);
+    if (value <= BigInt(MAX_SUBTOTAL_CENTS)) {
+      expected = value;
+    }
+  }
+  const actual = parseSubtotalCents(raw);
+  if (actual !== expected) {
+    return `parse_subtotal_cents(${JSON.stringify(raw)}) = ${String(actual)}, expected ${String(expected)}`;
+  }
+  return null;
+}
+
 function checkAll(raw: string): string | null {
-  return checkDecodeRule(raw) ?? checkParseCouponPercent(raw) ?? checkNormalize(raw);
+  return (
+    checkDecodeRule(raw) ??
+    checkParseCouponPercent(raw) ??
+    checkParseSubtotalCents(raw) ??
+    checkNormalize(raw)
+  );
 }
 
 function shrink(input: string): string {

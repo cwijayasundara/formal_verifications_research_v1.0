@@ -5,6 +5,8 @@ import {
   encodeRule,
   normalizeCouponCode,
   parseCouponPercent,
+  parseSubtotalCents,
+  parseU64,
   type PriceRule,
 } from "../src/boundary.ts";
 
@@ -41,6 +43,38 @@ function parse_coupon_percent_accepts_values_in_range(): void {
   }
 }
 test("parse_coupon_percent accepts values in range", parse_coupon_percent_accepts_values_in_range);
+
+function parse_subtotal_cents_accepts_only_the_supported_range(): void {
+  assert.equal(parseSubtotalCents("0"), 0n);
+  assert.equal(parseSubtotalCents("100000000000"), 100000000000n);
+  assert.equal(parseSubtotalCents(" 5000\n"), 5000n);
+  assert.equal(parseSubtotalCents("\t\r\n 5 \t\r\n"), 5n);
+  assert.equal(parseSubtotalCents("+5"), 5n);
+  assert.equal(parseSubtotalCents("0".repeat(5000) + "5"), 5n);
+  for (const bad of [
+    "100000000001",
+    "-1",
+    "",
+    " ",
+    "1.5",
+    "1_000",
+    "abc",
+    "18446744073709551616",
+    // Not trimmed: each language's built-in trim treats some of these differently.
+    "\u{85}5",
+    "\u{1c}5",
+    "\u{feff}5",
+    "9".repeat(5000),
+  ]) {
+    assert.equal(parseSubtotalCents(bad), null, `input ${JSON.stringify(bad)}`);
+  }
+}
+test("parse_subtotal_cents accepts only the supported range", parse_subtotal_cents_accepts_only_the_supported_range);
+
+test("parse_u64 refuses 5000 nines and reads past 5000 zeros", () => {
+  assert.equal(parseU64("9".repeat(5000)), null);
+  assert.equal(parseU64("0".repeat(5000) + "5"), 5n);
+});
 
 test("encode/decode round trip", () => {
   const rules: PriceRule[] = [
