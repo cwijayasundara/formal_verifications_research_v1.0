@@ -142,6 +142,23 @@ A `property` or `stateful` check needs a file that uses Hypothesis, fast-check, 
 - **Every requirement needs a test that compares a result.** A test that only stops with an error when the code is wrong does not count.
 - **A lock covers the whole `tests` folder,** because a helper can change what a test means. When a second plan adds tests there, lock the first plan again with that as the reason.
 
+## Removing a test
+
+Tests may change after the lock, with a reason. The full check then makes sure that nothing they noticed is lost. It takes the tests of every earlier lock for the same plan from git, runs them on today's code, and gives them each small change that today's tests do not notice. In CI it does the same from the pull request's history.
+
+| What it finds | Result |
+| --- | --- |
+| The old tests notice a change that today's do not | `NOT VERIFIED`, and the result names each such change. Put the test back, or add one that notices the change, and lock again |
+| Everything the old tests noticed is still noticed, as when a duplicate is removed | no effect on the result |
+| An old test fails on today's code, for example because it contradicted the plan | `PARTLY VERIFIED`: that test is not compared, and a person must read the reason. The other old tests are compared |
+| Git does not have the old tests, or a `.tla` or `.cfg` file of a model changed | `PARTLY VERIFIED`: a person must compare them |
+| The old tests were locked for another version of the plan | not compared, only noted |
+
+- **Commit right after each lock.** A lock that was replaced before it was committed cannot be compared any more. Merging with squash also drops the earlier locks from the history.
+- **A test that names no requirement of the plan** is noted. Put the requirement's id in its name, or remove it.
+- **Limits:** in a file with more small changes than the check tries (40, or 12 for a page), a lost catch can be among the rest. The result says when that is possible. Whole functions are also emptied here, so a dropped check of a text is seen too.
+- **Time:** each earlier lock with other tests costs two runs of its tests, and one more for each change that today's tests miss.
+
 ## The check in CI
 
 A local result can be changed by hand. This workflow runs the same check on a pull request and also needs a GitHub review by the person who approved the plan. `verification/approvers.json` on the branch the pull request goes into says which GitHub login belongs to which name.

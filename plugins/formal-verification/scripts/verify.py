@@ -32,6 +32,7 @@ from decimal import Decimal
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import approve  # noqa: E402
 import guard  # noqa: E402
+import lean  # noqa: E402
 import page_strength  # noqa: E402
 import plan as core  # noqa: E402
 import plan_build  # noqa: E402
@@ -696,6 +697,8 @@ def lock(root: pathlib.Path, name: str, reason: str, timeout: float) -> int:
     for rid, r in red.items():
         print(f"- {rid}: {len(r['failed'])} failed, as they should before the code exists" if r["failed"] else f"- {rid}: already works, {r['passed']} passed")
     print(f"Commit the tests and verification/{name}/LOCK.json now, before any code is written.")
+    if old:
+        print("The full check runs the tests of every earlier lock for this plan too. A change to the code that they notice and these do not is a failure.")
     return 0
 
 
@@ -789,6 +792,7 @@ class Strength:
         self.caught = {r["id"]: 0 for r in self.reqs}                  # by a failed check of a result
         self.crashed = dict(self.caught)                               # by a test that only stopped with an error
         self.rows, self.unnoticed, self.failures, self.unsure, self.notes, self.idle = [], [], [], [], [], []
+        self.tried, self.hits, self.functions = [], {}, {}             # every change with what it did, and what the tests ran
 
     def files_of(self, r: dict) -> list[str]:
         return [f for f in dict.fromkeys(r["files"]) if f in self.files]
@@ -864,7 +868,7 @@ class Strength:
             self.failures += [f"{f}: no check of kind {', '.join(runners.TESTS)} can show whether tests notice a change in it. Add one" for f in files]
             return
         try:
-            hits, functions = self.coverage(files)
+            hits, functions = self.hits, self.functions = self.coverage(files)
         except (SystemExit, CopyError, OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             self.failures.append(f"test strength could not be measured: {exc}")
             return
@@ -914,11 +918,9 @@ class Strength:
         for start, end, new, label, line in changes:
             state = (self.page_attempt if page else self.attempt)(rel, text[:start] + new + text[end:])
             count[state] += 1
+            self.tried.append({**self.described(rel, text, (start, end, new, label, line), page), "state": state})
             if state == "survived":
-                old = " ".join(text[start:end].split())
-                what = (old if len(old) <= 80 else old[:77] + "...") if page and label else f"{text[start:end]} becomes {new}"
-                self.unnoticed.append({"file": rel, "line": line, "change": f"{label + ', ' if label else ''}line {line}: {what}",
-                                       "source": text.splitlines()[line - 1].strip()[:120]})
+                self.unnoticed.append(shown(self.tried[-1]))
         tried = count["caught"] + count["survived"]
         share = count["caught"] / tried if tried else None
         self.rows.append({"file": rel, "tried": tried, "caught": count["caught"], "stopped": count["stopped"], "strength": None if share is None else round(share, 4),
@@ -932,6 +934,34 @@ class Strength:
             self.unsure.append(f"{rel}: {count['stopped']} of {tried + count['stopped']} small changes to the page only stopped the browser tests, which shows nothing. "
                                "Check with expect that a control is there before using it")
         return tried
+
+    @staticmethod
+    def described(rel: str, text: str, change: tuple, page: bool = False) -> dict:
+        """A change as the result shows it, with where it is and the whole changed text."""
+        start, end, new, label, line = change
+        old = " ".join(text[start:end].split())
+        what = (old if len(old) <= 80 else old[:77] + "...") if page and label else f"{text[start:end]} becomes {new}"
+        return {"file": rel, "line": line, "change": f"{label + ', ' if label else ''}line {line}: {what}", "source": text.splitlines()[line - 1].strip()[:120],
+                "at": start, "page": page, "text": text[:start] + new + text[end:]}
+
+    def missed(self) -> list[dict]:
+        """Everything today's tests do not notice: changes tried in vain, changes on lines they do not run, and whole
+        functions, for results such as text that hold nothing small to change."""
+        out = [c for c in self.tried if c["state"] in ("survived", "stopped")]
+        for rel, ran in self.hits.items():
+            text, ran = (self.root / rel).read_text(), ran or set()
+            rest = set(range(1, text.count("\n") + 2)) - ran - (main_lines(text) if rel.endswith(".py") else set())
+            out += [{**c, "state": "not run"} for change in test_gap.changes(text, rel, rest, MOST) for c in [self.described(rel, text, change)] if self.viable(rel, c["text"])]
+            caught = {c["line"] for c in self.tried if c["file"] == rel and c["state"] == "caught" and not c["page"]}
+            for f in self.functions.get(rel, []):
+                new = None if caught & set(range(f["line"], f["end"] + 1)) else emptied(rel, text, f)
+                if new is None or new == text or not self.viable(rel, new):
+                    continue
+                state = self.attempt(rel, new) if f["called"] else "not run"
+                if state != "caught":
+                    out.append({"file": rel, "line": f["line"], "change": f"line {f['line']}: take out what {f['name'] or 'this function'} does",
+                                "source": text.splitlines()[f["line"] - 1].strip()[:120], "at": -1, "page": False, "text": new, "state": state})
+        return out
 
     def measure_pages(self) -> None:
         """Change the pages of each requirement with "ui": true, and see whether its browser tests notice."""
@@ -978,6 +1008,45 @@ class Strength:
             self.unsure.append(f"{r['id']}: its files hold no function to change, so nothing shows how strong its tests are")
 
 
+def shown(change: dict) -> dict:
+    return {k: change[k] for k in ("file", "line", "change", "source")}
+
+
+def compare(root: pathlib.Path, name: str, lock: dict, power: Strength) -> tuple[list[dict], list[str], list[str], list[str]]:
+    """What the tests of earlier locks notice and today's do not: (the lost catches, what is wrong, what is not certain, notes)."""
+    pick, unsure, notes = lean.earlier(versions(root, name), lock)
+    gone, bad = [], []
+    left = power.missed() if pick else []
+    caught = [c for c in power.tried if c["state"] == "caught"]
+    for commit, old in pick:
+        who = lean.locked_on(old)
+        why = f'A person must read the reason they changed: "{_line(lock["locks"][len(old["locks"])].get("reason"))}"' if len(old["locks"]) < len(lock["locks"]) else "A person must compare them"
+        try:
+            tests = lean.OldTests(lean.read(root, commit, old["files"]), lock["files"], name, lambda check, limit, prepare: run_check(check, root, limit, prepare), power.timeout)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            unsure.append(f"{who} could not be compared with today's: {exc}. {why}")
+            continue
+        if tests.failing:
+            unsure.append(f"{who} include {len(tests.failing)} that did not pass both times on today's code, so what they noticed is not compared: {', '.join(tests.failing)}. {why}")
+        unsure += [f"{who} could not all run on today's code, so they are not fully compared: {b}. {why}" for b in tests.broken]
+        states = [(c, tests.attempt(c)) for c in left]
+        found = lean.lost([c for c, state in states if state == "caught"], caught)
+        stuck = [c for c, state in states if state == "stopped" and c["state"] != "stopped"]
+        if found:
+            one = len(found) == 1
+            bad.append(f"{who} noticed {len(found)} small change{'s' * (not one)} that today's do not, such as {found[0]['file']}: {found[0]['change']}. "
+                       f"Put back what was removed, or add a test that notices {'it' if one else 'each of them'}, and lock the tests again with --reason")
+        if stuck:
+            unsure.append(f"{who} only stopped at {len(stuck)} small change{'s' * (len(stuck) != 1)} that today's do not notice, such as {stuck[0]['file']}: {stuck[0]['change']}. "
+                          f"So nothing shows whether that catch was lost. {why}")
+        gone += found
+        left = [c for c in left if c not in found]       # named once is enough
+    if pick:
+        notes += [f"{s['file']}: at most {s['limit']} small changes{' to the page' * s['page']} were tried, so a catch that was lost elsewhere in it when the tests changed would not show"
+                  for s in power.rows if s["tried"] + s["stopped"] >= s["limit"]]
+    return [shown(c) for c in gone], bad, unsure, notes
+
+
 def approval(plan: dict, root: pathlib.Path, name: str, pr: dict | None) -> str:
     """Why nobody can be sure that a person approved this. Empty when it is certain."""
     if pr is None:
@@ -1016,7 +1085,7 @@ def cover(plan: dict, checks: list[dict], results: list[dict], root: pathlib.Pat
 def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dict:
     """Run everything and return the result. "failures" and "unsure" decide the verdict."""
     out = {"schema": "result/v1", "name": name, "ci": pr is not None, "verdict": "", "plan_sha256": None, "files_sha256": None, "at": "", "failures": [], "unsure": [], "notes": [],
-           "requirements": [], "strength": [], "unnoticed": [], "relocks": [], "checks": [], "files": {}}
+           "requirements": [], "strength": [], "unnoticed": [], "lost": [], "relocks": [], "checks": [], "files": {}}
     failures = out["failures"]
     try:
         need_git(root)
@@ -1062,6 +1131,9 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
         out["checks"] = [{k: r[k] for k in ("id", "runner", "kinds", "ok", "problems", "counts", "duration_sec", "tool_path", "tests", "output_tail")} for r in results]
         failures += [why_failed(r) for r in results if not r["ok"]]
         out["requirements"] = cover(plan, checks, results, root)
+        loose = lean.untraced(plan, results)
+        if loose:
+            out["notes"].append(f"{', '.join(loose)} name{'s' * (len(loose) == 1)} no requirement of the plan. Put the id of a requirement in the name of each test, or remove the test")
         failures += [f"{r['id']} needs {kind} evidence, and no passing {kind} test names it" for r, row in zip(plan["requirements"], out["requirements"]) for kind, n in row["kinds"].items()
                      if not n and all(res["ok"] for c, res in zip(checks, results) if kind in c["kinds"] and names(r, c, root))]       # a failed check was named above
         if failures:
@@ -1074,6 +1146,11 @@ def judge(root: pathlib.Path, name: str, timeout: float, pr: dict | None) -> dic
             out["notes"] += power.notes
             failures += power.failures
             out["unsure"] += power.unsure
+            if locked:
+                out["lost"], found, unsure, notes = compare(root, name, locked, power)
+                failures += found
+                out["unsure"] += unsure
+                out["notes"] += notes
         out["unsure"] += plan_build.capped(plan)
         for f in (f for f in code if DOCUMENT.fullmatch(f) and not f.endswith(".txt")):
             out["unsure" if reads(coded(root, plan), f) else "notes"].append(f"{f} is a document or a list of dependencies, so nothing here checked it")
@@ -1125,6 +1202,8 @@ def summary(result: dict) -> str:
         out += [""] if result["strength"] else []
         if result["unnoticed"]:
             out += ["Changes no test noticed:", "", *(f"- {u['file']}:{u['line']}: {_line(u['change'])}" for u in result["unnoticed"]), ""]
+        if result["lost"]:
+            out += ["Changes that tests noticed before they were locked again, and do not notice now:", "", *(f"- {u['file']}:{u['line']}: {_line(u['change'])}" for u in result["lost"]), ""]
     return "\n".join([*out, "## Limits", "", f"- {PROOF_NOTE}", f"- {CI_NOTE if result['ci'] else LIMIT_NOTE}", f"- {BLIND_NOTE}", "",
                       f"Plan: {result['plan_sha256'] or 'none'}", f"Checked files: {result['files_sha256'] or 'none'}"]) + "\n"
 
