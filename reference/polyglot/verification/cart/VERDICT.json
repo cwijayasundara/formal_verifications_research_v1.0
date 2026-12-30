@@ -140,5 +140,6 @@
       }
     }
   ],
-  "name": "cart"
+  "name": "cart",
+  "plan_sha256": "c190beccc932b2581c557cc0dfa4a49d3072da73ab9d2918f92d59a1a2d009ed"
 }

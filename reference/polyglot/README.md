@@ -7,7 +7,7 @@ One plan, two languages. The Python service and the TypeScript client must agree
 | `src/cart.py`, `src/cart.ts` | The shipped code with its contracts in place, proved with Nagini and LemmaScript + Dafny |
 | `src/boundary.py`, `src/boundary.ts` | Request text to cart input: tested, not proved |
 | `tests/` | Tests for both languages, one shared case list, and a parity test that sends the same requests to both |
-| `verification/cart/PLAN.html` | The plan, its four decisions and its approval |
+| `verification/cart/PLAN.html` | The plan, its four decisions and its approval. Click a step in the flow map to see its decisions and proof status |
 | `verification/cart/RECEIPT.md` | The computed verdict and what it rests on |
 | `verification/cart/proof-hints.json` | Extra assertions for some list examples; the verifier proves each one |
 

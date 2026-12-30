@@ -13,6 +13,7 @@ import json
 import textwrap
 
 import plan as core
+import plan_steps
 
 NODE_W, LINE_H, GAP_X, GAP_Y = 190, 17, 78, 26
 FILLS = {"input": "in", "step": "st", "output": "ou", "external": "ex", "trusted": "tr", "state": "st",
@@ -65,14 +66,23 @@ def _wrap(text, width: int = 25) -> list[str]:
     return textwrap.wrap(str(text), width) or [""]
 
 
-def _graph(g: dict, badges: dict) -> str:
+def _open(step: dict | None) -> str:
+    """A step is a plain link to its panel, so it works by keyboard and without the script."""
+    if not step:
+        return ""
+    says = step["line"] or "nothing checked is linked"
+    return f'<a class="go" href="#{step["anchor"]}" aria-label="{esc(step["label"])}: {esc(says)}. Show details">'
+
+
+def _graph(g: dict, badges: dict, steps: dict) -> str:
     nodes = [n for n in g.get("nodes") or [] if isinstance(n, dict)]
     ids = [n.get("id") for n in nodes]
     links = [e for e in g.get("edges") or [] if e.get("from") in ids and e.get("to") in ids]
     layer, back = _layers(ids, [(e["from"], e["to"]) for e in links])
     lines = {n["id"]: _wrap(n.get("label") or n["id"]) for n in nodes}
     fields = {n["id"]: [str(f) for f in n.get("fields") or []] for n in nodes}
-    height = {i: 16 + LINE_H * (len(lines[i]) + len(fields[i])) + (6 if fields[i] else 0) for i in ids}
+    height = {i: 16 + LINE_H * (len(lines[i]) + len(fields[i])) + (6 if fields[i] else 0)
+              + (LINE_H if (steps.get(i) or {}).get("line") else 0) for i in ids}
     # Edges that skip layers get invisible waypoints, so they route around boxes instead of through them.
     columns: dict[int, list] = {}
     for i in ids:
@@ -149,6 +159,8 @@ def _graph(g: dict, badges: dict) -> str:
         i = n["id"]
         x, y = pos[i]
         cls = FILLS.get(n.get("kind"), "st")
+        step = steps.get(i)
+        parts.append(_open(step))
         parts.append(f'<rect class="node {cls}" x="{x:.1f}" y="{y:.1f}" width="{NODE_W}" height="{height[i]}" rx="7"/>')
         for k, line in enumerate(lines[i]):
             parts.append(f'<text x="{x + 12:.1f}" y="{y + 20 + LINE_H * k:.1f}">{esc(line)}</text>')
@@ -157,6 +169,9 @@ def _graph(g: dict, badges: dict) -> str:
             parts.append(f'<path class="edge" d="M{x:.1f},{fy:.1f} h{NODE_W}"/>')
             for k, f in enumerate(fields[i]):
                 parts.append(f'<text class="field" x="{x + 12:.1f}" y="{fy + 16 + LINE_H * k:.1f}">{esc(f)}</text>')
+        if step and step["line"]:
+            parts.append(f'<text class="{step["cls"]}" x="{x + 12:.1f}" y="{y + height[i] - 9:.1f}">{esc(step["line"])}</text>')
+        parts.append("</a>" if step else "")
         for k, (did, num, is_open) in enumerate(badges.get(i, [])):
             bx = x + NODE_W - 12 - k * 26
             parts.append(f'<a href="#card-{esc(did)}"><title>{esc(did)}</title><circle class="{"bo" if is_open else "bs"}" '
@@ -164,7 +179,7 @@ def _graph(g: dict, badges: dict) -> str:
     return "".join(parts + labels) + "</svg>"
 
 
-def _sequence(g: dict) -> str:
+def _sequence(g: dict, steps: dict) -> str:
     nodes = [n for n in g.get("nodes") or [] if isinstance(n, dict)]
     x = {n["id"]: 100 + i * 210 for i, n in enumerate(nodes)}
     msgs = [e for e in g.get("edges") or [] if e.get("from") in x and e.get("to") in x]
@@ -174,9 +189,12 @@ def _sequence(g: dict) -> str:
              f'aria-label="{esc(g.get("title") or g.get("id"))}"><defs><marker id="arrow-{gid}" markerWidth="8" markerHeight="8" '
              'refX="7" refY="4" orient="auto"><path class="head" d="M0,0 L8,4 L0,8 z"/></marker></defs>']
     for n in nodes:
-        cx = x[n["id"]]
-        parts.append(f'<path class="life" d="M{cx},52 V{h - 12}"/><rect class="node {FILLS.get(n.get("kind"), "st")}" x="{cx - 88}" '
-                     f'y="16" width="176" height="36" rx="7"/><text class="mid" x="{cx}" y="39">{esc(n.get("label") or n["id"])}</text>')
+        cx, step = x[n["id"]], steps.get(n["id"])
+        line = step["line"] if step else ""
+        parts.append(f'<path class="life" d="M{cx},52 V{h - 12}"/>{_open(step)}<rect class="node {FILLS.get(n.get("kind"), "st")}" x="{cx - 88}" '
+                     f'y="{4 if line else 16}" width="176" height="{48 if line else 36}" rx="7"/>'
+                     f'<text class="mid" x="{cx}" y="{23 if line else 39}">{esc(n.get("label") or n["id"])}</text>'
+                     + (f'<text class="mid {step["cls"]}" x="{cx}" y="42">{esc(line)}</text>' if line else "") + ("</a>" if step else ""))
     for k, e in enumerate(msgs):
         y, a, b = 88 + 44 * k, x[e["from"]], x[e["to"]]
         dash = ' stroke-dasharray="5 4"' if e.get("reply") else ""
@@ -195,8 +213,8 @@ CSS = """
 @media(prefers-color-scheme:dark){:root{--bg:#15181b;--panel:#1d2125;--ink:#e8eaed;--soft:#a2abb5;--line:#3a4047;--accent:#8ab4f8;--ok:#7bd19b;
 --warn:#f0b26b;--bad:#f2a19b;--in:#20304a;--st:#262b30;--ou:#1f3a2a;--ex:#43282a;--tr:#41341f}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
-main{max-width:1040px;margin:0 auto;padding:32px 20px 180px}h1{margin:0 0 4px;font-size:28px}h2{margin:40px 0 12px;font-size:20px}
-h3{margin:0 0 6px;font-size:17px}.soft{color:var(--soft)}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;
+main{max-width:1240px;margin:0 auto;padding:32px 20px 180px}h1{margin:0 0 4px;font-size:28px}h2{margin:40px 0 12px;font-size:20px}
+h3{margin:0 0 6px;font-size:17px}a{color:var(--accent)}.soft{color:var(--soft)}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;
 padding:1px 10px;font-size:13px;font-weight:400}.pill.approved,.pill.settled{color:var(--ok);border-color:currentColor}.pill.draft,.pill.open,.pill.reopened{color:var(--bad);
 border-color:currentColor}.pill.ready{color:var(--warn);border-color:currentColor}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}.scroll{overflow-x:auto}
@@ -211,13 +229,16 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,a:focus-visible{
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}.row>label{flex:1;min-width:180px}
 details.say{margin-top:12px;font-size:14px}summary{cursor:pointer}
 #bar{position:fixed;inset:auto 0 0;background:var(--panel);border-top:1px solid var(--line);padding:12px 20px;font-size:14px}
-#bar>div{max-width:1040px;margin:0 auto}#msg{min-height:1.5em}
+#bar>div{max-width:1240px;margin:0 auto}#msg{min-height:1.5em}
 svg{max-width:100%;height:auto;min-width:680px}svg text{font:13px system-ui,sans-serif;fill:var(--ink)}svg .field{font-family:ui-monospace,monospace;font-size:12px}
 svg .lab{font-size:12px;fill:var(--soft);text-anchor:middle;paint-order:stroke;stroke:var(--panel);stroke-width:4px}svg .mid{text-anchor:middle}
 svg .num{text-anchor:middle;font-size:11px;fill:var(--bg)}.edge{fill:none;stroke:var(--soft);stroke-width:1.4}.head{fill:var(--soft)}
 .life{stroke:var(--line);stroke-dasharray:4 4}.node{stroke:var(--soft);stroke-width:1}.in{fill:var(--in)}.st{fill:var(--st)}.ou{fill:var(--ou)}
 .ex{fill:var(--ex)}.tr{fill:var(--tr)}.bo{fill:var(--bad)}.bs{fill:var(--ok)}
-@media print{#bar,.say,.act{display:none}main{padding-bottom:0}}
+svg .sok{fill:var(--ok)}svg .swarn{fill:var(--warn)}svg a.go:hover .node,svg a.go:focus-visible .node{stroke:var(--accent);stroke-width:2.5}
+.step{display:none;border-top:1px solid var(--line);margin-top:14px;padding-top:14px;scroll-margin-top:50vh}.step:target{display:block}
+.step h4{margin:12px 0 4px;font-size:14px}.step ul{margin:0;padding-left:20px}.step li{margin:4px 0}
+@media print{.step{display:block}#bar,.say,.act{display:none}main{padding-bottom:0}}
 """
 
 JS = r"""
@@ -379,7 +400,9 @@ def _trust(plan: dict, t: dict) -> str:
             + _comments(plan, f"trust:{t['id']}") + "</section>")
 
 
-def render(plan: dict) -> str:
+def render(plan: dict, status: dict | None = None) -> str:
+    """status comes from plan_steps.load_status; without it no requirement counts as checked."""
+    status = status or {"note": "No verdict was read for this page.", "rows": {}}
     name, state = str(plan.get("name") or "plan"), core.effective_state(plan)
     decisions = [d for d in plan.get("decisions") or [] if isinstance(d, dict)]
     live = [d for d in decisions if d.get("status") != "discarded"]
@@ -411,10 +434,13 @@ def render(plan: dict) -> str:
     ]
     if findings:
         out.append('<section class="card"><h3>Fix before approval</h3><ul>' + "".join(f"<li>{esc(f)}</li>" for f in findings) + "</ul></section>")
-    for g in diagrams:
-        svg = _sequence(g) if g.get("kind") == "sequence" else _graph(g, badges if g.get("id") == "flow" else {})
-        note = ('<p class="soft">Numbers link to the decision cards. Red is open, green is settled.</p>' if g.get("id") == "flow" else "")
-        out.append(f'<h2>{esc(g.get("title") or g.get("id"))}</h2><div class="card"><div class="scroll">{svg}</div>{note}'
+    for number, g in enumerate(diagrams):
+        found = plan_steps.steps(plan, g, number, status)
+        svg = _sequence(g, found) if g.get("kind") == "sequence" else _graph(g, badges if g.get("id") == "flow" else {}, found)
+        note = '<p class="soft">' + ("Click a step to see what it rests on. " if found else "") + \
+            ("Numbers link to the decision cards. Red is open, green is settled." if g.get("id") == "flow" else "") + "</p>"
+        out.append(f'<h2 id="diagram-{number}">{esc(g.get("title") or g.get("id"))}</h2><div class="card"><div class="scroll">{svg}</div>{note}'
+                   + plan_steps.panels(found, status["note"], f"diagram-{number}")
                    + _comments(plan, f"diagram:{g.get('id')}") + "</div>")
     out.append("<h2>Decision cards</h2>")
     out += [_decision(plan, d, num) for num, d in enumerate(live, 1)] or ["<p>None.</p>"]
@@ -424,7 +450,8 @@ def render(plan: dict) -> str:
         where = "::".join(x for x in (entry.get("file"), entry.get("symbol")) if x)
         crit = ' <span class="pill">critical</span>' if r.get("critical") else ""
         cites = ". Decisions: " + esc(", ".join(r["decisions"])) if r.get("decisions") else ""
-        out.append(f'<section class="card"><h3>{esc(r.get("id"))} <span class="pill">{esc(r.get("disposition"))}</span>{crit}</h3>'
+        out.append(f'<section class="card" id="req-{esc(r.get("id"))}"><h3>{esc(r.get("id"))} <span class="pill">plan: {esc(r.get("disposition"))}</span> '
+                   f'{plan_steps.pill(status["rows"].get(str(r.get("id")), plan_steps.UNCHECKED))}{crit}</h3>'
                    f'<p>{esc(r.get("statement"))}</p><p class="soft">{esc(where or "no single entrypoint")}{cites}</p>'
                    + _comments(plan, f"requirement:{r.get('id')}") + "</section>")
     out.append("<h2>Assumed, not yet approved</h2>")

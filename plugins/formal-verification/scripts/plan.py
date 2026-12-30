@@ -208,6 +208,8 @@ def validate(plan: dict) -> list[str]:
             findings.append(f"{did}: recommended option '{d['recommended']}' is not one of its options")
 
     findings += _diagram_findings(plan)
+    import plan_steps
+    findings += plan_steps.findings(plan)
     approvals = plan.get("approvals")
     if not isinstance(approvals, list):
         findings.append("plan: approvals must be a list")
@@ -489,10 +491,11 @@ def export_pdd(plan: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_html(plan: dict) -> str:
-    """PLAN.html: the interactive offline page (plan_html.py)."""
+def render_html(plan: dict, plan_dir: pathlib.Path | None = None) -> str:
+    """PLAN.html: the interactive offline page (plan_html.py), with proof status when plan_dir is given."""
     import plan_html
-    return plan_html.render(plan)
+    import plan_steps
+    return plan_html.render(plan, plan_steps.load_status(plan, plan_dir) if plan_dir else None)
 
 
 def _diff_basis(plan: dict) -> dict:
@@ -1036,7 +1039,7 @@ def plan_gate(plan: dict | None, findings: list[str], requirements: list[dict],
 
 def refresh_views(plan_dir: pathlib.Path, data: dict) -> None:
     """Rewrite the generated views that exist, so none of them shows an older state than PLAN.json."""
-    for name, build in (("INTENT_ARTIFACT.md", render_markdown), ("PLAN.html", render_html),
+    for name, build in (("INTENT_ARTIFACT.md", render_markdown), ("PLAN.html", lambda p: render_html(p, plan_dir)),
                         ("DECISIONS.json", lambda p: json.dumps(render_decisions_compat(p), indent=2, ensure_ascii=False) + "\n"),
                         (f"plans/{data.get('name') or 'plan'}.md", export_pdd)):
         if (plan_dir / name).exists():
@@ -1134,7 +1137,7 @@ def main() -> int:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(export_pdd(data))
         else:
-            (pathlib.Path(args.out) if args.out else plan_dir / "PLAN.html").write_text(render_html(data))
+            (pathlib.Path(args.out) if args.out else plan_dir / "PLAN.html").write_text(render_html(data, plan_dir))
         print(json.dumps({"ok": True, "view": args.command, "state": effective_state(data)}))
         return 0
 
@@ -1177,7 +1180,7 @@ def main() -> int:
             print(json.dumps({"ok": False, "refusals": refusals}, indent=2))
             return 1
         save_plan(plan_dir, updated)
-        (plan_dir / "PLAN.html").write_text(render_html(updated))
+        (plan_dir / "PLAN.html").write_text(render_html(updated, plan_dir))
         refresh_views(plan_dir, updated)
         print(json.dumps({"ok": True, "applied": len(answers["responses"]), "by": answers["by"],
                           "state": effective_state(updated)}, indent=2))
