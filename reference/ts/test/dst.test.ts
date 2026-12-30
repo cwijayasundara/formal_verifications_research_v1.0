@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runSeed, runSweep } from "../src/dst.ts";
 
+// Blank is rejected, because BigInt reads "" as 0.
 function dstStart(): bigint {
-  return BigInt(process.env.DST_START ?? "0");
+  const value = process.env.DST_START ?? "0";
+  if (value.trim() === "") throw new Error("DST_START is blank");
+  return BigInt(value);
 }
 
 test("same seed replays identically", () => {
@@ -39,6 +42,10 @@ test("start seed comes from the environment", () => {
     process.env.DST_START = "9";
     assert.equal(dstStart(), 9n);
     assert.notEqual(runSeed(dstStart(), 100).traceHash, defaultHash);
+    for (const blank of ["", "  "]) {
+      process.env.DST_START = blank;
+      assert.throws(() => dstStart(), /DST_START is blank/);
+    }
   } finally {
     if (saved === undefined) delete process.env.DST_START;
     else process.env.DST_START = saved;

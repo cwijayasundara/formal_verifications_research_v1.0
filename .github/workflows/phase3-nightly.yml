@@ -20,6 +20,7 @@ jobs:
           } >> "$GITHUB_ENV"
           cat <<EOF
           Replay this run locally, from the repository root:
+            git checkout $GITHUB_SHA
             export PROP_SEED=$seed FUZZ_SEED=$seed DST_START=$seed
             export DST_SWEEP=2000 DST_STEPS=200 FUZZ_ITERATIONS=100000
             PROP_CASES=20000 cargo test --manifest-path reference/Cargo.toml --test property

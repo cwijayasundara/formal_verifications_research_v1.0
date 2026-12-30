@@ -10,8 +10,11 @@ function fnv1a64(data: Uint8Array): bigint {
   return fnv1a64Update(fnv1a64Init(), data);
 }
 
+// Blank is rejected, because BigInt reads "" as 0.
 function fuzzSeed(): bigint {
-  return BigInt(process.env.FUZZ_SEED ?? "1");
+  const value = process.env.FUZZ_SEED ?? "1";
+  if (value.trim() === "") throw new Error("FUZZ_SEED is blank");
+  return BigInt(value);
 }
 
 test("bounded boundary fuzz is clean", () => {
@@ -45,6 +48,10 @@ test("seed comes from the environment", () => {
     process.env.FUZZ_SEED = "9";
     assert.equal(fuzzSeed(), 9n);
     assert.notDeepEqual(sampleInputs(fuzzSeed(), 50), defaultInputs);
+    for (const blank of ["", "  "]) {
+      process.env.FUZZ_SEED = blank;
+      assert.throws(() => fuzzSeed(), /FUZZ_SEED is blank/);
+    }
   } finally {
     if (saved === undefined) delete process.env.FUZZ_SEED;
     else process.env.FUZZ_SEED = saved;

@@ -13,9 +13,12 @@ import { isAllowlistedDifference, legacyOrderTotal } from "../src/pricingLegacy.
 
 const subtotal = fc.integer({ min: 0, max: MAX_SUBTOTAL_CENTS });
 const percent = fc.integer({ min: 0, max: 100 });
-// BigInt rejects a value that is not a whole number; Number alone would give NaN.
+// Blank is rejected first, because BigInt and Number both read "" as 0. BigInt
+// then throws on anything that is not a whole number.
 function propSeed(): number {
-  return Number(BigInt(process.env.PROP_SEED ?? "42"));
+  const value = process.env.PROP_SEED ?? "42";
+  if (value.trim() === "") throw new Error("PROP_SEED is blank");
+  return Number(BigInt(value));
 }
 
 const fcConfig = { seed: propSeed(), numRuns: 200 };
@@ -32,14 +35,18 @@ test("seed comes from the environment", async () => {
     process.env.PROP_SEED = "9";
     assert.equal(propSeed(), 9);
     assert.notDeepEqual(await draw(), defaultDraw);
+    for (const blank of ["", "  "]) {
+      process.env.PROP_SEED = blank;
+      assert.throws(() => propSeed(), /PROP_SEED is blank/);
+    }
   } finally {
     if (saved === undefined) delete process.env.PROP_SEED;
     else process.env.PROP_SEED = saved;
   }
 });
 
-test("order total matches contract", () => {
-  fc.assert(
+test("order total matches contract", async () => {
+  await fc.assert(
     fc.property(subtotal, percent, (s, p) => {
       const discounted = Math.floor((s * (100 - p)) / 100);
       const expected = discounted + (discounted >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : SHIPPING_FEE_CENTS);
@@ -49,8 +56,8 @@ test("order total matches contract", () => {
   );
 });
 
-test("shipping cutoff is inclusive", () => {
-  fc.assert(
+test("shipping cutoff is inclusive", async () => {
+  await fc.assert(
     fc.property(fc.integer({ min: 0, max: 10_000 }), (extra) => {
       assert.equal(shippingFee(FREE_SHIPPING_THRESHOLD_CENTS + extra), 0);
       if (extra > 0) assert.equal(shippingFee(FREE_SHIPPING_THRESHOLD_CENTS - 1), SHIPPING_FEE_CENTS);
@@ -60,8 +67,8 @@ test("shipping cutoff is inclusive", () => {
   );
 });
 
-test("coupon extremes and bounds", () => {
-  fc.assert(
+test("coupon extremes and bounds", async () => {
+  await fc.assert(
     fc.property(subtotal, percent, (s, p) => {
       assert.equal(applyCoupon(s, 0), s);
       assert.equal(applyCoupon(s, 100), 0);
@@ -73,8 +80,8 @@ test("coupon extremes and bounds", () => {
   );
 });
 
-test("differential legacy only differs when allowlisted", () => {
-  fc.assert(
+test("differential legacy only differs when allowlisted", async () => {
+  await fc.assert(
     fc.property(subtotal, percent, (s, p) => {
       assert.equal(legacyOrderTotal(s, p) !== orderTotal(s, p), isAllowlistedDifference(s, p));
     }),
