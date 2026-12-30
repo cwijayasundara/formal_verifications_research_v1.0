@@ -816,7 +816,7 @@ SEES = "  expect(await page.content()).toContain('A1 is free</p>');\n  expect(aw
 # Stands in for npx playwright, which is not installed here. The page is the text of the files in "// page:", or what page()
 # returns in a Python file. Scripts run in node with a tiny page: what they put in an element is added to the text. A page()
 # that raises gives an error page with status 500, as web frameworks do, and with --trace=on each test leaves a trace with that
-# status. The server stops when the page lacks the text in "// server needs:". It knows two steps, toContain on the page's text
+# status and the errors that scripts stopped with. The server stops when the page lacks the text in "// server needs:". It knows two steps, toContain on the page's text
 # and click on an id. After "// waits" a click on a missing id waits for the whole time limit of the test. It leaves out the
 # real browser and server, styles, and everything the page does after a click.
 NPX = r'''#!%s
@@ -825,21 +825,24 @@ assert sys.argv[1:4] == ["--no-install", "playwright", "test"], sys.argv
 given = dict(a[2:].split("=", 1) for a in sys.argv[4:] if a.startswith("--") and "=" in a)
 wait = int(given.get("timeout", 30000)) / 1000
 BROWSER = """
-const vm = require('vm'), els = {};
-const el = (k) => els[k] ??= { innerHTML: '', textContent: '', addEventListener() {} };
-const document = { querySelector: el, getElementById: (k) => el('#' + k), addEventListener() {} };
-for (const s of JSON.parse(require('fs').readFileSync(0, 'utf8'))) try { vm.runInNewContext(s, { document }); } catch {}
-process.stdout.write(Object.values(els).map((e) => e.innerHTML + e.textContent).join(''));
+const vm = require('vm'), els = {}, errors = [], { html, scripts } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const made = (tag) => ({ tag, innerHTML: '', textContent: '', kids: [], append(...k) { this.kids.push(...k); }, addEventListener() {} });
+const shown = (e) => e.innerHTML + e.textContent + e.kids.map((k) => '<' + k.tag + (k.disabled ? ' disabled>' : '>') + shown(k) + '</' + k.tag + '>').join('');
+const all = () => Object.values(els).map(shown).join('');
+const el = (k) => k[0] === '#' && !(html + all()).includes('id="' + k.slice(1) + '"') ? null : els[k] ??= made(k);
+const document = { querySelector: el, getElementById: (k) => el('#' + k), createElement: made, addEventListener() {} };
+for (const s of scripts) try { vm.runInNewContext(s, { document }); } catch (e) { errors.push({ name: e.name, message: e.message, stack: e.stack }); }
+process.stdout.write(JSON.stringify({ text: all(), errors }));
 """
 def render(files):
-    text, scripts = "", []
+    text, scripts, thrown = "", [], []
     for f in files:
         if f.endswith(".py"):
             app = runpy.run_path(f)
             try:
                 text += app["page"]()
             except Exception:
-                return "<h1>500 Internal Server Error</h1>", 500
+                return "<h1>500 Internal Server Error</h1>", 500, []
         elif f.endswith(".js"):
             scripts.append(pathlib.Path(f).read_text())
         else:
@@ -849,14 +852,15 @@ def render(files):
                 return ""
             text += re.sub(r"<script([^>]*)>(.*?)</script>", cut, pathlib.Path(f).read_text(), flags=re.S)
     if scripts:
-        text += subprocess.run(["node", "-e", BROWSER], input=json.dumps(scripts), capture_output=True, text=True, check=True).stdout
-    return text, 200
+        after = json.loads(subprocess.run(["node", "-e", BROWSER], input=json.dumps({"html": text, "scripts": scripts}), capture_output=True, text=True, check=True).stdout)
+        text, thrown = text + after["text"], after["errors"]
+    return text, 200, thrown
 suites, errors = [], []
 for rel in (a.replace("\\", "") for a in sys.argv[4:] if not a.startswith("--")):
     spec = pathlib.Path(rel).read_text()
     needs = re.search(r"// server needs: (.+)", spec)
     try:
-        page, status = render(re.search(r"// page: (.+)", spec)[1].split())
+        page, status, thrown = render(re.search(r"// page: (.+)", spec)[1].split())
     except OSError:
         page = None
     if page is None or needs and needs[1] not in page:
@@ -879,6 +883,7 @@ for rel in (a.replace("\\", "") for a in sys.argv[4:] if not a.startswith("--"))
             os.makedirs(os.path.dirname(left[0]["path"]))
             with zipfile.ZipFile(left[0]["path"], "w") as z:
                 z.writestr("0-trace.network", json.dumps({"type": "resource-snapshot", "snapshot": {"response": {"status": status}}}) + "\n")
+                z.writestr("0-trace.trace", "".join(json.dumps({"type": "event", "class": "BrowserContext", "method": "pageError", "params": {"error": {"error": e}}}) + "\n" for e in thrown))
         specs.append({"title": title, "tags": [], "tests": [{"expectedStatus": "passed", "projectName": "", "status": "unexpected" if said else "expected",
                                                              "results": [{"errors": [{"message": said}] if said else [], "attachments": left}]}]})
     suites.append({"title": rel, "file": rel, "specs": specs})
@@ -949,11 +954,12 @@ class PageTests(Case):
         self.page({"@R3 shows A1": SEES}, files=files, code={"src/index.html": PAGE, "src/more.html": "<p>More</p>"})
         self.verdict("PARTLY VERIFIED", "src/more.html holds nothing on a page that can be changed")
 
-    def python_page(self, steps, code="def page(seats=3):\n    return f'<p id=\"state\">{seats - 1} free</p>'\n", **more):
+    def python_page(self, steps, code="def page(seats=3):\n    return f'<p id=\"state\">{seats - 1} free</p>'\n", test="", **more):
         files = ("src/shipping.py", *more)
         self.page({"@R3 shows the free seats": steps}, files=files, code={"src/shipping.py": code, **more}, checks=[self.BROWSER, {**UNIT, "kinds": ["integration"]}],
                   reqs=[requirement(id="R3", ui=True, checks=["browser", "integration"], files=list(files), examples=[{"given": "3 seats", "when": "one is sold", "then": "the page shows '>2 free<'"}])],
-                  more={"tests/test_shipping.py": "import unittest\nfrom shipping import page\nclass T(unittest.TestCase):\n    def test_R3(self): self.assertIn('>2 free<', str(page()))\n"})
+                  more={"tests/test_shipping.py": "import unittest\nfrom shipping import *\nclass T(unittest.TestCase):\n    def test_R3(self): self.assertIn('>2 free<', str(page()))\n"
+                        + (f"    def test_R3_more(self): {test}\n" if test else "")})
 
     def test_a_page_built_by_python(self):
         self.python_page("  expect(await page.content()).toContain('>2 free<');\n")
@@ -995,13 +1001,50 @@ class PageTests(Case):
         self.assertNotIn("looks like it builds a page", self.out)
 
     def test_a_measured_page_needs_no_number_to_change(self):
-        for code in ("def page(seats=2):\n    return f'<p id=\"state\">{seats} free</p>'\n", "PAGE = '<p id=\"state\">2 free</p>'\npage = lambda: PAGE\n"):
+        for code in ("def page(seats=2):\n    return f'<p id=\"state\">{seats} free</p>'\n", "PAGE = '<p id=\"state\">2 free</p>'\ndef page():\n    return PAGE\n",
+                     "def label():\n    return '2 free'\ndef page():\n    return f'<p id=\"state\">{label()}</p>'\n"):
             with self.subTest(code):
                 shutil.rmtree(self.root)
                 self.root.mkdir()
                 shutil.rmtree(self.top / "bin", ignore_errors=True)
                 self.python_page("  expect(await page.content()).toContain('>2 free<');\n", code)
                 self.verdict("VERIFIED")
+
+    def test_a_measured_page_says_nothing_about_other_code_in_its_file(self):
+        page = "def page(seats=2):\n    return f'<p id=\"state\">{seats} free</p>'\n"
+        for other, test, want in (("def can_book(user, banned):\n    return user in banned\n", "can_book('ana', [])", "PARTLY VERIFIED"),
+                                  ("def can_book(user, banned):\n    return user in banned\n", "can_book('ana', []).real", "PARTLY VERIFIED"),
+                                  ("can_book = lambda user, banned: user in banned\n", "self.assertFalse(can_book('ana', []))", "PARTLY VERIFIED"),
+                                  ("def can_book(user, banned):\n    return user in banned\n", "self.assertIs(can_book('ana', []), False)", "VERIFIED")):
+            with self.subTest(other + test):
+                shutil.rmtree(self.root)
+                self.root.mkdir()
+                shutil.rmtree(self.top / "bin", ignore_errors=True)
+                self.python_page("  expect(await page.content()).toContain('>2 free<');\n", other + page, test=test)
+                self.verdict(want, *(["no number, comparison or calculation to change", "that can_book did nothing"] if want != "VERIFIED" else []))
+
+    CRASH = "<h1></h1>\n<input id=\"name\">\n<script>\ndocument.querySelector('#name').value = 'Ana';\ndocument.querySelector('h1').textContent = 'Seats';\n</script>\n"
+
+    def test_a_script_that_stops_with_an_error_is_no_catch(self):
+        self.page({"@R3 loads": self.LOADS}, code={"src/index.html": self.CRASH})
+        self.verdict("PARTLY VERIFIED", "src/index.html: 1 of 2 small changes to the page only stopped the browser tests", "R3: its browser tests only noticed that a whole script was gone")
+
+    def test_an_error_that_was_there_before_the_change_does_not_hide_a_catch(self):
+        self.page({"@R3 shows A1": SEES}, code={"src/index.html": PAGE + "<script>missing();</script>\n"})
+        self.verdict("VERIFIED", "noticed 4 of 5")
+
+    MADE = "<main></main>\n<script>\nconst add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; document.querySelector('main').append(e); return e; };\n" \
+        "function show(all) {\n  add('h1', 'Seats ' + (all - 1));\n  add('button', 'Book').disabled = true;\n}\nshow(3);\n</script>\n"
+
+    def test_elements_that_a_script_makes_are_not_certain(self):
+        steps = "  expect(await page.content()).toContain('Seats 2');\n"
+        self.page({"@R3 loads": steps}, code={"src/index.html": self.MADE})
+        self.verdict("PARTLY VERIFIED", "src/index.html makes elements with createElement (line 3)")
+        self.assertEqual(self.result["failures"], [])
+
+    def test_elements_an_old_script_makes_are_only_noted(self):
+        self.page({"@R3 shows A1": "  expect(await page.content()).toContain('A1 is free</p>');\n"}, code={"src/index.html": self.MADE + "<p id=\"state\">A1 is free</p>\n"}, before={"src/index.html": self.MADE})
+        self.verdict("VERIFIED", "src/index.html makes elements with createElement (line 3)")
 
     OLD = "<h1>Shop</h1>\n" + "".join(f"<button>Old {i}</button>\n" for i in range(20))
 

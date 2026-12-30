@@ -29,6 +29,7 @@ IN_CODE = re.compile(r"""["'`]\s*(disabled|required|hidden|aria-(?:label|disable
 # What "..." % values fills in. "%.0s" takes a value and prints nothing; a * takes one more.
 PLACEHOLDER = re.compile(r"%(\([^()]*\))?[-#0 +]*(\*|\d+)?(?:\.(\*|\d+))?[hlL]?[diouxXeEfFgGcrsa]")
 BUILDS = re.compile(r"""<[/!]?(?:[A-Za-z{%$]|["'`])""")                   # part of a tag in a string
+MADE = re.compile(r"\bcreateElement(?:NS)?\b")
 DOM = re.compile(r"\bcreateElement\s*\(|\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b")
 LISTENER = re.compile(r"(?<![\w$])addEventListener\s*\(")
 Change = tuple[int, int, str, str, int]
@@ -39,7 +40,7 @@ class _Page(HTMLParser):
 
     def __init__(self, text: str):
         super().__init__()
-        self.text, self.found, self.open, self.runs = text, [], [], True
+        self.text, self.found, self.open, self.runs, self.scripts = text, [], [], True, []
         self.lines = [0, *(m.end() for m in re.finditer("\n", text))]
         self.feed(text)
         self.close()
@@ -90,6 +91,7 @@ class _Page(HTMLParser):
         if named and not full and self.text[inner:close].strip():
             self.found.append((inner, close, "", f"empty the text of {tag}"))
         if tag == "script" and self.runs:
+            self.scripts.append((inner, close))
             self.found += [(inner + a, inner + b, new, said) for a, b, new, said in _script(self.text[inner:close])]
 
 
@@ -243,12 +245,27 @@ def texts(text: str, rel: str) -> list[Change]:
     return out
 
 
+def _fresh(text: str, before: str | None) -> set[int]:
+    """The lines that are new or changed since before."""
+    blocks = difflib.SequenceMatcher(None, before.split("\n"), text.split("\n"), autojunk=False).get_opcodes() if before is not None else [("insert", 0, 0, 0, text.count("\n") + 1)]
+    return {n + 1 for kind, _, _, a, b in blocks if kind != "equal" for n in range(a, b)}
+
+
+def made(text: str, rel: str, before: str | None) -> tuple[list[int], list[int]]:
+    """The lines where a script makes elements with createElement, which no change here takes out: (new since before, older)."""
+    scripts = [] if rel.endswith((".html", ".py")) else [(0, len(text))]
+    pieces = [(0, len(text))] if rel.endswith(".html") else _strings(text, rel)
+    scripts += [(a + start, a + end) for a, b in pieces if "<" in text[a:b] for start, end in _Page(text[a:b]).scripts]
+    lines = {text.count("\n", 0, start + m.start()) + 1 for start, end in scripts for m in MADE.finditer(_mask(text[start:end]))}
+    fresh = _fresh(text, before)
+    return sorted(lines & fresh), sorted(lines - fresh)
+
+
 def split(text: str, rel: str, limit: int, before: str | None) -> tuple[list[Change], list[Change]]:
     """(changes on lines that are new since before, changes on lines that were there), at most limit together, new lines first."""
     if before is None:
         return changes(text, rel, limit), []
-    blocks = difflib.SequenceMatcher(None, before.split("\n"), text.split("\n"), autojunk=False).get_opcodes()
-    fresh = {n + 1 for kind, _, _, a, b in blocks if kind != "equal" for n in range(a, b)}
+    fresh = _fresh(text, before)
     new, old = [], []
     for c in _all(text, rel):
         (new if fresh & set(range(c[4], text.count("\n", 0, c[1]) + 2)) else old).append(c)

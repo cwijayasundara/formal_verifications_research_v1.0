@@ -423,7 +423,7 @@ def run_check(check: dict, root: pathlib.Path, timeout: float, prepare=None, eac
             result["not_loaded"] = not_loaded(check, result, copy)
             result["lost"] = sorted(i for f in result["not_loaded"] for i in load_ids(f, copy))
     except (CopyError, OSError) as exc:
-        result, why = {"id": check["id"], "runner": check["runner"], "kinds": check["kinds"], "command": [], "problems": [], "tests": [], "test_files": [], "asserted": [], "server_errors": [], "lost": [], "tool_path": "",
+        result, why = {"id": check["id"], "runner": check["runner"], "kinds": check["kinds"], "command": [], "problems": [], "tests": [], "test_files": [], "asserted": [], "server_errors": [], "page_errors": [], "lost": [], "tool_path": "",
                        "counts": {"passed": 0, "failed": 0, "skipped": 0}, "duration_sec": 0.0, "output_tail": "", "not_loaded": []}, str(exc)
     if why:
         result["problems"].append(why)
@@ -846,8 +846,9 @@ class Strength:
         self.pages = [r for r in plan["requirements"] if r.get("ui") is True]
         self.browser = [(c, page_strength.times(r["duration_sec"], len(r["tests"]))) for c, r in zip(checks, results) if "browser" in c["kinds"]]
         self.page_caught, self.page_passed, self.page_blank = set(), set(), set()        # requirements whose browser tests noticed a change to the page, did not, and noticed that a script was gone
+        self.page_errors: dict[str, dict[str, set[str]]] = {}          # for each browser check, what goes wrong on the page without a change
         self.page_measured = set()                                     # files with a page whose changes were noticed
-        self.resting: list[tuple[list[str], str]] = []                 # (files, what is not certain about them unless each has such a page)
+        self.resting: list[tuple[list[str], str]] = []                 # (files, what is not certain about them unless each has such a page, and all its other functions are checked)
         self.caught = {r["id"]: 0 for r in self.reqs}                  # by a failed check of a result
         self.crashed = dict(self.caught)                               # by a test that only stopped with an error
         self.rows, self.unnoticed, self.failures, self.unsure, self.notes, self.idle = [], [], [], [], [], []
@@ -863,15 +864,20 @@ class Strength:
             trial.write_text(text)
             return rel.endswith(".html") or test_gap.viable(trial)
 
-    def attempt(self, rel: str, text: str) -> str:
-        """caught, survived, stopped (it shows nothing) or unviable. One at a time, so two runs never fight over a port or a file."""
+    def attempt(self, rel: str, text: str, strict: bool = False) -> str:
+        """caught, survived, stopped (it shows nothing) or unviable. One at a time, so two runs never fight over a port or a file.
+        strict: only a failed check of a result is a catch, not a test that stopped with an error."""
         if not self.viable(rel, text):
             return "unviable"
         status = "survived"
         for check, limit in self.checks:
             result = run_check(check, self.root, limit, lambda copy: (copy / rel).write_text(text))
             failed = {t["id"]: a for t, a in zip(result["tests"], result["asserted"]) if t["outcome"] == "failed" and t["id"] not in result["lost"]}
-            if failed:
+            if strict:
+                if any(a is not False for a in failed.values()):
+                    return "caught"
+                status = status if result["ok"] else "stopped"
+            elif failed:
                 status = "caught"                    # only a test that ran and failed counts, not a file that did not load
                 for r in self.reqs:
                     mine = [failed[t["id"]] for t in tests_of(r, check, result, self.root) if t["id"] in failed]
@@ -885,8 +891,8 @@ class Strength:
 
     def page_attempt(self, rel: str, text: str, label: str = "", old: bool = False) -> str:
         """The same for a change to the page, with the browser tests of its requirements. Only a failed expect is a catch: a server
-        that did not start or answered with an error, or a click that found nothing, says that a run stopped, not that a test checks
-        the page. old: the changed line was there before the work started, so a test may let it pass."""
+        that did not start or answered with an error, a script that stopped with an error, or a click that found nothing, says that
+        a run stopped, not that a test checks the page. old: the changed line was there before the work started, so a test may let it pass."""
         if not self.viable(rel, text):
             return "unviable"
         owners, status = [r for r in self.pages if rel in r["files"]], "survived"
@@ -894,7 +900,9 @@ class Strength:
             if not any(names(r, check, self.root) for r in owners):
                 continue
             result = run_check(check, self.root, min(self.timeout, limit), lambda copy: (copy / rel).write_text(text), each)
-            noticed = lean.noticed_page(result)
+            if check["id"] not in self.page_errors:
+                self.page_errors[check["id"]] = lean.page_errors(run_check(check, self.root, min(self.timeout, limit), None, each))
+            noticed = lean.noticed_page(result, self.page_errors[check["id"]])
             for r in owners:
                 mine = tests_of(r, check, result, self.root)
                 if any(t["id"] in noticed for t in mine):
@@ -1058,8 +1066,11 @@ class Strength:
         """Change the pages of each requirement with "ui": true, and see whether its browser tests notice."""
         found, fresh = {}, {}
         for rel in (f for f in self.code if f.endswith((*PAGES, *MEASURED)) and any(f in r["files"] for r in self.pages)):
-            text = (self.root / rel).read_text()
-            fresh[rel], old = page_strength.split(text, rel, page_strength.PAGE_LIMIT, self.before(rel))
+            text, before = (self.root / rel).read_text(), self.before(rel)
+            for lines, say in zip(page_strength.made(text, rel, before), (self.unsure, self.notes)):
+                if lines:
+                    say.append(f"{rel} makes elements with createElement (line{'s' * (len(lines) > 1)} {', '.join(map(str, lines))}), and no change here takes those out, so nothing shows whether the browser tests check them")
+            fresh[rel], old = page_strength.split(text, rel, page_strength.PAGE_LIMIT, before)
             found[rel] = fresh[rel] + old
             if found[rel]:
                 self.try_all(rel, text, fresh[rel], [], page=True, old=old)
@@ -1084,7 +1095,24 @@ class Strength:
             else:
                 self.failures.append(f"{r['id']}: no expect in a test that names it failed when the page was changed. The tests only stopped, which shows nothing. "
                                      f"Make a test that names {r['id']} check with expect what the page shows, before it clicks")
-        self.unsure += [why for files, why in self.resting if not set(files) <= self.page_measured]
+        unseen = {f: self.unseen(f) for f in sorted({f for files, _ in self.resting for f in files} & self.page_measured)}
+        for files, why in self.resting:
+            quiet = [n for f in files for n in unseen.get(f, [])]
+            if quiet or not set(files) <= self.page_measured:
+                self.unsure.append(why + (f". No failed check of a result showed that {', '.join(quiet)} did nothing" if quiet else ""))
+
+    def unseen(self, rel: str) -> list[str]:
+        """The functions of a page file that can do nothing without a failed check of a result, apart from those that hold a noticed
+        part of the page. A small function inside a function that was checked, such as the key of a sort, goes with it."""
+        text, checked, out = (self.root / rel).read_text(), [], []
+        shown_on = {c["line"] for c in self.tried if c["file"] == rel and c["page"] and c["state"] == "caught" and c["label"] != page_strength.SCRIPT}
+        for f in sorted(self.functions.get(rel, []), key=lambda f: (f["line"], -f["end"])):
+            new = emptied(rel, text, f) if f["called"] else None
+            if any(f["line"] <= n <= f["end"] for n in shown_on) or new not in (None, text) and self.attempt(rel, new, strict=True) == "caught":
+                checked.append(f)
+            elif not (new is None and f["called"] and not f["name"] and any(o["line"] <= f["line"] and f["end"] <= o["end"] for o in checked)):
+                out.append(f["name"] or f"the function on line {f['line']}")
+        return out
 
     def empty_functions(self, r: dict, files: list[str], functions: dict, tried: bool) -> None:
         """No small change made a test of this requirement fail. Code that only builds text has none to try, so take out whole functions."""

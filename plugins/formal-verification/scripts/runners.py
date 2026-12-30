@@ -325,13 +325,13 @@ def command(check: dict, root: pathlib.Path) -> list[str]:
 
 # --- reading reports --------------------------------------------------------
 
-def _test(name: str, outcome: str, extra: str = "", file: str = "", lost: bool = False, title: str | None = None, asserted: bool | None = None, server_error: bool | None = None) -> dict:
+def _test(name: str, outcome: str, extra: str = "", file: str = "", lost: bool = False, title: str | None = None, asserted: bool | None = None, trace: tuple[bool | None, list[str] | None] = (None, None)) -> dict:
     """One test. "file" is where it came from; "lost" means it failed only because code could not be loaded.
 
     title is the name without the file, because a file's name says nothing about a test. "asserted" tells a failed
-    check of a result from a crash; None when the tool does not say. "server_error": see _server_error.
+    check of a result from a crash; None when the tool does not say. "server_error" and "page_errors": see _trace.
     """
-    return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name if title is None else title} {extra}"), "file": file, "lost": lost, "asserted": asserted, "server_error": server_error}
+    return {"id": name, "outcome": outcome, "requirements": requirement_ids(f"{name if title is None else title} {extra}"), "file": file, "lost": lost, "asserted": asserted, "server_error": trace[0], "page_errors": trace[1]}
 
 
 def _title(name: str, module: str) -> str:
@@ -411,18 +411,23 @@ def _playwright_report(output: str) -> dict:
     raise ValueError("no JSON report")
 
 
-def _server_error(results: list[dict]) -> bool | None:
-    """Whether a server answered a browser test with an error (status 500 or more), from the trace. None when no trace says it."""
-    found = None
+def _trace(results: list[dict]) -> tuple[bool | None, list[str] | None]:
+    """What the trace of a browser test says: whether a server answered with an error (status 500 or more), and the errors
+    that stopped a script of the page. None for what no trace says."""
+    failed, thrown = None, None
     try:
         for a in (a for r in results for a in r.get("attachments") or [] if a.get("name") == "trace"):
             with zipfile.ZipFile(a["path"]) as z:
-                for name in (n for n in z.namelist() if n.endswith(".network")):
-                    lines = [json.loads(line) for line in z.read(name).decode().splitlines() if line.strip()]
-                    found = bool(found) or any(e["snapshot"]["response"]["status"] >= 500 for e in lines if e.get("type") == "resource-snapshot")
+                for name in (n for n in z.namelist() if n.endswith((".network", ".trace"))):
+                    lines = [json.loads(line) for line in z.read(name).decode().split("\n") if line.strip()]
+                    if name.endswith(".network"):
+                        failed = bool(failed) or any(e["snapshot"]["response"]["status"] >= 500 for e in lines if e.get("type") == "resource-snapshot")
+                    else:
+                        errors = [e["params"]["error"] for e in lines if e.get("type") == "event" and e.get("method") == "pageError"]
+                        thrown = (thrown or []) + [": ".join(filter(None, (x.get("name"), x.get("message")))) or json.dumps(e) for e in errors for x in [e.get("error") or {}]]
     except (*UNREADABLE, zipfile.BadZipFile):
-        return None
-    return found
+        return None, None
+    return failed, thrown
 
 
 def _playwright_tests(report: dict) -> list[dict]:
@@ -440,7 +445,7 @@ def _playwright_tests(report: dict) -> list[dict]:
                 # Not from the whole message: an excerpt of the test can follow, with "3 | " before each line. After an expect with a message of its own, "expect(" starts a later line.
                 first = [m.strip().split("\n")[0] for m in said] + [line for m in said for line in m.split("\n") if line.startswith("expect(")]
                 out.append(_test(name, outcome, " ".join(map(str, spec.get("tags") or [])), file, title=" > ".join([*above[1:], str(spec.get("title"))]),
-                                 asserted=any("expect(" in m or "AssertionError" in m for m in first) if said else None, server_error=_server_error(t.get("results") or [])))
+                                 asserted=any("expect(" in m or "AssertionError" in m for m in first) if said else None, trace=_trace(t.get("results") or [])))
         for inner in suite.get("suites") or []:
             walk(inner, above, file)
     for suite in report["suites"]:
@@ -778,7 +783,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     root = pathlib.Path(root).resolve()
     given = check if isinstance(check, dict) else {}
     result = {"id": given.get("id"), "runner": given.get("runner"), "kinds": given.get("kinds"), "command": [], "ok": False,
-              "problems": problems(check, root), "tests": [], "test_files": [], "asserted": [], "server_errors": [], "tool_path": "", "counts": {"passed": 0, "failed": 0, "skipped": 0},
+              "problems": problems(check, root), "tests": [], "test_files": [], "asserted": [], "server_errors": [], "page_errors": [], "tool_path": "", "counts": {"passed": 0, "failed": 0, "skipped": 0},
               "duration_sec": 0.0, "output_tail": ""}
     if result["problems"]:
         return result
@@ -832,7 +837,7 @@ def run(check: dict, root: pathlib.Path, timeout: float = 300, env: dict | None 
     result["tests"] = [{k: t[k] for k in ("id", "outcome", "requirements")} for t in tests]
     result["test_files"] = [os.path.relpath((root / t["file"]).resolve(), root) if t["file"] else "" for t in tests]       # one for each test; empty when the tool does not say
     result["asserted"] = [t.get("asserted") for t in tests]       # whether a failed test failed on a check of a result; None when the tool does not say
-    result["server_errors"] = [t.get("server_error") for t in tests]
+    result["server_errors"], result["page_errors"] = ([t.get(k) for t in tests] for k in ("server_error", "page_errors"))
     result["counts"] = counts or {o: sum(t["outcome"] == o for t in result["tests"]) for o in result["counts"]}
     passed, failed, skipped = (result["counts"][o] for o in ("passed", "failed", "skipped"))
     if failed:

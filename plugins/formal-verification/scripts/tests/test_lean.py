@@ -318,6 +318,14 @@ class RelockTests(test_verify.Case):
         self.verdict("NOT VERIFIED", "today's do not", "empty the text of p, line 3: A1 is free")
         self.assertEqual([x["line"] for x in self.result["lost"]], [3])
 
+    def test_a_script_error_is_no_catch_of_the_old_tests_either(self):
+        crash = test_verify.PageTests.CRASH
+        self.page({"@R3 loads": "  expect(await page.content()).toContain('Seats');\n"}, code={"src/index.html": crash})
+        self.again((self.root / "tests/e2e/page.spec.ts").read_text().replace("toContain('Seats')", "toContain('<h1>')"), rel="tests/e2e/page.spec.ts")
+        self.verdict("NOT VERIFIED")
+        self.assertEqual([x["change"][:15] for x in self.result["lost"]], ["take out script"])
+        self.assertIn("only stopped at 1 small change", self.out)
+
     def test_a_server_error_is_no_catch_of_the_old_tests_either(self):
         code = "def page(seats=3):\n    html = f'<p id=\"state\">{seats - 1} free</p><button>Book</button>'\n    return html[:html.index('Book')] + html[html.index('Book'):]\n"
         seen = "  expect(await page.content()).toContain('>2 free<');\n"

@@ -98,6 +98,14 @@ class ChangesTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(page_strength.builds(text, rel), want)
 
+    def test_elements_that_code_makes(self):
+        call = "const p = document.createElement('p'); // createElement\n"
+        for rel, text, want in (("a.js", "\n" + call, [2]), ("a.ts", call, [1]), ("a.html", f"<p>createElement\n</p><script>\n{call}</script>", [3]), ("a.py", f"PAGE = '''\n<script>{call}</script>'''\ncreateElement()\n", [2]),
+                                ("a.html", f"<script type='text/plain'>{call}</script>", []), ("a.js", "go('createElement')\n", [])):
+            with self.subTest(rel + text):
+                self.assertEqual(page_strength.made(text, rel, None), (want, []))
+        self.assertEqual(page_strength.made(call + "go();\n" + call.replace("p =", "q ="), "a.js", call), ([3], [1]))
+
     def test_new_lines_come_first(self):
         old = "<button>x</button>\n" * 20
         new, rest = page_strength.split(old[:19 * 5] + "<button>new</button>\n" + old[19 * 5:], "a.html", 12, old)

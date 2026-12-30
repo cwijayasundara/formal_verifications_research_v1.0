@@ -32,10 +32,17 @@ def lost(old: list[dict], new: list[dict]) -> list[dict]:
     return [c for c in old if key(c) not in kept]
 
 
-def noticed_page(result: dict) -> set[str]:
-    """The browser tests that noticed a change to a page: an expect failed, and the trace shows that no server failed."""
-    return {t["id"] for t, asserted, error in zip(result["tests"], result["asserted"], result["server_errors"])
-            if t["outcome"] == "failed" and asserted is True and error is False}
+def page_errors(result: dict) -> dict[str, set[str]]:
+    """The errors that stopped scripts of the page in each browser test."""
+    return {t["id"]: set(errors or ()) for t, errors in zip(result["tests"], result["page_errors"])}
+
+
+def noticed_page(result: dict, before: dict[str, set[str]]) -> set[str]:
+    """The browser tests that noticed a change to a page: an expect failed, and the trace shows that no server failed and that
+    no script stopped with an error it does not have without the change (before)."""
+    now = page_errors(result)
+    return {t["id"] for t, asserted, error, thrown in zip(result["tests"], result["asserted"], result["server_errors"], result["page_errors"])
+            if t["outcome"] == "failed" and asserted is True and error is False and thrown is not None and now[t["id"]] <= before.get(t["id"], set())}
 
 
 def locked_on(lock: dict) -> str:
@@ -116,6 +123,7 @@ class OldTests:
         """run(check, timeout, prepare, each) runs one check in a new copy, as verify.run_check does. ids: only the tests that
         name one of these requirements count; None for all tests."""
         self.files, self.extra, self.run, self.timeout = files, set(today) - set(files), run, timeout
+        self.before: dict[str, dict[str, set[str]]] = {}            # for each browser check, what goes wrong on the page without a change
         self.checks, self.failing, self.broken = [], [], []         # failing: tests that do not agree with today's code
         for check in json.loads(files[f"verification/{name}/checks.json"])["checks"]:
             if check["runner"] == "cargo-test" or not set(check["kinds"]) & NOTICING:
@@ -159,7 +167,9 @@ class OldTests:
             if not set(check["kinds"]) & ({"browser"} if change["page"] else set(runners.TESTS)):
                 continue
             result = self.run(check, min(self.timeout, page_limit), prepare, each) if change["page"] else self.run(check, limit, prepare)
-            failed = noticed_page(result) if change["page"] else {t["id"] for t in result["tests"] if t["outcome"] == "failed"} - set(result["lost"])
+            if change["page"] and check["id"] not in self.before:
+                self.before[check["id"]] = page_errors(self.run(check, min(self.timeout, page_limit), self.put, each))
+            failed = noticed_page(result, self.before[check["id"]]) if change["page"] else {t["id"] for t in result["tests"] if t["outcome"] == "failed"} - set(result["lost"])
             if failed & good:
                 return "caught"
             if not result["tests"] or any(t["outcome"] != "passed" for t in result["tests"] if t["id"] in good) or not good <= {t["id"] for t in result["tests"]}:

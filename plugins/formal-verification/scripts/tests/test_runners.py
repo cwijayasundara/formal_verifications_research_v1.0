@@ -458,7 +458,7 @@ class RunnerCase(unittest.TestCase):
 
     def go(self, runner, *paths, timeout=60, **kw):
         res = runners.run(self.check(runner, *paths, **kw), self.root, timeout)
-        self.assertEqual(set(res), {"id", "runner", "kinds", "command", "ok", "problems", "tests", "test_files", "asserted", "server_errors", "tool_path", "counts", "duration_sec", "output_tail"})
+        self.assertEqual(set(res), {"id", "runner", "kinds", "command", "ok", "problems", "tests", "test_files", "asserted", "server_errors", "page_errors", "tool_path", "counts", "duration_sec", "output_tail"})
         self.assertEqual(res["ok"], not res["problems"])
         return res
 
@@ -816,6 +816,21 @@ class RecordedRunnerTests(RunnerCase):
                 spec = {"title": "R5", "tests": [{"status": "unexpected", "expectedStatus": "passed", "results": [{"attachments": [{"name": "trace", "path": path}]}]}]}
                 res = self.recorded("playwright", rel, code=1, report=self.playwright(suites=[{"title": rel, "file": rel, "specs": [spec]}]), kinds=("browser",))
                 self.assertEqual(res["server_errors"], [wanted], (lines, path))
+
+    def test_a_playwright_trace_shows_what_scripts_stopped_with(self):
+        """The two shapes are what Playwright 1.66.0 wrote for throw new TypeError(...) and throw "text"."""
+        rel, path = self.put("tests/a.spec.js"), self.root / "trace.zip"
+        event = lambda **e: json.dumps({"type": "event", "class": "BrowserContext", "method": "pageError", "params": {"error": {"error": e}, "location": {"line": 0}}})  # noqa: E731
+        for lines, want in (([], []), ([event(message="x is null", stack="at 1:36", name="TypeError"), event(message="text", stack="", name="")], ["TypeError: x is null", "text"]),
+                            ([json.dumps({"type": "console", "text": "pageError"})], []), (["{"], None), (None, None)):
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("0-trace.network", "")
+                if lines is not None:
+                    z.writestr("test.trace", "")
+                    z.writestr("1-trace.trace", "\n".join(lines))
+            spec = {"title": "R5", "tests": [{"status": "unexpected", "expectedStatus": "passed", "results": [{"attachments": [{"name": "trace", "path": str(path)}]}]}]}
+            res = self.recorded("playwright", rel, code=1, report=self.playwright(suites=[{"title": rel, "file": rel, "specs": [spec]}]), kinds=("browser",))
+            self.assertEqual(res["page_errors"], [want], lines)
 
     def test_an_expect_in_the_code_excerpt_is_no_failed_expect(self):
         """What Playwright 1.66.0 wrote about a click that found nothing, and about a failed expect."""
