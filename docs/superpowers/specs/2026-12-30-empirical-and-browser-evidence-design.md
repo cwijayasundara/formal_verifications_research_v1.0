@@ -208,4 +208,10 @@ Claude Fable 5.2 checked 13 claims about this repository (9 confirmed, 4 oversta
 - **Computer use** no longer needs a beta header with its current tool version.
 - **Our watchlist is out of date.** It says Python and TypeScript have no in-place proofs. They do, in `reference/polyglot`. Fix it with step 1.
 
+Three tools named under Non-goals, from each project's own pages, read on 2026-12-30:
+
+- **Bend** (v2.0.41): a language whose compiler checks proofs, without proof search. It states "BEND IS YOUNG. EXPECT BUGS" and that the compiler is "99% AI-written and not yet fully audited". Sources: https://github.com/bendlang/bend, https://bend-lang.com
+- **TLA-ts:** turns TypeScript into TLA+, but checks it with its own TypeScript version of TLC and TLAPM, not the real TLC. That adds something to trust. It has no maturity label, and its README reports failures and incomplete coverage in its conformance results. Sources: https://www.tla-ts.com, https://github.com/aidenybai/tla-ts
+- **Blood:** a language that states "early pre-alpha", with no backward compatibility before 1.0. Its crypto and TLS code is unaudited. Sources: https://blood-lang.org, https://github.com/anomalyco/blood
+
 A separate reviewer then read this design as its builder. Its questions about R4, requirement tags, who runs browser tests, per-answer ids and the pilot plan are settled above, except R4, which is yours.

@@ -107,12 +107,12 @@ Expected green markers:
 | Plugin tests | `Ran 217 tests ... OK` (scripts) and `Ran 11 tests ... OK` (structure) |
 | Docs & guide | `docs check: ok` (local links, anchors, HTML balance, inline JS) |
 
-`ci-local.sh` runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, plugin and plan tests, Rust DST replay/sweep, boundary fuzz, cross-language DST parity, checklist/receipt/trust-gate/tcb-audit tests, maintainability sensor tests/run/gap-fixture report, cross-service scenarios, trust gate, TCB report check, receipt check, TLC model check, spec mutation, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. It stops at the first step that fails. It does **not** run the docs checks (part C), so run those too for a full verification. A cold run can take several minutes because of Verus and `cargo-mutants`.
+`ci-local.sh` runs, in order: stamp-gate tests, Rust `verify.sh`, Python and TypeScript harnesses, prover verification, plugin tests, plan boundary check and pilot plan tests, coverage-matrix tests, eval-layers tests, polyglot pilot proofs, Rust DST replay, boundary fuzz, cross-language DST parity, checklist and receipt tests, maintainability sensor tests/run/gap report, cross-service scenarios, trust-gate tests and trust gate, TCB audit tests and report check, receipt check, TLC model check, spec mutation, refuted twin, seeded layered evaluation, code mutation + sensor mutation report, and Verus verification. It stops at the first step that fails. It does **not** run the docs checks (part C), so run those too for a full verification. A cold run can take several minutes because of Verus and `cargo-mutants`.
 
 ### 2. Test the polyglot contract prover (`prover/`)
 
 ```bash
-# Full prover suite: 43 unittest tests + clean/buggy example CLI checks
+# Full prover suite: 96 unittest tests + clean/buggy example CLI checks
 bash prover/scripts/verify-prover.sh
 # Expected: "Ran 96 tests ... OK" then "verify-prover: ok"
 ```
